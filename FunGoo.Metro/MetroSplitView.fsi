@@ -1,5 +1,6 @@
 namespace FunGoo.Metro
 
+open System
 open Goo
 
 /// Presentation mode of the side pane in a <see cref="MetroSplitViewCell"/>.
@@ -44,6 +45,9 @@ type MetroSplitViewInput = {
   LightDismissOverlay: bool
   /// Optional accessible name for the navigation pane.
   AccessibilityName: string voption
+  /// Motion override selecting the overlay spec. <c>Default</c> keeps the
+  /// built-in 333 ms decelerate motion.
+  Animation: MetroAnimation
 }
 
 /// Retained Metro split-view container supporting <c>Overlay</c>,
@@ -60,12 +64,6 @@ type MetroSplitViewCell =
 
   /// Handle attached to the pane container.
   abstract PaneHandle: ElementHandle
-
-  /// Slide animation of the pane in <see cref="MetroSplitViewMode.Overlay"/>.
-  abstract PaneTranslate: Anim<Point>
-
-  /// Opacity animation of the scrim in <see cref="MetroSplitViewMode.Overlay"/>.
-  abstract BackdropOpacity: Anim<float>
 
   /// Dismisses an open overlay pane through the host callback.
   abstract DismissOverlay: unit -> unit

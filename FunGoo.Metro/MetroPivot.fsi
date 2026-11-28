@@ -26,45 +26,36 @@ type MetroPivotInput = {
   Loop: bool
   /// Optional accessible name for the pivot tab list.
   AccessibilityName: string voption
+  /// Motion override selecting the transition spec. <c>Default</c> keeps the
+  /// built-in 250 ms decelerate motion.
+  Animation: MetroAnimation
 }
 
 /// Stateful Metro Pivot navigation cell with peeking light-weight headers,
 /// horizontal header panning without a visible scrollbar, keyboard and
 /// pointer-swipe navigation, and animated content transitions.
-/// <c>MetroPivot.create</c> makes the cell. The type holds the surface that
-/// hosts and tests use.
+/// <c>MetroPivot.create</c> makes the cell. The type holds the surface that hosts use.
 [<AbstractClass>]
 type MetroPivotCell =
   inherit Cell<MetroPivotInput>
 
-  /// Handle of the horizontally scrollable header strip. A test or host reads
-  /// or scrolls it.
+  /// Handle of the horizontally scrollable header strip. A host reads or
+  /// scrolls it.
   abstract HeaderScrollHandle: ElementHandle
-
-  /// Current paint-bound content translation animation. A test reads it.
-  abstract ContentTranslate: Anim<Point>
-
-  /// Current paint-bound content opacity animation. A test reads it.
-  abstract ContentOpacity: Anim<float>
 
   /// Active transition rendering path (<see cref="MetroTiltMode.Perspective3D"/>
   /// when the perspective shader is available; otherwise
-  /// <see cref="MetroTiltMode.Fallback2D"/>). A test reads it.
+  /// <see cref="MetroTiltMode.Fallback2D"/>).
   abstract Mode: MetroTiltMode
 
   /// <c>true</c> while a 3D <see cref="ShaderEffect"/> is currently attached
-  /// to the content panel. A test reads it.
+  /// to the content panel.
   abstract IsShaderAttached: bool
-
-  /// Normalized turnstile progress animation (<c>0.0</c> to <c>1.0</c>) that
-  /// drives the 3D shader parameters. A test reads it.
-  abstract ProgressAnim: Anim<float>
 
   /// The tree of the current input: the title, the horizontal header strip,
   /// and the active content panel under key <c>"pivot-content"</c>. While a
   /// 3D turnstile runs, the content panel carries the <see cref="ShaderEffect"/>.
-  /// A test reads it, and only inside a build, where the Metro theme is
-  /// readable.
+  /// Read it only inside a build, where the Metro theme is readable.
   abstract View: Blob
 
   /// Gives one selection of this cell to the host cell, as a Goo.Widgets
@@ -99,8 +90,8 @@ module MetroPivot =
       MetroPivotCell
 
   /// Creates a <see cref="MetroPivotCell"/> with an explicit optional
-  /// <see cref="ShaderEffect"/>. Tests use this to exercise both the 3D
-  /// turnstile and the 2D slide transition paths.
+  /// <see cref="ShaderEffect"/>. A host passes its own effect, or
+  /// <c>ValueNone</c> for the 2D slide transition.
   val createWithEffect:
     effect: ShaderEffect voption *
     onSelect: (string -> unit) *

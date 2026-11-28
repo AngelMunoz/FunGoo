@@ -34,6 +34,7 @@
     <Compile Include="TileRebuildCeilingTests.fs" />
     <Compile Include="PivotShaderTests.fs" />
     <Compile Include="MetroFontTests.fs" />
+    <Compile Include="MetroAnimationTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

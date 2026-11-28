@@ -182,9 +182,7 @@ let ``MetroLongListSelector flattens non-empty groups and disables empty jump ti
   Assert.True(cancelled)
 
 [<Fact>]
-let ``MetroLongListSelectorCell rebuilds host via owner rule and animates jump transitions``
-  ()
-  =
+let ``MetroLongListSelectorCell rebuilds host via owner rule``() =
   use host = createHost(400, 360)
   let mutable jumpOpen = false
   let mutable lastJump = ""
@@ -232,8 +230,6 @@ let ``MetroLongListSelectorCell rebuilds host via owner rule and animates jump t
   Assert.True(jumpOpen)
   Assert.True(cell.IsJumpOpen)
   Assert.Equal(buildsBefore + 1, root.Builds)
-  Assert.True(cell.ScaleAnim.Running)
-  Assert.True(cell.OpacityAnim.Running)
 
   cell.Handle(MetroLongListEvent.GroupJumped "g")
   pumpFrames(host, 2)

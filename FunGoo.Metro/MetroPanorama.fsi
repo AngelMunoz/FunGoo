@@ -42,12 +42,6 @@ type MetroPanoramaCell =
   /// Handle attached to the horizontal scroll viewport.
   abstract ScrollHandle: ElementHandle
 
-  /// Paint-bound translation of the background layer.
-  abstract BackgroundTranslate: Anim<Point>
-
-  /// Paint-bound translation of the hero title layer.
-  abstract TitleTranslate: Anim<Point>
-
 /// Metro multi-layer parallax panorama builders and retained cell factories.
 [<RequireQualifiedAccess>]
 module MetroPanorama =

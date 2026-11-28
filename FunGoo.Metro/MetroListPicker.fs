@@ -32,21 +32,13 @@ type MetroListPickerInput = {
   Disabled: bool
   Width: Length voption
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 [<Struct; NoComparison>]
 type MetroListPickerEvent =
   | Selected of id: string
   | OpenChanged of isOpen: bool
-
-[<Struct; NoComparison>]
-type MetroListPickerState = {
-  Input: MetroListPickerInput
-  ResolvedMode: MetroListPickerMode
-  PanelTranslate: Anim<Point>
-  PanelOpacity: Anim<float>
-  SheetHandle: ElementHandle
-}
 
 [<AbstractClass>]
 type MetroListPickerCell() =
@@ -291,17 +283,24 @@ module ListPickerInternals =
       pick
     )
 
+  // The input and the paint animations that the view builders read.
+  [<Struct; NoComparison>]
+  type ViewArgs = {
+    Input: MetroListPickerInput
+    ResolvedMode: MetroListPickerMode
+    Translate: Anim<Point>
+    Opacity: Anim<float>
+    SheetHandle: ElementHandle
+  }
+
   // The content of the Overlay portal: the dimmed backdrop with the sheet,
   // the header, the close button, and the option list.
   let buildOverlay
-    (
-      state: MetroListPickerState,
-      onEvent: MetroListPickerEvent -> unit,
-      rows: OverlayRows
-    ) : Blob =
+    (args: ViewArgs, onEvent: MetroListPickerEvent -> unit, rows: OverlayRows)
+    : Blob =
     let theme = Metro.read()
     let p = theme.Palette
-    let input = state.Input
+    let input = args.Input
 
     let accName =
       input.AccessibilityName
@@ -421,7 +420,7 @@ module ListPickerInternals =
         MaxWidth = Length.Pixels 560.0,
         MaxHeight = Length.Percent 100.0,
         Overflow = Overflow.Hidden,
-        Handle = state.SheetHandle,
+        Handle = args.SheetHandle,
         BorderRadius = zeroRadius,
         BorderWidth = metroBorder,
         BorderColor =
@@ -429,7 +428,7 @@ module ListPickerInternals =
             if theme.HighContrast then p.Foreground else p.BorderStrong
           ),
         BackgroundColor = p.Background,
-        TranslateAnim = state.PanelTranslate,
+        TranslateAnim = args.Translate,
         Accessibility =
           Accessibility(Role = AccessibilityRole.Dialog, Name = titleText)
       )
@@ -445,7 +444,7 @@ module ListPickerInternals =
         AlignItems = AlignItems.Center,
         JustifyContent = JustifyContent.FlexEnd,
         BackgroundColor = Color.Black.WithAlpha(0.7),
-        OpacityAnim = state.PanelOpacity,
+        OpacityAnim = args.Opacity,
         KeyBindings = [|
           KeyBinding(Key.Escape, KeyModifiers.None, dismissAction)
         |]
@@ -455,18 +454,15 @@ module ListPickerInternals =
     backdrop
 
   let buildView
-    (
-      state: MetroListPickerState,
-      onEvent: MetroListPickerEvent -> unit,
-      rows: OverlayRows
-    ) : Blob =
-    if isNull state.PanelTranslate || isNull state.PanelOpacity then
-      raise(ArgumentNullException(nameof state))
+    (args: ViewArgs, onEvent: MetroListPickerEvent -> unit, rows: OverlayRows)
+    : Blob =
+    if isNull args.Translate || isNull args.Opacity then
+      raise(ArgumentNullException(nameof args))
 
     let theme = Metro.read()
     let p = theme.Palette
     let a = theme.Accent
-    let input = state.Input
+    let input = args.Input
     let items = if isNull input.Items then Array.empty else input.Items
     let selectedItem = findSelected(items, input.SelectedId)
     let isOpen = input.Open && not input.Disabled
@@ -541,7 +537,7 @@ module ListPickerInternals =
       // The inline panel is a sibling of the focused trigger, and Goo tests a
       // key binding on the focused node and its ancestors only.
       let inlinePanelOpen =
-        isOpen && state.ResolvedMode <> MetroListPickerMode.Overlay
+        isOpen && args.ResolvedMode <> MetroListPickerMode.Overlay
 
       if inlinePanelOpen then
         let cancel =
@@ -633,7 +629,7 @@ module ListPickerInternals =
       onEvent(MetroListPickerEvent.OpenChanged false)
 
     if isOpen then
-      match state.ResolvedMode with
+      match args.ResolvedMode with
       | MetroListPickerMode.Inline
       | MetroListPickerMode.Auto ->
         let cancelInline =
@@ -648,8 +644,8 @@ module ListPickerInternals =
             BorderWidth = metroBorder,
             BorderColor = Edges<Color>(a.Base),
             BackgroundColor = p.BackgroundAlt,
-            TranslateAnim = state.PanelTranslate,
-            OpacityAnim = state.PanelOpacity,
+            TranslateAnim = args.Translate,
+            OpacityAnim = args.Opacity,
             KeyBindings = [|
               KeyBinding(Key.Escape, KeyModifiers.None, cancelInline)
             |],
@@ -683,7 +679,7 @@ module ListPickerInternals =
                 onEvent(MetroListPickerEvent.OpenChanged false))
           )
 
-        portal.Add(buildOverlay(state, onEvent, rows))
+        portal.Add(buildOverlay(args, onEvent, rows))
         root.Add(portal)
 
     root
@@ -706,35 +702,11 @@ module MetroListPicker =
     Disabled = false
     Width = ValueNone
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let resolveMode(input: MetroListPickerInput) : MetroListPickerMode =
     ListPickerInternals.resolveMode input
-
-  // The public builders are stateless view seams, so they make their rows
-  // and row delegates per call. The mounted cell caches its rows and reuses
-  // the delegates of create.
-  let overlayRowsOf
-    (state: MetroListPickerState, onEvent: MetroListPickerEvent -> unit)
-    : ListPickerInternals.OverlayRows =
-    let pickItem(id: string) =
-      onEvent(MetroListPickerEvent.Selected id)
-      onEvent(MetroListPickerEvent.OpenChanged false)
-
-    {
-      ListPickerInternals.OverlayRows.Rows =
-        ListPickerInternals.overlayRowsFor(
-          state.Input.Items,
-          state.Input.SelectedId
-        )
-      ListPickerInternals.OverlayRows.Key =
-        Func<ListPickerInternals.OverlayOptionRow, string>(
-          ListPickerInternals.overlayRowKey
-        )
-      ListPickerInternals.OverlayRows.Builder =
-        Func<ListPickerInternals.OverlayOptionRow, Blob>(fun row ->
-          ListPickerInternals.overlayRow(row, pickItem))
-    }
 
   let buildOverlayRow
     (
@@ -754,22 +726,9 @@ module MetroListPicker =
       pickItem
     )
 
-  let buildOverlay
-    (state: MetroListPickerState, onEvent: MetroListPickerEvent -> unit)
-    : Blob =
-    ListPickerInternals.buildOverlay(
-      state,
-      onEvent,
-      overlayRowsOf(state, onEvent)
-    )
-
-  let buildView
-    (state: MetroListPickerState, onEvent: MetroListPickerEvent -> unit)
-    : Blob =
-    ListPickerInternals.buildView(state, onEvent, overlayRowsOf(state, onEvent))
-
   type PickerInternalState = {
     mutable Input: MetroListPickerInput
+    mutable Theme: MetroTheme
     mutable CachedRows:
       (MetroListPickerItem array *
       string *
@@ -791,6 +750,7 @@ module MetroListPicker =
 
   let initialState() : PickerInternalState = {
     Input = defaults(Array.empty, "")
+    Theme = Unchecked.defaultof<MetroTheme>
     CachedRows = ValueNone
     LastOpen = ValueNone
     LastReducedMotion = false
@@ -817,11 +777,12 @@ module MetroListPicker =
       state.CachedRows <- ValueSome(input.Items, input.SelectedId, rows)
       rows
 
-  let currentState(ctx: PickerContext) : MetroListPickerState = {
+  // The input and the paint animations that the view builders read.
+  let viewArgs(ctx: PickerContext) : ListPickerInternals.ViewArgs = {
     Input = ctx.State.Input
     ResolvedMode = resolveMode ctx.State.Input
-    PanelTranslate = ctx.State.Translate
-    PanelOpacity = ctx.State.Opacity
+    Translate = ctx.State.Translate
+    Opacity = ctx.State.Opacity
     SheetHandle = ctx.State.SheetHandle
   }
 
@@ -840,7 +801,7 @@ module MetroListPicker =
     }
 
     ListPickerInternals.buildView(
-      currentState ctx,
+      viewArgs ctx,
       (fun event -> handle(ctx, event)),
       rows
     )
@@ -862,6 +823,16 @@ module MetroListPicker =
         state.ScopedReducedMotion
         || ValueOption.defaultValue state.LastReducedMotion hostReduced
 
+      let spec =
+        MetroMotion.resolveSpec(
+          {
+            state.Theme with
+                ReducedMotion = reducedMotion
+          },
+          input.Animation,
+          MetroMotion.normal
+        )
+
       if reducedMotion then
         snapToRest state
       else
@@ -874,10 +845,10 @@ module MetroListPicker =
         state.Translate.Play(
           Point(X = 0.0, Y = startY),
           ListPickerInternals.zeroPoint,
-          MetroMotion.normal
+          spec
         )
 
-        state.Opacity.Play(0.0, 1.0, MetroMotion.normal)
+        state.Opacity.Play(0.0, 1.0, spec)
     elif state.LastOpen.IsNone || not nextOpen then
       snapToRest state
 
@@ -894,6 +865,7 @@ module MetroListPicker =
     let state = ctx.State
     state.Input <- input
     let theme = Metro.read()
+    state.Theme <- theme
     let windowReduced = ValueOption.defaultValue false hostReduced
     state.ScopedReducedMotion <- theme.ReducedMotion && not windowReduced
     state.LastReducedMotion <- theme.ReducedMotion

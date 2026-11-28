@@ -56,7 +56,6 @@ let ``MetroFlyoutCell animates open and close and rebuilds host via owner rule``
   pumpFrames(host, 2)
 
   Assert.True(flyout.IsVisible)
-  Assert.True(flyout.IsAnimating)
 
   let buildsBefore = root.Builds
   flyout.Dismiss()
@@ -67,7 +66,6 @@ let ``MetroFlyoutCell animates open and close and rebuilds host via owner rule``
   Assert.Equal(buildsBefore + 1, root.Builds)
   // Remains mounted while close fade animates.
   Assert.True(flyout.IsVisible)
-  Assert.True(flyout.IsAnimating)
 
 [<Fact>]
 let ``MetroMessageDialogCell invokes command results via owner rule``() =
@@ -284,16 +282,11 @@ let ``a press on the backdrop dismisses a dismissible message dialog``() =
     CaptureCell.create(fun () ->
       let struct (bd, _) =
         MetroMessageDialog.buildContent(
-          {
-            Props =
-              MetroMessageDialog.defaults(
-                ValueSome "Confirm",
-                "Delete item?",
-                true
-              )
-            Scale = ValueNone
-            Backdrop = ValueNone
-          },
+          MetroMessageDialog.defaults(
+            ValueSome "Confirm",
+            "Delete item?",
+            true
+          ),
           fun result -> lastResult <- ValueSome result
         )
 
@@ -322,16 +315,11 @@ let ``the band is not inside the dimmed backdrop``() =
     CaptureCell.create(fun () ->
       let struct (bd, b) =
         MetroMessageDialog.buildContent(
-          {
-            Props =
-              MetroMessageDialog.defaults(
-                ValueSome "Confirm",
-                "Delete item?",
-                true
-              )
-            Scale = ValueNone
-            Backdrop = ValueNone
-          },
+          MetroMessageDialog.defaults(
+            ValueSome "Confirm",
+            "Delete item?",
+            true
+          ),
           ignore
         )
 
@@ -366,16 +354,12 @@ let ``a press on a command sends the command and no dismissal``() =
       let struct (_, b) =
         MetroMessageDialog.buildContent(
           {
-            Props = {
-              MetroMessageDialog.defaults(
-                ValueSome "Confirm",
-                "Delete item?",
-                true
-              ) with
-                  Commands = cmds
-            }
-            Scale = ValueNone
-            Backdrop = ValueNone
+            MetroMessageDialog.defaults(
+              ValueSome "Confirm",
+              "Delete item?",
+              true
+            ) with
+                Commands = cmds
           },
           fun result -> results <- result :: results
         )
@@ -403,16 +387,11 @@ let ``the message dialog band is modal``() =
     CaptureCell.create(fun () ->
       let struct (_, b) =
         MetroMessageDialog.buildContent(
-          {
-            Props =
-              MetroMessageDialog.defaults(
-                ValueSome "Confirm",
-                "Delete item?",
-                true
-              )
-            Scale = ValueNone
-            Backdrop = ValueNone
-          },
+          MetroMessageDialog.defaults(
+            ValueSome "Confirm",
+            "Delete item?",
+            true
+          ),
           ignore
         )
 
@@ -474,61 +453,12 @@ let ``the message dialog sends one result during the close animation``() =
   Assert.False(isOpen)
   // The dialog stays mounted while its close animation runs.
   Assert.True(dialog.IsVisible)
-  Assert.True(dialog.IsAnimating)
 
   dialog.Handle(MetroMessageDialogResult.CommandInvoked "delete")
   dialog.Handle(MetroMessageDialogResult.Dismissed)
   pumpFrames(host, 2)
 
   Assert.Equal(1, resultCount)
-
-[<Fact>]
-let ``a reopen during the close animation keeps the current opacity``() =
-  use host = createHost(600, 400)
-  let mutable isOpen = true
-  let mutable dialogRef: MetroMessageDialogCell voption = ValueNone
-
-  let factory() =
-    let c = MetroMessageDialog.create(fun _ -> isOpen <- false)
-    dialogRef <- ValueSome c
-    c
-
-  let root =
-    CaptureCell.create(fun () ->
-      MetroMessageDialog.mount(
-        "msg",
-        MetroMessageDialog.defaults(
-          ValueSome "Confirm",
-          "Delete item?",
-          isOpen
-        ),
-        factory
-      ))
-
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
-
-  let dialog =
-    match dialogRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroMessageDialogCell."
-
-  isOpen <- false
-  root.Rebuild()
-  pumpFrames(host, 2)
-
-  Assert.True(dialog.IsVisible)
-  let valueDuringClose = dialog.BackdropOpacity.Value
-
-  isOpen <- true
-  root.Rebuild()
-  pumpFrames(host, 2)
-
-  Assert.True(dialog.IsVisible)
-  Assert.NotEqual(0.0, dialog.BackdropOpacity.Value)
-  Assert.NotEqual(0.0, valueDuringClose)
 
 [<Fact>]
 let ``hover and focus keep the tooltip open on their own``() =

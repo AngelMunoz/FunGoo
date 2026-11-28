@@ -30,19 +30,11 @@ let private darkConfig = {
 let private pointer(x: float, y: float) : PointerEvent =
   PointerEvent(IsPrimary = true, Position = Point(X = x, Y = y))
 
-// xunit Assert.Equal has ambiguous overloads for lists, so lists are
-// compared with F# structural equality.
-let private assertEvents
-  (expected: MetroFlipViewEvent list, actual: MetroFlipViewEvent list)
-  : unit =
-  if expected <> actual then
-    failwith $"Expected events {expected}, got {actual}."
-
 [<Fact>]
-let ``MetroFlipView view builds one panel edge buttons and indicator dots``() =
-  let viewportHandle = ElementHandle()
+let ``MetroFlipView builds one panel edge buttons and indicator dots``() =
   let rendered = ResizeArray<string>()
-  let events = ResizeArray<MetroFlipViewEvent>()
+  // Each navigation request gives the identifier of the requested item.
+  let selected = ResizeArray<string>()
 
   let render(id: string) : Blob =
     rendered.Add id
@@ -52,31 +44,22 @@ let ``MetroFlipView view builds one panel edge buttons and indicator dots``() =
   let mutable selectedId = "alpha"
   let mutable showNavigation = true
   let mutable showIndicators = true
-  let mutable outgoingId: string voption = ValueNone
-  let mutable direction = 1.0
-  // The capture cell supplies the paint animation after its creation.
-  let mutable track: Anim<Point> = null
+  let mutable cellRef: MetroFlipViewCell voption = ValueNone
 
-  let state() : MetroFlipViewState = {
-    Input = {
-      MetroFlipView.defaults(source, selectedId) with
-          ShowNavigation = showNavigation
-          ShowIndicators = showIndicators
-          AccessibilityName = ValueSome "Highlights"
-    }
-    ActiveIndex = MetroFlipView.indexOf(source, selectedId)
-    OutgoingId = outgoingId
-    Direction = direction
-    TrackTranslate = track
-    ViewportHandle = viewportHandle
+  let factory() : MetroFlipViewCell =
+    let cell = MetroFlipView.create(selected.Add, render)
+    cellRef <- ValueSome cell
+    cell
+
+  let input() : MetroFlipViewInput = {
+    MetroFlipView.defaults(source, selectedId) with
+        ShowNavigation = showNavigation
+        ShowIndicators = showIndicators
+        AccessibilityName = ValueSome "Highlights"
   }
 
-  let mutable build: unit -> Blob = fun () -> Container()
-
-  let root = CaptureCell.create(fun () -> build())
-
-  track <- root.Track
-  build <- fun () -> MetroFlipView.buildView(state(), render, events.Add)
+  let root =
+    CaptureCell.create(fun () -> MetroFlipView.mount("flip", input(), factory))
 
   use host = createHost(800, 600)
   let window = Window(Root = root)
@@ -84,9 +67,26 @@ let ``MetroFlipView view builds one panel edge buttons and indicator dots``() =
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
+  // The view of a mounted cell reads only inside a build.
+  let mutable tree: Blob = null
+
+  let view() : Blob =
+    root.DuringBuild(host, fun () -> tree <- cellRef.Value.View)
+    tree
+
+  // A change of the selected item starts a slide. Its timer follows the wall
+  // clock, so the test waits in real time.
+  let waitForSlideEnd() =
+    let watch = Stopwatch.StartNew()
+
+    while cellRef.Value.IsSliding && watch.ElapsedMilliseconds < 2000L do
+      Thread.Sleep 10
+      host.RenderFrame(0.016)
+
+    Assert.False(cellRef.Value.IsSliding)
+
   // First item: one active panel, two edge buttons, one indicator row.
-  let tree = root.Captured :?> Container
-  let viewport = childAt(tree, 0) :?> Container
+  let viewport = childAt(view(), 0) :?> Container
   Assert.Equal(AccessibilityRole.List, viewport.Accessibility.Role)
   Assert.Equal("Highlights", viewport.Accessibility.Name)
   Assert.Equal(4, childCount viewport)
@@ -97,8 +97,8 @@ let ``MetroFlipView view builds one panel edge buttons and indicator dots``() =
   Assert.Equal(Nullable true, active.Accessibility.Selected)
   Assert.Equal(1, childCount active)
 
-  if [ "alpha" ] <> List.ofSeq rendered then
-    failwith $"Expected the active item only, got {List.ofSeq rendered}."
+  // The view read causes one more build, so the active item renders twice.
+  assertListEqual([ "alpha" ], List.distinct(List.ofSeq rendered))
 
   // The previous button is disabled on the first item and raises no event.
   let previous = requireBlobByKey(viewport, "flip-previous") :?> Button
@@ -109,9 +109,9 @@ let ``MetroFlipView view builds one panel edge buttons and indicator dots``() =
   Assert.Null(previous.OnClick)
   Assert.False(next.Disabled)
   next.OnClick.Invoke()
-  assertEvents([ MetroFlipViewEvent.Navigate 1 ], List.ofSeq events)
+  assertListEqual([ "beta" ], List.ofSeq selected)
 
-  // Indicator dots report the item names and raise navigation events.
+  // Indicator dots report the item names and raise navigation requests.
   let dots = requireBlobByKey(viewport, "flip-indicators") :?> Container
   Assert.Equal(AccessibilityRole.TabList, dots.Accessibility.Role)
   Assert.Equal(3, childCount dots)
@@ -125,48 +125,39 @@ let ``MetroFlipView view builds one panel edge buttons and indicator dots``() =
   thirdDot.OnClick.Invoke()
 
   // Keys: Home, End, PageUp, PageDown, Left, Right.
+  let firstTree = view()
+
   for key in
     [| Key.Left; Key.Right; Key.PageUp; Key.PageDown; Key.Home; Key.End |] do
-    findKeyBinding(tree.KeyBindings, key) |> ignore
+    findKeyBinding(firstTree.KeyBindings, key) |> ignore
 
-  findKeyBinding(tree.KeyBindings, Key.PageDown).OnPress.Invoke()
-  findKeyBinding(tree.KeyBindings, Key.End).OnPress.Invoke()
-  findKeyBinding(tree.KeyBindings, Key.Home).OnPress.Invoke()
-  findKeyBinding(tree.KeyBindings, Key.Left).OnPress.Invoke()
+  findKeyBinding(firstTree.KeyBindings, Key.PageDown).OnPress.Invoke()
+  findKeyBinding(firstTree.KeyBindings, Key.End).OnPress.Invoke()
+  findKeyBinding(firstTree.KeyBindings, Key.Home).OnPress.Invoke()
+  findKeyBinding(firstTree.KeyBindings, Key.Left).OnPress.Invoke()
+  findKeyBinding(firstTree.KeyBindings, Key.Right).OnPress.Invoke()
 
-  findKeyBinding(tree.KeyBindings, Key.Right).OnPress.Invoke()
-
-  assertEvents(
-    [
-      MetroFlipViewEvent.Navigate 1
-      MetroFlipViewEvent.Navigate 1
-      MetroFlipViewEvent.Navigate 2
-      MetroFlipViewEvent.Navigate 1
-      MetroFlipViewEvent.Navigate 2
-      MetroFlipViewEvent.Navigate 1
-    ],
-    List.ofSeq events
+  // The host does not change the selection here, so the active item stays.
+  // On the first item, Home and Left raise no request.
+  assertListEqual(
+    [ "beta"; "beta"; "gamma"; "beta"; "gamma"; "beta" ],
+    List.ofSeq selected
   )
 
-  // On the first item, Home raises no event. On the last item, Home goes to
-  // the first item, Right raises no event, and Left goes back one item.
+  // On the last item, Home goes to the first item, Right raises no event,
+  // and Left goes back one item.
   selectedId <- "gamma"
-  outgoingId <- ValueNone
-  direction <- 1.0
+  selected.Clear()
   root.Rebuild()
   pumpFrames(host, 1)
-  events.Clear()
 
-  let lastTree = root.Captured :?> Container
+  let lastTree = view()
 
   findKeyBinding(lastTree.KeyBindings, Key.Home).OnPress.Invoke()
   findKeyBinding(lastTree.KeyBindings, Key.Right).OnPress.Invoke()
   findKeyBinding(lastTree.KeyBindings, Key.Left).OnPress.Invoke()
 
-  assertEvents(
-    [ MetroFlipViewEvent.Navigate 0; MetroFlipViewEvent.Navigate 1 ],
-    List.ofSeq events
-  )
+  assertListEqual([ "alpha"; "beta" ], List.ofSeq selected)
 
   Assert.True(
     (requireBlobByKey(childAt(lastTree, 0), "flip-next") :?> Button).Disabled
@@ -177,48 +168,15 @@ let ``MetroFlipView view builds one panel edge buttons and indicator dots``() =
       .Disabled
   )
 
-  // Pointer events on the content area reach the event handler.
-  events.Clear()
-  viewport.OnPointerDown.Invoke(pointer(200.0, 100.0))
-  viewport.OnPointerMove.Invoke(pointer(170.0, 102.0))
-  viewport.OnPointerUp.Invoke(pointer(140.0, 104.0))
-  viewport.OnPointerCancel.Invoke(pointer(140.0, 104.0))
-
-  let pointerEvents = List.ofSeq events
-
-  Assert.Equal(4, pointerEvents.Length)
-
-  match pointerEvents with
-  | [ PointerDown _; PointerMoved _; PointerUp _; PointerCanceled _ ] -> ()
-  | other -> failwith $"Expected four pointer events, got {other.Length}."
-
-  // A backward slide puts the incoming panel first and the outgoing panel second.
-  selectedId <- "beta"
-  outgoingId <- ValueSome "alpha"
-  direction <- -1.0
-  root.Rebuild()
-  pumpFrames(host, 1)
-
-  let backwardViewport = childAt(root.Captured, 0) :?> Container
-
-  let incoming = childAt(backwardViewport, 0) :?> Container
-
-  let outgoing = childAt(backwardViewport, 1) :?> Container
-  Assert.Equal("flip-active", incoming.Key)
-  Assert.Equal("Beta", incoming.Accessibility.Name)
-  Assert.Equal(Nullable true, incoming.Accessibility.Selected)
-  Assert.Equal("flip-outgoing", outgoing.Key)
-  Assert.Equal("Alpha", outgoing.Accessibility.Name)
-  Assert.Equal(Nullable false, outgoing.Accessibility.Selected)
+  // The slide to the new item ends before the next step.
+  waitForSlideEnd()
 
   // Hidden chrome leaves the content panel only.
   showNavigation <- false
   showIndicators <- false
-  outgoingId <- ValueNone
   root.Rebuild()
   pumpFrames(host, 1)
-  let bareViewport = childAt(root.Captured, 0) :?> Container
-  Assert.Equal(1, childCount bareViewport)
+  Assert.Equal(1, childCount(childAt(view(), 0)))
 
   // A single item shows no edge buttons and no dots.
   showNavigation <- true
@@ -226,16 +184,17 @@ let ``MetroFlipView view builds one panel edge buttons and indicator dots``() =
   source <- [| items[0] |]
   root.Rebuild()
   pumpFrames(host, 1)
-  let singleViewport = childAt(root.Captured, 0) :?> Container
+  let singleViewport = childAt(view(), 0) :?> Container
   Assert.Equal(1, childCount singleViewport)
   Assert.True(findBlobByKey(singleViewport, "flip-next").IsNone)
 
-  // No items: an empty viewport with index -1.
+  // No items: an empty viewport that renders no item.
   source <- Array.empty
+  rendered.Clear()
   root.Rebuild()
   pumpFrames(host, 1)
-  Assert.Equal(-1, state().ActiveIndex)
-  Assert.Equal(0, childCount(childAt(root.Captured, 0)))
+  Assert.Equal(0, childCount(childAt(view(), 0)))
+  Assert.Equal(0, rendered.Count)
 
 [<Fact>]
 let ``MetroFlipViewCell slides on navigation and honors reduced motion``() =
@@ -272,7 +231,7 @@ let ``MetroFlipViewCell slides on navigation and honors reduced motion``() =
 
   let cell = flipRef.Value
   Assert.False(cell.IsSliding)
-  Assert.Equal(0, cell.State.ActiveIndex)
+  assertListEqual([ "alpha" ], List.ofSeq rendered)
 
   let mutable tree: Blob = null
 
@@ -291,14 +250,9 @@ let ``MetroFlipViewCell slides on navigation and honors reduced motion``() =
       host.RenderFrame(0.016)
 
     if cell.IsSliding then
-      let track = cell.TrackTranslate
+      failwith "The slide did not end within two seconds."
 
-      failwith
-        $"The slide did not end within two seconds. Running={track.Running} \
-         Value.X={track.Value.X} Target.X={track.Target.X}"
-
-  // Next: the outgoing item leads and the track runs on paint. The host
-  // rebuilds through the owner rule.
+  // Next: the outgoing item leads. The host rebuilds through the owner rule.
   let buildsBefore = root.Builds
   (requireBlobByKey(viewport(), "flip-next") :?> Button).OnClick.Invoke()
   pumpFrames(host, 1)
@@ -307,8 +261,6 @@ let ``MetroFlipViewCell slides on navigation and honors reduced motion``() =
   Assert.True(root.Builds > buildsBefore)
   Assert.True(cell.IsSliding)
   Assert.Equal(ValueSome "alpha", cell.OutgoingId)
-  Assert.Equal(1.0, cell.State.Direction)
-  Assert.True(cell.TrackTranslate.Running)
 
   let sliding = viewport()
   Assert.Equal("flip-outgoing", (childAt(sliding, 0) :?> Container).Key)
@@ -326,8 +278,7 @@ let ``MetroFlipViewCell slides on navigation and honors reduced motion``() =
   // The slide timer ends the slide and the tree holds the active panel only.
   waitForSlideEnd()
   Assert.False(cell.IsSliding)
-  Assert.False(cell.TrackTranslate.Running)
-  Assert.Equal(0.0, cell.TrackTranslate.Value.X, 3)
+  Assert.Equal(ValueNone, cell.OutgoingId)
 
   let settled = viewport()
   let settledPanel = childAt(settled, 0) :?> Container
@@ -335,14 +286,16 @@ let ``MetroFlipViewCell slides on navigation and honors reduced motion``() =
   Assert.Equal("Beta", settledPanel.Accessibility.Name)
   Assert.Equal(4, childCount settled)
 
-  // Previous: the incoming item leads and the track starts one viewport left.
+  // Previous: the active item leads and the old item slides out after it.
   (requireBlobByKey(settled, "flip-previous") :?> Button).OnClick.Invoke()
   pumpFrames(host, 1)
 
   Assert.Equal("alpha", selectedId)
-  Assert.Equal(-1.0, cell.State.Direction)
   Assert.Equal(ValueSome "beta", cell.OutgoingId)
-  Assert.True(cell.TrackTranslate.Value.X < 0.0)
+
+  let backward = viewport()
+  Assert.Equal("flip-active", (childAt(backward, 0) :?> Container).Key)
+  Assert.Equal("flip-outgoing", (childAt(backward, 1) :?> Container).Key)
   waitForSlideEnd()
 
   // A left swipe shows the next item. A right swipe shows the previous item.
@@ -381,7 +334,7 @@ let ``MetroFlipViewCell slides on navigation and honors reduced motion``() =
   pumpFrames(host, 1)
   Assert.Equal("alpha", selectedId)
 
-  // Reduced motion: navigation is instant and the track never runs.
+  // Reduced motion: navigation is instant and no slide runs.
   host.UpdatePreferences(
     PlatformPreferences(Theme = SystemTheme.Dark, ReducedMotion = Nullable true)
   )
@@ -394,12 +347,17 @@ let ``MetroFlipViewCell slides on navigation and honors reduced motion``() =
   Assert.Equal("beta", selectedId)
   Assert.False(cell.IsSliding)
   Assert.Equal(ValueNone, cell.OutgoingId)
-  Assert.False(cell.TrackTranslate.Running)
-  Assert.Equal(0.0, cell.TrackTranslate.Value.X, 3)
+
+  // The tree shows the new active item and no outgoing item.
+  let instant = viewport()
+
+  let activePanel = requireBlobByKey(instant, "flip-active") :?> Container
+  Assert.Equal("Beta", activePanel.Accessibility.Name)
+  Assert.True(findBlobByKey(instant, "flip-outgoing").IsNone)
 
   // An unknown identifier activates the first item.
   selectedId <- "unknown"
+  rendered.Clear()
   root.Rebuild()
   pumpFrames(host, 1)
-  Assert.Equal(0, cell.State.ActiveIndex)
-  Assert.Equal("unknown", cell.State.Input.SelectedId)
+  assertListEqual([ "alpha" ], List.ofSeq rendered)

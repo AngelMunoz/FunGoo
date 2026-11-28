@@ -16,16 +16,17 @@ type MetroMenuCommand = {
   IconName: string voption
   /// Optional display keyboard chord shown on the item.
   Shortcut: KeyBinding voption
-  /// Optional nested submenu entries (empty array for leaf commands).
-  Children: MetroMenuEntry array
   /// Disables activation when <c>true</c>.
   Disabled: bool
 }
 
 /// Entry inside a <see cref="MetroMenuFlyout"/> or <see cref="MetroContextMenu"/>.
-and [<Struct; NoComparison>] MetroMenuEntry =
-  /// Selectable command or submenu parent.
+[<Struct; NoComparison>]
+type MetroMenuEntry =
+  /// Selectable leaf command.
   | Command of item: MetroMenuCommand
+  /// Submenu parent with its nested entries.
+  | Submenu of item: MetroMenuCommand * children: MetroMenuEntry array
   /// Non-interactive horizontal divider with a unique <c>id</c>.
   | Separator of id: string
 
@@ -81,7 +82,8 @@ module MetroMenuFlyout =
   /// Material symbol icon.
   val iconItem: id: string * label: string * iconName: string -> MetroMenuEntry
 
-  /// Helper creating a submenu <see cref="MetroMenuEntry.Command"/>.
+  /// Helper creating a <see cref="MetroMenuEntry.Submenu"/> parent with its
+  /// <paramref name="children"/>.
   val submenu:
     id: string * label: string * children: MetroMenuEntry array ->
       MetroMenuEntry

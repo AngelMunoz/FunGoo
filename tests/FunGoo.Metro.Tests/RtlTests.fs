@@ -300,7 +300,7 @@ let ``MetroSemanticZoom mirrors the toggle to the end side in RTL``() =
     | ValueNone -> failwith "Expected MetroSemanticZoomCell to be mounted."
 
   // The 40 px toggle keeps an 8 px margin to the inline end edge.
-  let ltrBox = zoom.State.ToggleHandle.BorderBox
+  let ltrBox = zoom.ToggleHandle.BorderBox
   Assert.Equal(552.0, ltrBox.X, 1)
   Assert.Equal(8.0, 600.0 - (ltrBox.X + ltrBox.Width), 1)
 
@@ -342,7 +342,7 @@ let ``MetroSemanticZoom mirrors the toggle to the end side in RTL``() =
 
     match freshRef with
     | ValueSome cell ->
-      let box = cell.State.ToggleHandle.BorderBox
+      let box = cell.ToggleHandle.BorderBox
       box.X, box.Width
     | ValueNone -> failwith "Expected MetroSemanticZoomCell to be mounted."
 

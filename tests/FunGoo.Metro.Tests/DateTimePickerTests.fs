@@ -11,6 +11,75 @@ let digits =
   [| 0..9 |]
   |> Array.map(fun d -> MetroLoopingSelector.item($"d-{d}", string d))
 
+/// Keeps the last semantic tree that the window publishes.
+[<Sealed>]
+type private SemanticTree() =
+  let mutable root: AccessibilityNode = Unchecked.defaultof<_>
+
+  member _.Root = root
+
+  member this.Adapter: AccessibilityAdapter = {
+    new AccessibilityAdapter with
+      member _.Update(tree: AccessibilityTree) = root <- tree.Root
+  }
+
+/// Attaches the window to the headless host and collects its semantic tree.
+let private attachWindow
+  (host: #EmbeddedWindowHost, root: Cell)
+  : Window * SemanticTree =
+  let window = Window(Root = root)
+  let sem = SemanticTree()
+  window.AccessibilityAdapter <- sem.Adapter
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 2)
+  (window, sem)
+
+/// Returns the mounted cell, or fails.
+let private mounted(cell: 'Cell voption, message: string) : 'Cell =
+  match cell with
+  | ValueSome c -> c
+  | ValueNone -> failwith message
+
+/// Depth-first search of a node by role and name.
+let rec private findNode
+  (role: AccessibilityRole, name: string)
+  (node: AccessibilityNode)
+  : AccessibilityNode voption =
+  if node.Role = role && node.Name = name then
+    ValueSome node
+  else
+    let mutable found = ValueNone
+
+    for child in node.Children do
+      if found.IsNone then
+        found <- findNode (role, name) child
+
+    found
+
+/// Names in depth-first order of the nodes with the given role.
+let rec private nodeNames (role: AccessibilityRole) (node: AccessibilityNode) =
+  seq {
+    if node.Role = role then
+      node.Name
+
+    for child in node.Children do
+      yield! nodeNames role child
+  }
+
+/// Activates the semantic node with the role and the name. Returns the
+/// result of the window.
+let private activate
+  (window: Window, sem: SemanticTree, role: AccessibilityRole, name: string)
+  : bool =
+  match findNode (role, name) sem.Root with
+  | ValueSome node ->
+    window.PerformAccessibilityAction(
+      node.Id,
+      AccessibilityActionRequest(AccessibilityAction.Activate)
+    )
+  | ValueNone -> failwith $"Expected a node named '{name}'."
+
 [<Fact>]
 let ``MetroLoopingSelector wraps when Loop is true and clamps when Loop is false``
   ()
@@ -76,15 +145,9 @@ let ``MetroLoopingSelector wraps when Loop is true and clamps when Loop is false
         factory
       ))
 
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
+  let window, _ = attachWindow(host, root)
 
-  let roller =
-    match rollerRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroLoopingSelectorCell to mount."
+  let roller = mounted(rollerRef, "Expected MetroLoopingSelectorCell to mount.")
 
   let buildsBefore = root.Builds
   roller.Step(-1)
@@ -93,7 +156,6 @@ let ``MetroLoopingSelector wraps when Loop is true and clamps when Loop is false
   Assert.Equal("d-9", selected)
   Assert.Equal(9, roller.SelectedIndex)
   Assert.Equal(buildsBefore + 1, root.Builds)
-  Assert.True(roller.TrackTranslate.Running)
 
   // Non-looping mode clamps at the upper end.
   loopMode <- false
@@ -105,6 +167,7 @@ let ``MetroLoopingSelector wraps when Loop is true and clamps when Loop is false
   pumpFrames(host, 2)
   Assert.Equal("d-9", selected)
   Assert.Equal(buildsAtEnd, root.Builds)
+  ignore window
 
 [<Fact>]
 let ``MetroDatePickerRoller clamps month-end days and propagates changes via owner rule``
@@ -137,15 +200,10 @@ let ``MetroDatePickerRoller clamps month-end days and propagates changes via own
         factory
       ))
 
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
+  attachWindow(host, root) |> ignore
 
   let dateRoller =
-    match rollerRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroDatePickerRollerCell to mount."
+    mounted(rollerRef, "Expected MetroDatePickerRollerCell to mount.")
 
   let monthRoller =
     match dateRoller.MonthRoller with
@@ -210,15 +268,10 @@ let ``MetroTimePickerRoller supports 12-hour and 24-hour formatting and stepping
         factory
       ))
 
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
+  attachWindow(host, root) |> ignore
 
   let timeRoller =
-    match rollerRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroTimePickerRollerCell to mount."
+    mounted(rollerRef, "Expected MetroTimePickerRollerCell to mount.")
 
   let periodRoller =
     match timeRoller.PeriodRoller with
@@ -287,20 +340,11 @@ let ``MetroDatePicker and MetroTimePicker stage drafts and commit or cancel clea
 
         c :> Blob)
 
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
+  attachWindow(host, root) |> ignore
 
-  let dp =
-    match dateRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroDatePickerCell."
+  let dp = mounted(dateRef, "Expected MetroDatePickerCell.")
 
-  let tp =
-    match timeRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroTimePickerCell."
+  let tp = mounted(timeRef, "Expected MetroTimePickerCell.")
 
   dp.Handle(MetroDatePickerEvent.OpenChanged true)
   pumpFrames(host, 2)
@@ -344,19 +388,14 @@ let ``a date past MaxYear shows and commits the last valid year``() =
       CaptureCell.create(fun () ->
         MetroDatePickerRoller.mount("date-roller", rollerInput, factory))
 
-    let window = Window(Root = root)
-    Metro.attach(window, darkConfig)
-    window.Attach(host) |> ignore
-    pumpFrames(host, 2)
+    attachWindow(host, root) |> ignore
 
     let dateRoller =
-      match rollerRef with
-      | ValueSome c -> c
-      | ValueNone -> failwith "Expected MetroDatePickerRollerCell to mount."
+      mounted(rollerRef, "Expected MetroDatePickerRollerCell to mount.")
 
     Assert.Equal(DateOnly(2050, 1, 1), dateRoller.Value)
 
-  // The compact field shows the valid date on the trigger and Accept commits
+  // The compact field shows the valid date on the trigger. Accept commits
   // the valid draft.
   let fieldScenario
     (
@@ -370,7 +409,6 @@ let ``a date past MaxYear shows and commits the last valid year``() =
     let mutable committed: DateOnly voption = ValueNone
     let mutable dateRef: MetroDatePickerCell voption = ValueNone
     let mutable tree: Blob = null
-    let mutable sheet: Blob = null
 
     let raiseToHost =
       Action<MetroDatePickerEvent>(fun ev ->
@@ -399,62 +437,29 @@ let ``a date past MaxYear shows and commits the last valid year``() =
           dateFactory
         ))
 
-    let window = Window(Root = root)
-    Metro.attach(window, darkConfig)
-    window.Attach(host) |> ignore
-    pumpFrames(host, 2)
+    let window, sem = attachWindow(host, root)
 
-    let dp =
-      match dateRef with
-      | ValueSome c -> c
-      | ValueNone -> failwith "Expected MetroDatePickerCell."
+    let dp = mounted(dateRef, "Expected MetroDatePickerCell.")
 
     dp.Handle(MetroDatePickerEvent.OpenChanged true)
     pumpFrames(host, 2)
     Assert.True(dp.IsOpen)
+    Assert.Equal(DateOnly(2050, 1, 1), dp.DraftDate)
 
-    root.DuringBuild(
-      host,
-      fun () ->
-        tree <- dp.View
-
-        let struct (_, s) =
-          DateTimeInternals.buildSheet(
-            {
-              PortalKey = "date-picker-portal"
-              Title = "CHOOSE DATE"
-              Roller = (Container() :> Blob)
-            },
-            (fun () ->
-              dp.Raise(
-                raiseToHost,
-                MetroDatePickerEvent.DateCommitted dp.DraftDate
-              )
-
-              dp.Raise(raiseToHost, MetroDatePickerEvent.OpenChanged false)),
-            (fun () ->
-              dp.Raise(raiseToHost, MetroDatePickerEvent.OpenChanged false))
-          )
-
-        sheet <- s
-    )
+    root.DuringBuild(host, fun () -> tree <- dp.View)
 
     if not triggerAfterAccept then
       let trigger = requireBlobByKey(tree, "date-picker-trigger")
-
       Assert.Contains("2050", (childAt(trigger, 0) :?> Text).Content)
 
-    let accept =
-      findKeyBinding(
-        (requireBlobByKey(sheet, "date-picker-portal-sheet")).KeyBindings,
-        Key.Enter
-      )
-
-    accept.OnPress.Invoke()
+    // The sheet is inside the portal. The host reaches Accept through the
+    // semantic tree.
+    Assert.True(activate(window, sem, AccessibilityRole.Button, "Accept"))
     pumpFrames(host, 2)
 
     Assert.Equal(ValueSome(DateOnly(2050, 1, 1)), committed)
     Assert.False(dp.IsOpen)
+    Assert.False(dateOpen)
 
     if triggerAfterAccept then
       root.DuringBuild(host, fun () -> tree <- dp.View)
@@ -489,15 +494,10 @@ let ``a minute off the step shows and commits the snapped minute``() =
       CaptureCell.create(fun () ->
         MetroTimePickerRoller.mount("time-roller", rollerInput, factory))
 
-    let window = Window(Root = root)
-    Metro.attach(window, darkConfig)
-    window.Attach(host) |> ignore
-    pumpFrames(host, 2)
+    attachWindow(host, root) |> ignore
 
     let timeRoller =
-      match rollerRef with
-      | ValueSome c -> c
-      | ValueNone -> failwith "Expected MetroTimePickerRollerCell to mount."
+      mounted(rollerRef, "Expected MetroTimePickerRollerCell to mount.")
 
     Assert.Equal(TimeOnly(10, 0), timeRoller.Value)
 
@@ -518,7 +518,6 @@ let ``a minute off the step shows and commits the snapped minute``() =
     let mutable committed: TimeOnly voption = ValueNone
     let mutable timeRef: MetroTimePickerCell voption = ValueNone
     let mutable tree: Blob = null
-    let mutable sheet: Blob = null
 
     let raiseToHost =
       Action<MetroTimePickerEvent>(fun ev ->
@@ -545,15 +544,9 @@ let ``a minute off the step shows and commits the snapped minute``() =
           timeFactory
         ))
 
-    let window = Window(Root = root)
-    Metro.attach(window, darkConfig)
-    window.Attach(host) |> ignore
-    pumpFrames(host, 2)
+    let window, sem = attachWindow(host, root)
 
-    let tp =
-      match timeRef with
-      | ValueSome c -> c
-      | ValueNone -> failwith "Expected MetroTimePickerCell."
+    let tp = mounted(timeRef, "Expected MetroTimePickerCell.")
 
     // The trigger shows the snapped minute of the committed value.
     root.DuringBuild(host, fun () -> tree <- tp.View)
@@ -565,42 +558,16 @@ let ``a minute off the step shows and commits the snapped minute``() =
     tp.Handle(MetroTimePickerEvent.OpenChanged true)
     pumpFrames(host, 2)
     Assert.True(tp.IsOpen)
+    Assert.Equal(TimeOnly(10, 0), tp.DraftTime)
 
-    root.DuringBuild(
-      host,
-      fun () ->
-        let struct (_, s) =
-          DateTimeInternals.buildSheet(
-            {
-              PortalKey = "time-picker-portal"
-              Title = "CHOOSE TIME"
-              Roller = (Container() :> Blob)
-            },
-            (fun () ->
-              tp.Raise(
-                raiseToHost,
-                MetroTimePickerEvent.TimeCommitted tp.DraftTime
-              )
-
-              tp.Raise(raiseToHost, MetroTimePickerEvent.OpenChanged false)),
-            (fun () ->
-              tp.Raise(raiseToHost, MetroTimePickerEvent.OpenChanged false))
-          )
-
-        sheet <- s
-    )
-
-    let accept =
-      findKeyBinding(
-        (requireBlobByKey(sheet, "time-picker-portal-sheet")).KeyBindings,
-        Key.Enter
-      )
-
-    accept.OnPress.Invoke()
+    // The sheet is inside the portal. The host reaches Accept through the
+    // semantic tree.
+    Assert.True(activate(window, sem, AccessibilityRole.Button, "Accept"))
     pumpFrames(host, 2)
 
     Assert.Equal(ValueSome(TimeOnly(10, 0)), committed)
     Assert.False(tp.IsOpen)
+    Assert.False(timeOpen)
 
   rollerScenario()
   fieldScenario()
@@ -616,8 +583,6 @@ let ``cancel closes the date and time fields without a commit``() =
   let mutable timeCommits = 0
   let mutable dateRef: MetroDatePickerCell voption = ValueNone
   let mutable timeRef: MetroTimePickerCell voption = ValueNone
-  let mutable dateSheet: Blob = null
-  let mutable timeSheet: Blob = null
 
   let raiseDate =
     Action<MetroDatePickerEvent>(fun ev ->
@@ -673,20 +638,11 @@ let ``cancel closes the date and time fields without a commit``() =
 
         c :> Blob)
 
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
+  let window, sem = attachWindow(host, root)
 
-  let dp =
-    match dateRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroDatePickerCell."
+  let dp = mounted(dateRef, "Expected MetroDatePickerCell.")
 
-  let tp =
-    match timeRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroTimePickerCell."
+  let tp = mounted(timeRef, "Expected MetroTimePickerCell.")
 
   dp.Handle(MetroDatePickerEvent.OpenChanged true)
   tp.Handle(MetroTimePickerEvent.OpenChanged true)
@@ -694,73 +650,95 @@ let ``cancel closes the date and time fields without a commit``() =
   Assert.True(dp.IsOpen)
   Assert.True(tp.IsOpen)
 
-  // Cancel closes through the Cancel button and the backdrop press; the
-  // Escape key closes through Portal.OnDismiss. The sheets are reachable
-  // through the public buildSheet seam of DateTimeInternals.
-  root.DuringBuild(
-    host,
-    fun () ->
-      let struct (_, ds) =
-        DateTimeInternals.buildSheet(
-          {
-            PortalKey = "date-picker-portal"
-            Title = "CHOOSE DATE"
-            Roller = (Container() :> Blob)
-          },
-          (fun () ->
-            dp.Raise(
-              raiseDate,
-              MetroDatePickerEvent.DateCommitted dp.DraftDate
-            )
+  // The sheets are inside the portals. The host reaches each Cancel button
+  // through the semantic tree. One Cancel press closes one field.
+  Assert.True(activate(window, sem, AccessibilityRole.Button, "Cancel"))
+  pumpFrames(host, 2)
+  Assert.True(dp.IsOpen <> tp.IsOpen)
+  Assert.Equal(0, dateCommits)
+  Assert.Equal(0, timeCommits)
 
-            dp.Raise(raiseDate, MetroDatePickerEvent.OpenChanged false)),
-          (fun () ->
-            dp.Raise(raiseDate, MetroDatePickerEvent.OpenChanged false))
-        )
-
-      dateSheet <- ds
-
-      let struct (_, ts) =
-        DateTimeInternals.buildSheet(
-          {
-            PortalKey = "time-picker-portal"
-            Title = "CHOOSE TIME"
-            Roller = (Container() :> Blob)
-          },
-          (fun () ->
-            tp.Raise(
-              raiseTime,
-              MetroTimePickerEvent.TimeCommitted tp.DraftTime
-            )
-
-            tp.Raise(raiseTime, MetroTimePickerEvent.OpenChanged false)),
-          (fun () ->
-            tp.Raise(raiseTime, MetroTimePickerEvent.OpenChanged false))
-        )
-
-      timeSheet <- ts
-  )
-
-  let dateCancel = requireBlobByKey(dateSheet, "date-picker-portal-cancel")
-  (dateCancel :?> Button).OnClick.Invoke()
+  Assert.True(activate(window, sem, AccessibilityRole.Button, "Cancel"))
   pumpFrames(host, 2)
   Assert.False(dp.IsOpen)
-  Assert.Equal(0, dateCommits)
-
-  let timeCancel = requireBlobByKey(timeSheet, "time-picker-portal-cancel")
-  (timeCancel :?> Button).OnClick.Invoke()
-  pumpFrames(host, 2)
   Assert.False(tp.IsOpen)
+  Assert.False(dateOpen)
+  Assert.False(timeOpen)
+  Assert.Equal(0, dateCommits)
   Assert.Equal(0, timeCommits)
 
 [<Fact>]
-let ``a press on the dimmed area cancels the modal sheet``() =
+let ``the open sheet publishes a dialog with Accept and Cancel``() =
+  // One field per host: a second open sheet covers the first one.
+  let scenario(title: string, mountField: unit -> Blob) =
+    use host = createHost(600, 480)
+
+    let root = CaptureCell.create(mountField)
+    let _, sem = attachWindow(host, root)
+
+    let dialog =
+      match findNode (AccessibilityRole.Dialog, title) sem.Root with
+      | ValueSome node -> node
+      | ValueNone -> failwith $"Expected a dialog named '{title}'."
+
+    Assert.True(dialog.Bounds.Width > 0.0)
+    Assert.True(dialog.Bounds.Height > 0.0)
+
+    // The dialog lies inside the window.
+    Assert.True(dialog.Bounds.X >= 0.0)
+    Assert.True(dialog.Bounds.Y >= 0.0)
+
+    Assert.True(dialog.Bounds.X + dialog.Bounds.Width <= 600.0)
+
+    Assert.True(dialog.Bounds.Y + dialog.Bounds.Height <= 480.0)
+
+    let buttons = nodeNames AccessibilityRole.Button dialog |> Seq.toList
+
+    Assert.Equal<string list>([ "Accept"; "Cancel" ], buttons)
+
+    // The tree has one dialog only.
+    let dialogs = nodeNames AccessibilityRole.Dialog sem.Root |> Seq.toList
+
+    Assert.Equal<string list>([ title ], dialogs)
+
+  scenario(
+    "CHOOSE DATE",
+    fun () ->
+      let cell = MetroDatePicker.create ignore
+
+      MetroDatePicker.mount(
+        "dp",
+        {
+          MetroDatePicker.defaults(ValueSome(DateOnly(2026, 5, 10))) with
+              Open = true
+        },
+        fun () -> cell
+      )
+  )
+
+  scenario(
+    "CHOOSE TIME",
+    fun () ->
+      let cell = MetroTimePicker.create ignore
+
+      MetroTimePicker.mount(
+        "tp",
+        {
+          MetroTimePicker.defaults(ValueSome(TimeOnly(8, 15))) with
+              Open = true
+        },
+        fun () -> cell
+      )
+  )
+
+[<Fact>]
+let ``Escape dismisses the open date sheet without a commit``() =
   use host = createHost(600, 480)
   let mutable dateVal: DateOnly voption = ValueSome(DateOnly(2026, 5, 10))
   let mutable dateOpen = false
   let mutable dateCommits = 0
   let mutable dateRef: MetroDatePickerCell voption = ValueNone
-  let mutable backdrop: Blob = null
+  let mutable tree: Blob = null
 
   let raiseDate =
     Action<MetroDatePickerEvent>(fun ev ->
@@ -786,113 +764,30 @@ let ``a press on the dimmed area cancels the modal sheet``() =
         dateFactory
       ))
 
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
+  attachWindow(host, root) |> ignore
 
-  let dp =
-    match dateRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroDatePickerCell."
+  let dp = mounted(dateRef, "Expected MetroDatePickerCell.")
+
+  // The closed field shows no portal.
+  root.DuringBuild(host, fun () -> tree <- dp.View)
+  Assert.True(findBlobByKey(tree, "date-picker-portal").IsNone)
 
   dp.Handle(MetroDatePickerEvent.OpenChanged true)
   pumpFrames(host, 2)
   Assert.True(dp.IsOpen)
 
-  root.DuringBuild(
-    host,
-    fun () ->
-      let struct (b, _) =
-        DateTimeInternals.buildSheet(
-          {
-            PortalKey = "date-picker-portal"
-            Title = "CHOOSE DATE"
-            Roller = (Container() :> Blob)
-          },
-          (fun () ->
-            dp.Raise(
-              raiseDate,
-              MetroDatePickerEvent.DateCommitted dp.DraftDate
-            )
-
-            dp.Raise(raiseDate, MetroDatePickerEvent.OpenChanged false)),
-          (fun () ->
-            dp.Raise(raiseDate, MetroDatePickerEvent.OpenChanged false))
-        )
-
-      backdrop <- b
-  )
-
-  Assert.NotNull(backdrop.OnPointerDown)
-  backdrop.OnPointerDown.Invoke(PointerEvent(IsPrimary = true))
+  root.DuringBuild(host, fun () -> tree <- dp.View)
+  let portal = requireBlobByKey(tree, "date-picker-portal") :?> Portal
+  portal.OnDismiss.Invoke(PopupDismissReason.Escape)
   pumpFrames(host, 2)
+
   Assert.False(dp.IsOpen)
+  Assert.False(dateOpen)
   Assert.Equal(0, dateCommits)
 
-[<Fact>]
-let ``the sheet is not inside the dimmed backdrop``() =
-  use host = createHost(600, 480)
-  let mutable backdrop: Blob = null
-  let mutable sheet: Blob = null
-
-  let root = CaptureCell.create(fun () -> Container() :> Blob)
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
-
-  root.DuringBuild(
-    host,
-    fun () ->
-      let struct (b, s) =
-        DateTimeInternals.buildSheet(
-          {
-            PortalKey = "date-picker-portal"
-            Title = "CHOOSE DATE"
-            Roller = (Container() :> Blob)
-          },
-          ignore,
-          ignore
-        )
-
-      backdrop <- b
-      sheet <- s
-  )
-
-  Assert.Equal(0, childCount backdrop)
-  Assert.NotNull(backdrop.OnPointerDown)
-  Assert.True(childCount sheet > 0)
-
-[<Fact>]
-let ``the sheet hit-tests its own box so gaps do not reach the backdrop``() =
-  use host = createHost(600, 480)
-  let mutable sheet: Blob = null
-
-  let root = CaptureCell.create(fun () -> Container() :> Blob)
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
-
-  root.DuringBuild(
-    host,
-    fun () ->
-      let struct (_, s) =
-        DateTimeInternals.buildSheet(
-          {
-            PortalKey = "date-picker-portal"
-            Title = "CHOOSE DATE"
-            Roller = (Container() :> Blob)
-          },
-          ignore,
-          ignore
-        )
-
-      sheet <- s
-  )
-
-  Assert.True((sheet :?> Container).HitTestSelf)
+  // The host receives the closed state. The portal is gone from the view.
+  root.DuringBuild(host, fun () -> tree <- dp.View)
+  Assert.True(findBlobByKey(tree, "date-picker-portal").IsNone)
 
 [<Fact>]
 let ``Accept in the sheet commits the date and closes the field``() =
@@ -902,7 +797,6 @@ let ``Accept in the sheet commits the date and closes the field``() =
   let mutable dateCommits = 0
   let mutable falseOpens = 0
   let mutable dateRef: MetroDatePickerCell voption = ValueNone
-  let mutable sheet: Blob = null
 
   let raiseDate =
     Action<MetroDatePickerEvent>(fun ev ->
@@ -932,46 +826,17 @@ let ``Accept in the sheet commits the date and closes the field``() =
         dateFactory
       ))
 
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
+  let window, sem = attachWindow(host, root)
 
-  let dp =
-    match dateRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroDatePickerCell."
+  let dp = mounted(dateRef, "Expected MetroDatePickerCell.")
 
   dp.Handle(MetroDatePickerEvent.OpenChanged true)
   pumpFrames(host, 2)
   Assert.True(dp.IsOpen)
 
-  root.DuringBuild(
-    host,
-    fun () ->
-      let struct (_, s) =
-        DateTimeInternals.buildSheet(
-          {
-            PortalKey = "date-picker-portal"
-            Title = "CHOOSE DATE"
-            Roller = (Container() :> Blob)
-          },
-          (fun () ->
-            dp.Raise(
-              raiseDate,
-              MetroDatePickerEvent.DateCommitted dp.DraftDate
-            )
-
-            dp.Raise(raiseDate, MetroDatePickerEvent.OpenChanged false)),
-          (fun () ->
-            dp.Raise(raiseDate, MetroDatePickerEvent.OpenChanged false))
-        )
-
-      sheet <- s
-  )
-
-  let accept = requireBlobByKey(sheet, "date-picker-portal-accept")
-  (accept :?> Button).OnClick.Invoke()
+  // The sheet is inside the portal. The host reaches Accept through the
+  // semantic tree.
+  Assert.True(activate(window, sem, AccessibilityRole.Button, "Accept"))
   pumpFrames(host, 2)
 
   Assert.Equal(1, dateCommits)
@@ -1035,20 +900,11 @@ let ``Handle commits a valid date and a snapped time``() =
 
         c :> Blob)
 
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
+  attachWindow(host, root) |> ignore
 
-  let dp =
-    match dateRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroDatePickerCell."
+  let dp = mounted(dateRef, "Expected MetroDatePickerCell.")
 
-  let tp =
-    match timeRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroTimePickerCell."
+  let tp = mounted(timeRef, "Expected MetroTimePickerCell.")
 
   dp.Handle(MetroDatePickerEvent.DateCommitted(DateOnly(2100, 1, 1)))
   pumpFrames(host, 2)
@@ -1081,15 +937,10 @@ let ``PeriodRoller is empty in the 24-hour format``() =
         factory
       ))
 
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
+  attachWindow(host, root) |> ignore
 
   let timeRoller =
-    match rollerRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroTimePickerRollerCell to mount."
+    mounted(rollerRef, "Expected MetroTimePickerRollerCell to mount.")
 
   Assert.True(timeRoller.PeriodRoller.IsSome)
 
@@ -1098,46 +949,6 @@ let ``PeriodRoller is empty in the 24-hour format``() =
   pumpFrames(host, 2)
 
   Assert.True(timeRoller.PeriodRoller.IsNone)
-
-// Measured warm buildSheet: Release 11288 B, Debug 11456 B.
-let sheetAllocCeiling = 23552L
-
-[<Fact>]
-let ``a warm build of the modal sheet allocates below the ceiling``() =
-  use host = createHost(600, 480)
-  let mutable allocated = 0L
-
-  let args = {
-    PortalKey = "date-picker-portal"
-    Title = "CHOOSE DATE"
-    Roller = (Container() :> Blob)
-  }
-
-  let root = CaptureCell.create(fun () -> Container() :> Blob)
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
-
-  root.DuringBuild(
-    host,
-    fun () ->
-      // Warm call first, then measure the second call with the same input.
-      let struct (_, warm) = DateTimeInternals.buildSheet(args, ignore, ignore)
-      ignore warm
-
-      let before = GC.GetAllocatedBytesForCurrentThread()
-
-      let struct (_, sheet) = DateTimeInternals.buildSheet(args, ignore, ignore)
-
-      allocated <- GC.GetAllocatedBytesForCurrentThread() - before
-      ignore sheet
-  )
-
-  Assert.True(
-    allocated <= sheetAllocCeiling,
-    $"Expected <= {sheetAllocCeiling} B, allocated {allocated} B."
-  )
 
 [<Fact>]
 let ``an open date draft follows a change of year bounds``() =
@@ -1168,15 +979,9 @@ let ``an open date draft follows a change of year bounds``() =
         dateFactory
       ))
 
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
+  attachWindow(host, root) |> ignore
 
-  let dp =
-    match dateRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroDatePickerCell."
+  let dp = mounted(dateRef, "Expected MetroDatePickerCell.")
 
   dp.Handle(MetroDatePickerEvent.OpenChanged true)
   pumpFrames(host, 2)
@@ -1223,15 +1028,9 @@ let ``an open time draft follows a change of minute step``() =
         timeFactory
       ))
 
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
+  attachWindow(host, root) |> ignore
 
-  let tp =
-    match timeRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroTimePickerCell."
+  let tp = mounted(timeRef, "Expected MetroTimePickerCell.")
 
   tp.Handle(MetroTimePickerEvent.OpenChanged true)
   pumpFrames(host, 2)
@@ -1248,3 +1047,138 @@ let ``an open time draft follows a change of minute step``() =
   tp.Handle(MetroTimePickerEvent.TimeCommitted tp.DraftTime)
   pumpFrames(host, 2)
   Assert.Equal(ValueSome(TimeOnly(10, 0)), timeVal)
+
+[<Fact>]
+let ``the stripped roller shows a selection band with centered text weights``
+  ()
+  =
+  Assert.Equal(44.0, MetroLoopingSelector.defaultHeightPx)
+
+  use host = createHost(480, 320)
+  let mutable selected = "d-5"
+  let mutable rollerRef: MetroLoopingSelectorCell voption = ValueNone
+  let mutable timeRef: MetroTimePickerRollerCell voption = ValueNone
+  let mutable dateRef: MetroDatePickerRollerCell voption = ValueNone
+  let mutable view: Blob = null
+  let mutable hourCount = 0
+  let mutable minuteCount = 0
+  let mutable monthCount = 0
+  let mutable dayCount = 0
+  let mutable yearCount = 0
+
+  let factory() =
+    let cell = MetroLoopingSelector.create(fun id -> selected <- id)
+    rollerRef <- ValueSome cell
+    cell
+
+  let timeFactory() =
+    let cell = MetroTimePickerRoller.create ignore
+    timeRef <- ValueSome cell
+    cell
+
+  let dateFactory() =
+    let cell = MetroDatePickerRoller.create ignore
+    dateRef <- ValueSome cell
+    cell
+
+  let root =
+    CaptureCell.create(fun () ->
+      Container()
+      |> fun c ->
+        c.Add(
+          MetroLoopingSelector.mount(
+            "roller",
+            MetroLoopingSelector.defaults(digits, selected),
+            factory
+          )
+        )
+
+        c.Add(
+          MetroTimePickerRoller.mount(
+            "time-roller",
+            {
+              MetroTimePickerRoller.defaults(TimeOnly(9, 30)) with
+                  MinuteIncrement = 15
+            },
+            timeFactory
+          )
+        )
+
+        c.Add(
+          MetroDatePickerRoller.mount(
+            "date-roller",
+            MetroDatePickerRoller.defaults(DateOnly(2026, 5, 10)),
+            dateFactory
+          )
+        )
+
+        c :> Blob)
+
+  attachWindow(host, root) |> ignore
+
+  let roller = mounted(rollerRef, "Expected MetroLoopingSelectorCell to mount.")
+
+  let timeRoller =
+    mounted(timeRef, "Expected MetroTimePickerRollerCell to mount.")
+
+  let dateRoller =
+    mounted(dateRef, "Expected MetroDatePickerRollerCell to mount.")
+
+  let rollerCells = [|
+    (timeRoller.HourRoller, "hour")
+    (timeRoller.MinuteRoller, "minute")
+    (dateRoller.MonthRoller, "month")
+    (dateRoller.DayRoller, "day")
+    (dateRoller.YearRoller, "year")
+  |]
+
+  let mutable counts = [||]
+
+  root.DuringBuild(
+    host,
+    fun () ->
+      view <- roller.View
+
+      counts <-
+        rollerCells
+        |> Array.map(fun (cell, name) ->
+          let c =
+            match cell with
+            | ValueSome c -> c
+            | ValueNone -> failwith $"Expected {name} roller to mount."
+
+          childCount(requireBlobByKey(c.View, "looping-slot-center")))
+  )
+
+  // Repeated unit captions are gone; month and weekday names stay as text.
+  Assert.Equal<int array>([| 1; 1; 2; 2; 1 |], counts)
+
+  let band = requireBlobByKey(view, "looping-selection-band") :?> Container
+  Assert.False(band.HitTestSelf)
+
+  let readTextStyle(text: Text) =
+    let mutable props: TextStyleProperties =
+      Unchecked.defaultof<TextStyleProperties>
+
+    Assert.True(text.TryGetTextStyle(&props))
+    props
+
+  let centerProps =
+    readTextStyle(
+      childAt(requireBlobByKey(view, "looping-slot-center"), 0) :?> Text
+    )
+
+  Assert.True(centerProps.FontWeight.HasValue)
+  Assert.Equal(600.0, centerProps.FontWeight.Value, 3)
+  Assert.True(centerProps.Color.HasValue)
+  Assert.Equal(MetroPalette.dark.Foreground, centerProps.Color.Value)
+
+  let neighborProps =
+    readTextStyle(
+      childAt(requireBlobByKey(view, "looping-slot-next-1"), 0) :?> Text
+    )
+
+  Assert.True(neighborProps.FontWeight.HasValue)
+  Assert.Equal(300.0, neighborProps.FontWeight.Value, 3)
+  Assert.True(neighborProps.Color.HasValue)
+  Assert.Equal(MetroPalette.dark.ForegroundSecondary, neighborProps.Color.Value)

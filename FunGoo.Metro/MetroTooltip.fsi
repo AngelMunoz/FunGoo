@@ -1,5 +1,6 @@
 namespace FunGoo.Metro
 
+open System
 open Goo
 
 /// Data-only input snapshot for <see cref="MetroTooltipCell"/>.
@@ -24,6 +25,9 @@ type MetroTooltipInput = {
   /// again, the tooltip stays hidden. The pointer or the focus must return
   /// before it shows again.
   Disabled: bool
+  /// Motion override selecting the fade spec. <c>Default</c> keeps the
+  /// built-in 167 ms decelerate motion.
+  Animation: MetroAnimation
 }
 
 /// Stateful Metro tooltip cell presenting a sharp 0 px bordered popup near its
@@ -65,7 +69,7 @@ module MetroTooltip =
   val mount: key: string * target: Blob * text: string -> Blob
 
   /// Mounts a <see cref="MetroTooltipCell"/> using an explicit cached
-  /// <paramref name="factory"/> (for tests).
+  /// <paramref name="factory"/>.
   val mountWith:
     key: string * input: MetroTooltipInput * factory: (unit -> MetroTooltipCell) ->
       Blob

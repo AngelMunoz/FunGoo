@@ -1,6 +1,7 @@
 namespace FunGoo.Metro
 
 open System
+open System.Collections.Generic
 open Goo
 open Goo.Widgets.Data
 
@@ -52,6 +53,9 @@ type MetroTreeViewProps = {
   Disabled: bool
   /// Optional accessible name overriding <c>"Tree"</c>.
   AccessibilityName: string voption
+  /// Motion override selecting the expand spec. <c>Default</c> keeps the
+  /// built-in short slide with a fade.
+  Animation: MetroAnimation
 }
 
 /// User interaction emitted by <see cref="IMetroTreeViewFactory"/>.
@@ -64,20 +68,14 @@ type MetroTreeViewEvent =
 
 /// Stateful Metro tree view cell with an animated expand surface.
 /// <c>MetroTreeView.create</c> makes the cell. The type holds the surface
-/// that hosts and tests use.
+/// that hosts use.
 [<AbstractClass>]
 type MetroTreeViewCell =
   inherit Cell<MetroTreeViewProps>
 
-  /// Current paint-bound content translation animation. A test reads it.
-  abstract ContentTranslate: Anim<Point>
-
-  /// Current paint-bound content opacity animation. A test reads it.
-  abstract ContentOpacity: Anim<float>
-
   /// The tree of the current input: the animated surface wrapping the
-  /// mounted <see cref="Goo.Widgets.Data.TreeView"/>. A test reads it, and
-  /// only inside a build, where the Metro theme is readable.
+  /// mounted <see cref="Goo.Widgets.Data.TreeView"/>. Read it only inside
+  /// a build, where the Metro theme is readable.
   abstract View: Blob
 
   /// Gives one tree event of this cell to the host cell, as a Goo.Widgets
@@ -149,11 +147,13 @@ module MetroTreeView =
   /// <c>InvokeInputCallback</c>, the owner rule rebuilds the host cell
   /// automatically.
   /// When <c>ExpandedIds</c> changes, the cell plays a short vertical slide
-  /// with a fade of the tree container surface at
-  /// <c>MetroMotion.fast</c> through <c>MetroMotion.forTheme</c>.
-  /// <see cref="TreeView"/> row hooks (<c>ConfigureRow</c>) carry no
-  /// per-row animation lifecycle, so the cell animates the container
-  /// surface instead of the changed region.
-  /// Selection-only changes and the first mount snap to rest with no
-  /// animation. Reduced motion snaps instantly with no animation.
+  /// with a fade of the tree container surface, resolved from
+  /// <c>Animation</c> through <c>MetroMotion.resolveSpec</c> with the
+  /// built-in <c>MetroMotion.fast</c> spec.
+  /// Each visible row also plays a once-per-identifier translate and fade
+  /// entry through its row container, staggered by visible index and capped at
+  /// index 12 with the same resolved spec.
+  /// Selection-only changes and the first mount snap the container to rest
+  /// with no container animation. Reduced motion snaps instantly with no
+  /// animation.
   val create: onEvent: (MetroTreeViewEvent -> unit) -> MetroTreeViewCell

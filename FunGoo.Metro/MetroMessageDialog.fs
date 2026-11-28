@@ -24,6 +24,7 @@ type MetroMessageDialogProps = {
   Commands: MetroDialogCommand array
   Dismissible: bool
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 [<Struct; NoComparison>]
@@ -38,10 +39,6 @@ type MetroMessageDialogCell() =
   inherit Cell<MetroMessageDialogProps>()
 
   abstract IsVisible: bool
-
-  abstract IsAnimating: bool
-
-  abstract BackdropOpacity: Anim<float>
 
   abstract View: Blob
 
@@ -271,12 +268,20 @@ module MetroMessageDialog =
     Commands = MessageDialogInternals.defaultCommands
     Dismissible = true
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let buildContent
-    (args: DialogRenderArgs, onResult: MetroMessageDialogResult -> unit)
+    (props: MetroMessageDialogProps, onResult: MetroMessageDialogResult -> unit)
     : struct (Blob * Blob) =
-    MessageDialogInternals.buildContent(args, onResult)
+    MessageDialogInternals.buildContent(
+      {
+        Props = props
+        Scale = ValueNone
+        Backdrop = ValueNone
+      },
+      onResult
+    )
 
   let build
     (props: MetroMessageDialogProps, onResult: MetroMessageDialogResult -> unit)
@@ -295,6 +300,7 @@ module MetroMessageDialog =
 
   type DialogState = {
     mutable Props: MetroMessageDialogProps
+    mutable Theme: MetroTheme
     mutable LastOpen: bool voption
     mutable Closing: bool
     mutable Requested: bool
@@ -311,6 +317,7 @@ module MetroMessageDialog =
 
   let initialState() : DialogState = {
     Props = defaults(ValueNone, "", false)
+    Theme = Unchecked.defaultof<MetroTheme>
     LastOpen = ValueNone
     Closing = false
     Requested = false
@@ -361,6 +368,16 @@ module MetroMessageDialog =
       state.ScopedReducedMotion
       || ValueOption.defaultValue state.LastReducedMotion hostReduced
 
+    let spec =
+      MetroMotion.resolveSpec(
+        {
+          state.Theme with
+              ReducedMotion = reduced
+        },
+        input.Animation,
+        MetroContentDialog.transitionSpec
+      )
+
     let changed =
       state.LastOpen
       |> ValueOption.map(fun prev -> prev <> input.Open)
@@ -376,17 +393,17 @@ module MetroMessageDialog =
         elif wasClosing then
           // A reopen during the close animation continues from the current
           // value; Play would snap to the start of the fade.
-          state.Scale.To(1.0, MetroContentDialog.transitionSpec)
-          state.Backdrop.To(1.0, MetroContentDialog.transitionSpec)
+          state.Scale.To(1.0, spec)
+          state.Backdrop.To(1.0, spec)
         else
-          state.Scale.Play(0.95, 1.0, MetroContentDialog.transitionSpec)
-          state.Backdrop.Play(0.0, 1.0, MetroContentDialog.transitionSpec)
+          state.Scale.Play(0.95, 1.0, spec)
+          state.Backdrop.Play(0.0, 1.0, spec)
       elif reduced then
         snapClosed state
       else
         state.Closing <- true
-        state.Scale.To(0.95, MetroContentDialog.transitionSpec)
-        state.Backdrop.To(0.0, MetroContentDialog.transitionSpec)
+        state.Scale.To(0.95, spec)
+        state.Backdrop.To(0.0, spec)
     elif state.LastOpen.IsNone then
       if input.Open then snapOpen state else snapClosed state
 
@@ -406,6 +423,7 @@ module MetroMessageDialog =
     let state = ctx.State
     state.Props <- input
     let theme = Metro.read()
+    state.Theme <- theme
     let windowReduced = ValueOption.defaultValue false hostReduced
     state.ScopedReducedMotion <- theme.ReducedMotion && not windowReduced
     state.LastReducedMotion <- theme.ReducedMotion
@@ -444,9 +462,7 @@ module MetroMessageDialog =
       new MetroMessageDialogCell() with
         override _.IsVisible = isVisible state
 
-        override _.IsAnimating = state.Scale.Running || state.Backdrop.Running
 
-        override _.BackdropOpacity = state.Backdrop
         override _.View = view context
         override _.Handle(result) = raiseResult result
 

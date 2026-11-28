@@ -62,6 +62,9 @@ type MetroSettingsFlyoutProps = {
   Width: float
   /// Optional accessible name overriding <see cref="Title"/>.
   AccessibilityName: string voption
+  /// Motion override selecting the slide spec. <c>Default</c> keeps the
+  /// built-in 333 ms decelerate motion.
+  Animation: MetroAnimation
 }
 
 /// Stateful right-docked Metro settings flyout cell that animates the panel
@@ -72,21 +75,10 @@ type MetroSettingsFlyoutCell =
   inherit Cell<MetroSettingsFlyoutProps>
 
   /// <c>true</c> while the flyout portal is mounted (open or running its close
-  /// animation). A test reads it.
+  /// animation).
   abstract IsVisible: bool
 
-  /// <c>true</c> while the open or close transition is running. A test reads
-  /// it.
-  abstract IsAnimating: bool
-
-  /// Paint-bound horizontal slide animation of the flyout panel. A test reads
-  /// it.
-  abstract PanelTranslate: Anim<Point>
-
-  /// Paint-bound opacity animation of the modal backdrop. A test reads it.
-  abstract BackdropOpacity: Anim<float>
-
-  /// The tree of the current state. A test reads it, and only inside a build,
+  /// The tree of the current state. Read it only inside a build,
   /// where the Metro theme is readable.
   abstract View: Blob
 
@@ -161,6 +153,9 @@ type MetroContentDialogProps = {
   Dismissible: bool
   /// Optional accessible name overriding <see cref="Title"/>.
   AccessibilityName: string voption
+  /// Motion override selecting the swivel spec. <c>Default</c> keeps the
+  /// built-in 280 ms decelerate motion.
+  Animation: MetroAnimation
 }
 
 /// Stateful full-width Metro content dialog cell that animates open and close
@@ -172,12 +167,8 @@ type MetroContentDialogCell =
   inherit Cell<MetroContentDialogProps>
 
   /// <c>true</c> while the dialog portal is mounted (open or running its close
-  /// animation). A test reads it.
+  /// animation).
   abstract IsVisible: bool
-
-  /// <c>true</c> while the open or close transition is running. A test reads
-  /// it.
-  abstract IsAnimating: bool
 
   /// Active transition rendering path (<see cref="MetroTiltMode.Perspective3D"/>
   /// when the perspective shader is available; otherwise
@@ -185,22 +176,15 @@ type MetroContentDialogCell =
   abstract Mode: MetroTiltMode
 
   /// <c>true</c> while a 3D <see cref="ShaderEffect"/> is currently attached
-  /// to the dialog band. A test reads it.
+  /// to the dialog band.
   abstract IsShaderAttached: bool
 
-  /// Normalized transition progress animation (<c>0.0</c> to <c>1.0</c>). A
-  /// test reads it.
-  abstract ProgressAnim: Anim<float>
-
-  /// Paint-bound opacity animation of the modal backdrop. A test reads it.
-  abstract BackdropOpacity: Anim<float>
-
-  /// The tree of the current state. A test reads it, and only inside a build,
+  /// The tree of the current state. Read it only inside a build,
   /// where the Metro theme is readable.
   abstract View: Blob
 
   /// Runs one dialog action through the same callback path as the buttons and
-  /// backdrop. A test calls it to verify host rebuilds without reflection.
+  /// backdrop.
   abstract Handle: action: MetroContentDialogAction -> unit
 
   /// Gives one dialog action to the host cell, as a Goo.Widgets control does.
@@ -256,8 +240,8 @@ module MetroContentDialog =
       MetroContentDialogCell
 
   /// Creates a <see cref="MetroContentDialogCell"/> with an explicit optional
-  /// <see cref="ShaderEffect"/>. Tests use this to exercise both 3D and 2D
-  /// transition paths.
+  /// <see cref="ShaderEffect"/>. A host passes its own effect, or
+  /// <c>ValueNone</c> for the 2D transition.
   val createWithEffect:
     effect: ShaderEffect voption *
     onAction: (MetroContentDialogAction -> unit) *

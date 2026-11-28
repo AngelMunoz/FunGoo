@@ -13,9 +13,12 @@ type MetroSemanticZoomInput = {
   ShowToggleButton: bool
   /// Optional accessible name of the semantic zoom region.
   AccessibilityName: string voption
+  /// Motion override selecting the zoom spec. <c>Default</c> keeps the
+  /// built-in 250 ms decelerate motion.
+  Animation: MetroAnimation
 }
 
-/// Events raised by a tree from <see cref="MetroSemanticZoom.buildView"/>.
+/// Events raised by the tree of <see cref="MetroSemanticZoomCell"/>.
 [<Struct; NoComparison>]
 type MetroSemanticZoomEvent =
   /// Requests the zoomed-out overview.
@@ -23,44 +26,22 @@ type MetroSemanticZoomEvent =
   /// Requests the zoomed-in detail.
   | ZoomIn
 
-/// Explicit state of a Metro semantic zoom tree.
-/// <see cref="MetroSemanticZoomCell.State"/> supplies the current state of a
-/// mounted cell.
-[<Struct; NoComparison>]
-type MetroSemanticZoomState = {
-  /// Input snapshot that the tree shows.
-  Input: MetroSemanticZoomInput
-  /// Paint-bound scale of the active view during a zoom transition.
-  ScaleAnim: Anim<float>
-  /// Paint-bound opacity of the active view during a zoom transition.
-  OpacityAnim: Anim<float>
-  /// Handle attached to the zoom toggle button in the top end corner. A test
-  /// or host reads its geometry to verify end-side placement.
-  ToggleHandle: ElementHandle
-}
-
 /// Stateful Metro SemanticZoom cell: a zoomed-in detail view and a zoomed-out
 /// overview view of the same content, with a zoom toggle button and a short
 /// scale and fade transition. Only the active view mounts.
 /// <c>MetroSemanticZoom.create</c> makes the cell. The type holds the surface
-/// that hosts and tests use.
+/// that hosts use.
 [<AbstractClass>]
 type MetroSemanticZoomCell =
   inherit Cell<MetroSemanticZoomInput>
 
-  /// Paint-bound scale of the active view during a zoom transition.
-  abstract ScaleAnim: Anim<float>
-
-  /// Paint-bound opacity of the active view during a zoom transition.
-  abstract OpacityAnim: Anim<float>
-
   /// <c>true</c> when the active view is the zoomed-out overview.
   abstract IsZoomedOut: bool
 
-  /// Current state of the cell, for <see cref="MetroSemanticZoom.buildView"/>.
-  abstract State: MetroSemanticZoomState
+  /// Handle of the zoom toggle button. A host reads its position.
+  abstract ToggleHandle: ElementHandle
 
-  /// Builds the semantic zoom tree for <see cref="MetroSemanticZoomCell.State"/>.
+  /// Builds the semantic zoom tree for the current input.
   /// Call it inside a <c>Cell.Build</c>, because it reads the active Metro
   /// theme.
   abstract View: Blob
@@ -82,15 +63,6 @@ module MetroSemanticZoom =
   /// Creates <see cref="MetroSemanticZoomInput"/> for <paramref name="isZoomedOut"/>
   /// with the zoom toggle button shown.
   val defaults: isZoomedOut: bool -> MetroSemanticZoomInput
-
-  /// Builds the semantic zoom tree for the explicit <paramref name="state"/>.
-  /// <paramref name="render"/> builds the active view. Raises
-  /// <paramref name="onEvent"/> for zoom requests.
-  val buildView:
-    state: MetroSemanticZoomState *
-    render: (bool -> Blob) *
-    onEvent: (MetroSemanticZoomEvent -> unit) ->
-      Blob
 
   /// Creates a semantic zoom cell. The cell gives each zoom request to
   /// <paramref name="onEvent"/>, and the owner rule then rebuilds the host

@@ -36,6 +36,7 @@ type MetroLongListInput = {
   RowHeight: float
   Height: Length voption
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 [<Struct; NoComparison>]
@@ -50,10 +51,6 @@ type MetroLongListSelectorCell() =
   inherit Cell<MetroLongListInput>()
 
   abstract ScrollHandle: ElementHandle
-
-  abstract ScaleAnim: Anim<float>
-
-  abstract OpacityAnim: Anim<float>
 
   abstract IsJumpOpen: bool
 
@@ -540,6 +537,7 @@ module MetroLongListSelector =
     RowHeight = defaultRowHeightPx
     Height = ValueNone
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let flattenRows(input: MetroLongListInput) : MetroLongListRow array =
@@ -556,6 +554,7 @@ module MetroLongListSelector =
   type SelectorState = {
     ScrollHandle: ElementHandle
     mutable Input: MetroLongListInput
+    mutable Theme: MetroTheme
     mutable CachedRows:
       (MetroLongListGroup array *
       string array *
@@ -568,6 +567,12 @@ module MetroLongListSelector =
     mutable PendingJumpKey: string voption
     mutable Scale: Anim<float>
     mutable Opacity: Anim<float>
+    mutable EntryReduced: bool
+    EntryTranslates: Dictionary<string, Anim<Point>>
+    EntryOpacities: Dictionary<string, Anim<float>>
+    PlayedIds: HashSet<string>
+    EntryIndex: Dictionary<string, int>
+    mutable Owner: MetroLongListSelectorCell voption
   }
 
   type SelectorContext = {
@@ -580,6 +585,7 @@ module MetroLongListSelector =
   let initialState() : SelectorState = {
     ScrollHandle = ElementHandle()
     Input = defaults Array.empty
+    Theme = Unchecked.defaultof<MetroTheme>
     CachedRows = ValueNone
     LastJumpOpen = ValueNone
     LastReducedMotion = false
@@ -587,11 +593,109 @@ module MetroLongListSelector =
     PendingJumpKey = ValueNone
     Scale = Unchecked.defaultof<Anim<float>>
     Opacity = Unchecked.defaultof<Anim<float>>
+    EntryReduced = false
+    EntryTranslates = Dictionary<string, Anim<Point>>(StringComparer.Ordinal)
+    EntryOpacities = Dictionary<string, Anim<float>>(StringComparer.Ordinal)
+    PlayedIds = HashSet<string>(StringComparer.Ordinal)
+    EntryIndex = Dictionary<string, int>(StringComparer.Ordinal)
+    Owner = ValueNone
   }
 
   let snapToRest(state: SelectorState) : unit =
     state.Scale.Snap(1.0)
     state.Opacity.Snap(1.0)
+
+  let snapEntriesToRest(state: SelectorState) : unit =
+    for pair in state.EntryTranslates do
+      pair.Value.Snap(Point(X = 0.0, Y = 0.0))
+
+    for pair in state.EntryOpacities do
+      pair.Value.Snap(1.0)
+
+  [<Literal>]
+  let entryOffsetPx = 12.0
+
+  [<Literal>]
+  let maxStaggerIndex = 12
+
+  let rebuildEntryIndex
+    (state: SelectorState, rows: MetroLongListRow array)
+    : unit =
+    state.EntryIndex.Clear()
+
+    if not(isNull rows) then
+      for i = 0 to rows.Length - 1 do
+        let key = LongListInternals.rowKey rows[i]
+
+        if
+          not(String.IsNullOrEmpty key) && not(state.EntryIndex.ContainsKey key)
+        then
+          state.EntryIndex[key] <- Math.Min(i, maxStaggerIndex)
+
+  let entryIndexOf(state: SelectorState, key: string) : int =
+    let mutable index = 0
+
+    if state.EntryIndex.TryGetValue(key, &index) then
+      index
+    else
+      0
+
+  let ensureEntry
+    (ctx: SelectorContext, key: string)
+    : struct (Anim<Point> * Anim<float>) =
+    let state = ctx.State
+    let mutable translate = Unchecked.defaultof<Anim<Point>>
+
+    if not(state.EntryTranslates.TryGetValue(key, &translate)) then
+      let owner =
+        match state.Owner with
+        | ValueSome cell -> cell
+        | ValueNone ->
+          raise(InvalidOperationException("Entry owner cell is not set."))
+
+      translate <- owner.AnimateValue(Point(X = 0.0, Y = 0.0))
+
+      let opacity = owner.AnimateValue(1.0)
+      state.EntryTranslates[key] <- translate
+      state.EntryOpacities[key] <- opacity
+
+    let opacity = state.EntryOpacities[key]
+
+    if state.PlayedIds.Contains key then
+      struct (translate, opacity)
+    else
+      let reduced = state.EntryReduced
+
+      match state.Input.Animation with
+      | MetroAnimation.Instant ->
+        translate.Snap(Point(X = 0.0, Y = 0.0))
+        opacity.Snap(1.0)
+        state.PlayedIds.Add key |> ignore
+        struct (translate, opacity)
+      | _ when reduced ->
+        translate.Snap(Point(X = 0.0, Y = 0.0))
+        opacity.Snap(1.0)
+        state.PlayedIds.Add key |> ignore
+        struct (translate, opacity)
+      | _ ->
+        let spec =
+          MetroMotion.resolveSpec(
+            state.Theme,
+            state.Input.Animation,
+            MetroMotion.fast
+          )
+
+        let staggered = MetroMotion.staggered(entryIndexOf(state, key), spec)
+
+        translate.Play(
+          Point(X = 0.0, Y = entryOffsetPx),
+          Point(X = 0.0, Y = 0.0),
+          staggered
+        )
+
+        opacity.Play(0.0, 1.0, staggered)
+        state.PlayedIds.Add key |> ignore
+        struct (translate, opacity)
 
   let rowsFor
     (state: SelectorState, input: MetroLongListInput)
@@ -676,26 +780,36 @@ module MetroLongListSelector =
   let buildRow(ctx: SelectorContext, row: MetroLongListRow) : Blob =
     let rowHeight = LongListInternals.resolveRowHeight ctx.State.Input.RowHeight
 
-    match row with
-    | MetroLongListRow.Header(key, title, interactive) ->
-      LongListInternals.buildHeaderRow(
-        {
-          Key = key
-          Title = title
-          Interactive = interactive
-          RowHeight = LongListInternals.headerRowPx
-        },
-        fun () -> ctx.Raise.Invoke(MetroLongListEvent.JumpOpenChanged true)
-      )
-    | MetroLongListRow.Item(item, selected) ->
-      LongListInternals.buildItemRow(
-        {
-          Item = item
-          Selected = selected
-          RowHeight = rowHeight
-        },
-        fun id -> requestItem(ctx, id)
-      )
+    let built =
+      match row with
+      | MetroLongListRow.Header(key, title, interactive) ->
+        LongListInternals.buildHeaderRow(
+          {
+            Key = key
+            Title = title
+            Interactive = interactive
+            RowHeight = LongListInternals.headerRowPx
+          },
+          fun () -> ctx.Raise.Invoke(MetroLongListEvent.JumpOpenChanged true)
+        )
+      | MetroLongListRow.Item(item, selected) ->
+        LongListInternals.buildItemRow(
+          {
+            Item = item
+            Selected = selected
+            RowHeight = rowHeight
+          },
+          fun id -> requestItem(ctx, id)
+        )
+
+    let key = LongListInternals.rowKey row
+
+    if not(String.IsNullOrEmpty key) then
+      let struct (translate, opacity) = ensureEntry(ctx, key)
+      built.TranslateAnim <- translate
+      built.OpacityAnim <- opacity
+
+    built
 
   let buildView(ctx: SelectorContext) : Blob =
     let state = ctx.State
@@ -814,11 +928,21 @@ module MetroLongListSelector =
         state.ScopedReducedMotion
         || ValueOption.defaultValue state.LastReducedMotion hostReduced
 
+      let spec =
+        MetroMotion.resolveSpec(
+          {
+            state.Theme with
+                ReducedMotion = reducedMotion
+          },
+          input.Animation,
+          MetroMotion.normal
+        )
+
       if reducedMotion then
         snapToRest state
       else
-        state.Scale.Play(0.96, 1.0, MetroMotion.normal)
-        state.Opacity.Play(0.0, 1.0, MetroMotion.normal)
+        state.Scale.Play(0.96, 1.0, spec)
+        state.Opacity.Play(0.0, 1.0, spec)
     elif state.LastJumpOpen.IsNone then
       snapToRest state
 
@@ -829,6 +953,9 @@ module MetroLongListSelector =
     state.PendingJumpKey <- ValueNone
     state.ScopedReducedMotion <- false
     snapToRest state
+    snapEntriesToRest state
+    state.PlayedIds.Clear()
+    state.EntryIndex.Clear()
 
   let build
     (ctx: SelectorContext, input: MetroLongListInput, hostReduced: bool voption)
@@ -836,12 +963,22 @@ module MetroLongListSelector =
     let state = ctx.State
     state.Input <- input
     let theme = Metro.read()
+    state.Theme <- theme
     let windowReduced = ValueOption.defaultValue false hostReduced
     state.ScopedReducedMotion <- theme.ReducedMotion && not windowReduced
     state.LastReducedMotion <- theme.ReducedMotion
 
+    state.EntryReduced <-
+      state.ScopedReducedMotion
+      || ValueOption.defaultValue state.LastReducedMotion hostReduced
+
+    rebuildEntryIndex(state, rowsFor(state, input))
+
     if theme.ReducedMotion then
       snapToRest state
+      snapEntriesToRest state
+    elif state.EntryReduced || input.Animation = MetroAnimation.Instant then
+      snapEntriesToRest state
 
     buildView ctx
 
@@ -873,8 +1010,8 @@ module MetroLongListSelector =
     let cell = {
       new MetroLongListSelectorCell() with
         override _.ScrollHandle = state.ScrollHandle
-        override _.ScaleAnim = state.Scale
-        override _.OpacityAnim = state.Opacity
+
+
 
         override _.IsJumpOpen = state.Input.JumpOpen && state.Input.ShowJumpGrid
 
@@ -893,6 +1030,7 @@ module MetroLongListSelector =
     state.Scale <- cell.AnimateValue(1.0)
     state.Opacity <- cell.AnimateValue(1.0)
     self <- ValueSome cell
+    state.Owner <- self
     cell
 
   let createFactory

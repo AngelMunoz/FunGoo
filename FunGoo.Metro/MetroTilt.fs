@@ -16,28 +16,15 @@ type MetroTiltConfig = {
   FallbackScale: float
   FallbackOffsetPx: float
   Disabled: bool
+  Animation: MetroAnimation
 }
 
 [<Struct; NoComparison>]
 type MetroTiltInput = { Child: Blob; Config: MetroTiltConfig }
 
-[<Struct; NoComparison>]
-type MetroTiltState = {
-  IsPressed: bool
-  Mode: MetroTiltMode
-  IsShaderAttached: bool
-  NormalizedX: float
-  NormalizedY: float
-  ScaleAnim: Anim<float>
-  TranslateAnim: Anim<Point>
-  TiltAnim: Anim<Point>
-}
-
 [<AbstractClass>]
 type MetroTiltCell() =
   inherit Cell<MetroTiltInput>()
-
-  abstract State: MetroTiltState
 
   abstract View: Blob
 
@@ -50,6 +37,8 @@ type TiltEngine = {
   mutable NormalizedX: float
   mutable NormalizedY: float
   mutable ReducedMotion: bool
+  mutable PressSpec: Func<float, float, float, Simulation>
+  mutable ReleaseSpec: Func<float, float, float, Simulation>
   mutable Scale: Anim<float>
   mutable Translate: Anim<Point>
   mutable Tilt: Anim<Point>
@@ -69,10 +58,32 @@ module TiltInternals =
     FallbackScale = 0.95
     FallbackOffsetPx = 6.0
     Disabled = false
+    Animation = MetroAnimation.Default
   }
 
   let pressSpec = MetroMotion.decelerate 100.0
   let releaseSpec = MetroMotion.fast
+
+  // Mirrors `MetroMotion.resolveSpec` for pointer-event sites that run
+  // outside a build: `ReducedMotion` arrives as the folded flag from `sync`,
+  // which is the only theme value that `MetroMotion.forTheme` reads.
+  let resolveEventSpec
+    (
+      reducedMotion: bool,
+      animation: MetroAnimation,
+      builtInSpec: Func<float, float, float, Simulation>
+    ) : Func<float, float, float, Simulation> =
+    if reducedMotion then
+      Motion.Tween(0.0)
+    else
+      match animation with
+      | MetroAnimation.Default -> builtInSpec
+      | MetroAnimation.Instant -> Motion.Tween(0.0)
+      | MetroAnimation.Custom spec ->
+        if isNull spec then
+          raise(ArgumentNullException(nameof spec))
+
+        spec
 
   let clampUnit(value: float) : float =
     if not(Double.IsFinite value) then 0.0
@@ -154,8 +165,8 @@ module TiltEngine =
         let targetScale =
           TiltInternals.resolveScale(engine.Config.PressScale3D, 0.985)
 
-        engine.Tilt.To(Point(X = nx, Y = ny), TiltInternals.pressSpec)
-        engine.Scale.To(targetScale, TiltInternals.pressSpec)
+        engine.Tilt.To(Point(X = nx, Y = ny), engine.PressSpec)
+        engine.Scale.To(targetScale, engine.PressSpec)
       | ValueNone ->
         let targetScale =
           TiltInternals.resolveScale(engine.Config.FallbackScale, 0.95)
@@ -163,9 +174,9 @@ module TiltEngine =
         let targetOffset =
           TiltInternals.fallbackOffset(nx, ny, engine.Config.FallbackOffsetPx)
 
-        engine.Tilt.To(Point(X = nx, Y = ny), TiltInternals.pressSpec)
-        engine.Scale.To(targetScale, TiltInternals.pressSpec)
-        engine.Translate.To(targetOffset, TiltInternals.pressSpec)
+        engine.Tilt.To(Point(X = nx, Y = ny), engine.PressSpec)
+        engine.Scale.To(targetScale, engine.PressSpec)
+        engine.Translate.To(targetOffset, engine.PressSpec)
 
   let release(engine: TiltEngine) : unit =
     if engine.IsPressed then
@@ -176,14 +187,11 @@ module TiltEngine =
       if engine.ReducedMotion then
         snapToRest engine
       else
-        engine.Tilt.To(TiltInternals.zeroPoint, TiltInternals.releaseSpec)
-        engine.Scale.To(1.0, TiltInternals.releaseSpec)
+        engine.Tilt.To(TiltInternals.zeroPoint, engine.ReleaseSpec)
+        engine.Scale.To(1.0, engine.ReleaseSpec)
 
         if engine.Effect.IsNone then
-          engine.Translate.To(
-            TiltInternals.zeroPoint,
-            TiltInternals.releaseSpec
-          )
+          engine.Translate.To(TiltInternals.zeroPoint, engine.ReleaseSpec)
         elif not engine.Tilt.Running && engine.ShaderAttached then
           engine.ShaderAttached <- false
 
@@ -216,6 +224,8 @@ module TiltEngine =
       NormalizedX = 0.0
       NormalizedY = 0.0
       ReducedMotion = false
+      PressSpec = TiltInternals.pressSpec
+      ReleaseSpec = TiltInternals.releaseSpec
       Scale = Unchecked.defaultof<Anim<float>>
       Translate = Unchecked.defaultof<Anim<Point>>
       Tilt = Unchecked.defaultof<Anim<Point>>
@@ -273,6 +283,20 @@ module TiltEngine =
     engine.Config <- config
     engine.ReducedMotion <- reducedMotion
 
+    engine.PressSpec <-
+      TiltInternals.resolveEventSpec(
+        reducedMotion,
+        config.Animation,
+        TiltInternals.pressSpec
+      )
+
+    engine.ReleaseSpec <-
+      TiltInternals.resolveEventSpec(
+        reducedMotion,
+        config.Animation,
+        TiltInternals.releaseSpec
+      )
+
     if config.Disabled || reducedMotion then
       snapToRest engine
 
@@ -289,21 +313,6 @@ module TiltEngine =
 
     if engine.ShaderAttached then
       engine.Effect |> ValueOption.iter(fun eff -> blob.ShaderEffect <- eff)
-
-  let snapshot(engine: TiltEngine) : MetroTiltState = {
-    IsPressed = engine.IsPressed
-    Mode =
-      if engine.Effect.IsSome then
-        MetroTiltMode.Perspective3D
-      else
-        MetroTiltMode.Fallback2D
-    IsShaderAttached = engine.ShaderAttached
-    NormalizedX = engine.NormalizedX
-    NormalizedY = engine.NormalizedY
-    ScaleAnim = engine.Scale
-    TranslateAnim = engine.Translate
-    TiltAnim = engine.Tilt
-  }
 
 [<RequireQualifiedAccess>]
 module MetroTilt =
@@ -349,8 +358,6 @@ module MetroTilt =
 
     let cell = {
       new MetroTiltCell() with
-        override _.State = TiltEngine.snapshot engine
-
         override _.View = buildView(engine, lastInput)
 
         override _.InputChanged(input) =

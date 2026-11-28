@@ -32,6 +32,7 @@ type MetroToastHostInput = {
   Items: MetroToastItem array
   Alignment: MetroToastAlignment
   ZIndex: int
+  Animation: MetroAnimation
 }
 
 [<AbstractClass>]
@@ -41,10 +42,6 @@ type MetroToastHostCell() =
   abstract ActiveCount: int
 
   abstract ActiveTimerCount: int
-
-  abstract EntranceTranslate: Anim<Point>
-
-  abstract EntranceOpacity: Anim<float>
 
   abstract View: Blob
 
@@ -102,6 +99,7 @@ module MetroToast =
     Items = items
     Alignment = MetroToastAlignment.TopEnd
     ZIndex = 40
+    Animation = MetroAnimation.Default
   }
 
   let buildCard
@@ -266,6 +264,7 @@ module MetroToast =
     TimerDurations: Dictionary<string, float voption>
     StaleIds: ResizeArray<string>
     mutable Input: MetroToastHostInput
+    mutable Theme: MetroTheme
     mutable LastReducedMotion: bool
     mutable Translate: Anim<Point>
     mutable Opacity: Anim<float>
@@ -367,13 +366,23 @@ module MetroToast =
         state.Translate.Snap(ToastInternals.zeroPoint)
         state.Opacity.Snap(1.0)
       else
+        let spec =
+          MetroMotion.resolveSpec(
+            {
+              state.Theme with
+                  ReducedMotion = reducedMotion
+            },
+            state.Input.Animation,
+            MetroMotion.slow
+          )
+
         state.Translate.Play(
           ToastInternals.enterOffset,
           ToastInternals.zeroPoint,
-          MetroMotion.slow
+          spec
         )
 
-        state.Opacity.Play(0.0, 1.0, MetroMotion.slow)
+        state.Opacity.Play(0.0, 1.0, spec)
 
   let buildHostView(state: HostState, emit: MetroToastEvent -> unit) : Blob =
     let items = ToastInternals.itemsOf state.Input
@@ -427,6 +436,7 @@ module MetroToast =
       TimerDurations = Dictionary<string, float voption>(StringComparer.Ordinal)
       StaleIds = ResizeArray<string>()
       Input = hostDefaults Array.empty
+      Theme = Unchecked.defaultof<MetroTheme>
       LastReducedMotion = false
       Translate = Unchecked.defaultof<Anim<Point>>
       Opacity = Unchecked.defaultof<Anim<float>>
@@ -442,8 +452,6 @@ module MetroToast =
       new MetroToastHostCell() with
         override _.ActiveCount = (ToastInternals.itemsOf state.Input).Length
         override _.ActiveTimerCount = state.Timers.Count
-        override _.EntranceTranslate = state.Translate
-        override _.EntranceOpacity = state.Opacity
         override _.View = buildHostView(state, emit)
         override _.Dismiss(id) = emit(MetroToastEvent.Dismissed id)
         override _.TriggerAction(id) = emit(MetroToastEvent.ActionInvoked id)
@@ -465,6 +473,7 @@ module MetroToast =
         override _.Build(input) : Blob =
           state.Input <- input
           let theme = Metro.read()
+          state.Theme <- theme
           state.LastReducedMotion <- theme.ReducedMotion
 
           if

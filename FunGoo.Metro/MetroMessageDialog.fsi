@@ -41,18 +41,9 @@ type MetroMessageDialogProps = {
   Dismissible: bool
   /// Optional accessible name overriding <see cref="Title"/>.
   AccessibilityName: string voption
-}
-
-/// Render arguments for the <see cref="MetroMessageDialog"/> builders: the
-/// props plus the optional paint-bound animations of an open dialog.
-[<Struct; NoComparison>]
-type DialogRenderArgs = {
-  /// Properties of the dialog.
-  Props: MetroMessageDialogProps
-  /// Optional paint-bound scale animation of the dialog band.
-  Scale: Anim<float> voption
-  /// Optional paint-bound opacity animation of the backdrop scrim.
-  Backdrop: Anim<float> voption
+  /// Motion override selecting the dialog spec. <c>Default</c> keeps the
+  /// built-in 280 ms decelerate motion.
+  Animation: MetroAnimation
 }
 
 /// Stateful animated Metro message dialog cell presented via modal
@@ -65,12 +56,6 @@ type MetroMessageDialogCell =
   /// <c>true</c> while the dialog portal is mounted (open or running its close
   /// animation).
   abstract IsVisible: bool
-
-  /// <c>true</c> while the open or close transition is running.
-  abstract IsAnimating: bool
-
-  /// Paint-bound opacity animation of the backdrop scrim. A test reads it.
-  abstract BackdropOpacity: Anim<float>
 
   /// The tree of the current state. Call inside a build where the Metro theme
   /// is readable.
@@ -106,11 +91,13 @@ module MetroMessageDialog =
 
   /// Builds the content of the dialog portal for an open dialog. Returns the
   /// dimmed backdrop and the message band with its commands as two separate
-  /// blobs; the band is not inside the backdrop. The caller adds the backdrop
-  /// first and the band second to its <see cref="Portal"/>. Call it inside a
-  /// build where the Metro theme is readable. A test reads it.
+  /// blobs; the band is not inside the backdrop. The blobs have no animation.
+  /// The caller adds the backdrop first and the band second to its
+  /// <see cref="Portal"/>. Call it inside a build where the Metro theme is
+  /// readable.
   val buildContent:
-    args: DialogRenderArgs * onResult: (MetroMessageDialogResult -> unit) ->
+    props: MetroMessageDialogProps *
+    onResult: (MetroMessageDialogResult -> unit) ->
       struct (Blob * Blob)
 
   /// Builds a stateless Metro message dialog <see cref="Blob"/>.

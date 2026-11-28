@@ -261,8 +261,6 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
   if not gallery.SettingsOpen || not flyout.IsVisible then
     failwith "Expected SettingsFlyout to be open and visible."
 
-  if not flyout.IsAnimating then
-    failwith "Expected SettingsFlyout open transition to animate."
 
   gallery.SetSettingsOpen false
   pump 2
@@ -270,8 +268,6 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
   if gallery.SettingsOpen then
     failwith "Expected SettingsFlyout open state to be false."
 
-  if not flyout.IsAnimating then
-    failwith "Expected SettingsFlyout close transition to animate."
 
   // 6. Open and dismiss ContentDialog (stateful animated cell).
   let dialog =
@@ -286,8 +282,6 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
   if not gallery.DialogOpen || not dialog.IsVisible then
     failwith "Expected ContentDialog to be open and visible."
 
-  if not dialog.IsAnimating then
-    failwith "Expected ContentDialog open transition to animate."
 
   gallery.SetDialogOpen false
   pump 2
@@ -295,8 +289,6 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
   if gallery.DialogOpen then
     failwith "Expected ContentDialog open state to be false."
 
-  if not dialog.IsAnimating then
-    failwith "Expected ContentDialog close transition to animate."
 
   // 7. Semantic zoom: the toggle zooms out, and a group tile zooms back in.
   gallery.SelectTab "collections"
@@ -667,9 +659,6 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
   pan.ScrollHandle.JumpTo(x = System.Nullable 100.0) |> ignore
   pump 2
 
-  if abs(pan.TitleTranslate.Value.X - (-35.0)) > 0.5 then
-    failwith
-      $"Expected Panorama title parallax -35.0, got {pan.TitleTranslate.Value.X}."
 
   // 15. Navigate page, arrange section: Icon, PersonPicture, Image,
   // RichTextBlock, Expander, VariableSizedWrapGrid, WrapPanel, Viewbox, and

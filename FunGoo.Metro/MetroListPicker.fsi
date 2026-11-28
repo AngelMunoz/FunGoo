@@ -53,6 +53,9 @@ type MetroListPickerInput = {
   Width: Length voption
   /// Optional accessible name overriding <see cref="Header"/> or <see cref="Title"/>.
   AccessibilityName: string voption
+  /// Motion override selecting the panel spec. <c>Default</c> keeps the
+  /// built-in 250 ms decelerate panel slide with a fade.
+  Animation: MetroAnimation
 }
 
 /// User interaction emitted by <see cref="MetroListPickerCell"/>.
@@ -63,22 +66,6 @@ type MetroListPickerEvent =
   /// The open state of the picker changed.
   | OpenChanged of isOpen: bool
 
-/// Explicit state snapshot of <see cref="MetroListPickerCell"/>.
-[<Struct; NoComparison>]
-type MetroListPickerState = {
-  /// Latest input snapshot supplied to the cell.
-  Input: MetroListPickerInput
-  /// Effective resolved mode (<see cref="MetroListPickerMode.Inline"/> or
-  /// <see cref="MetroListPickerMode.Overlay"/>).
-  ResolvedMode: MetroListPickerMode
-  /// Paint-bound vertical slide animation of the expanded list or overlay sheet.
-  PanelTranslate: Anim<Point>
-  /// Paint-bound opacity animation of the expanded list or overlay backdrop.
-  PanelOpacity: Anim<float>
-  /// Handle of the Overlay sheet. Bound when the sheet mounts.
-  SheetHandle: ElementHandle
-}
-
 /// Stateful Windows Phone / Metro list picker cell supporting inline expansion
 /// for short lists and a full modal <see cref="Portal"/> sheet for long lists.
 /// <c>MetroListPicker.create</c> makes the cell.
@@ -86,22 +73,21 @@ type MetroListPickerState = {
 type MetroListPickerCell =
   inherit Cell<MetroListPickerInput>
 
-  /// <c>true</c> when the picker is open. A test reads it.
+  /// <c>true</c> when the picker is open.
   abstract IsOpen: bool
 
   /// Effective resolved presentation mode (<c>Inline</c> or <c>Overlay</c>).
   abstract ResolvedMode: MetroListPickerMode
 
-  /// Handle of the Overlay sheet. A test reads it.
+  /// Handle of the Overlay sheet.
   abstract SheetHandle: ElementHandle
 
   /// The tree of the current state. Call inside a build where the Metro theme
   /// is readable.
   abstract View: Blob
 
-  /// Drives one event through the same path as pointer and keyboard actions. A
-  /// test or a headless check calls it to verify host rebuilds without
-  /// reflection.
+  /// Drives one event through the same path as pointer and keyboard actions.
+  /// A host calls it to change the picker from code.
   abstract Handle: event: MetroListPickerEvent -> unit
 
   /// Gives one event to the host cell through <c>InvokeInputCallback</c>, so
@@ -130,27 +116,11 @@ module MetroListPicker =
   val resolveMode: input: MetroListPickerInput -> MetroListPickerMode
 
   /// Builds one option row of the Overlay list, the same row that the
-  /// virtual list of the Overlay builds. A test reads it.
+  /// virtual list of the Overlay builds.
   val buildOverlayRow:
     item: MetroListPickerItem *
     selectedId: string *
     onEvent: (MetroListPickerEvent -> unit) ->
-      Blob
-
-  /// Builds the content of the Overlay portal for
-  /// <paramref name="state"/>: the dimmed backdrop with the sheet, the
-  /// header, the close button, and the virtual list. The cell adds the
-  /// result to its <see cref="Portal"/>. Call it inside a build where the
-  /// Metro theme is readable. A test reads it.
-  val buildOverlay:
-    state: MetroListPickerState * onEvent: (MetroListPickerEvent -> unit) ->
-      Blob
-
-  /// Builds the <see cref="Blob"/> tree for an explicit
-  /// <see cref="MetroListPickerState"/> and <paramref name="onEvent"/> handler.
-  /// Call inside a build where the Metro theme is readable.
-  val buildView:
-    state: MetroListPickerState * onEvent: (MetroListPickerEvent -> unit) ->
       Blob
 
   /// Creates a <see cref="MetroListPickerCell"/> delivering events to

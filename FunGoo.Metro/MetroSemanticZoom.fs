@@ -10,6 +10,7 @@ type MetroSemanticZoomInput = {
   IsZoomedOut: bool
   ShowToggleButton: bool
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 [<Struct; NoComparison>]
@@ -17,25 +18,13 @@ type MetroSemanticZoomEvent =
   | ZoomOut
   | ZoomIn
 
-[<Struct; NoComparison>]
-type MetroSemanticZoomState = {
-  Input: MetroSemanticZoomInput
-  ScaleAnim: Anim<float>
-  OpacityAnim: Anim<float>
-  ToggleHandle: ElementHandle
-}
-
 [<AbstractClass>]
 type MetroSemanticZoomCell() =
   inherit Cell<MetroSemanticZoomInput>()
 
-  abstract ScaleAnim: Anim<float>
-
-  abstract OpacityAnim: Anim<float>
-
   abstract IsZoomedOut: bool
 
-  abstract State: MetroSemanticZoomState
+  abstract ToggleHandle: ElementHandle
 
   abstract View: Blob
 
@@ -66,16 +55,15 @@ module ZoomInternals =
 
   let buildView
     (
-      state: MetroSemanticZoomState,
+      input: MetroSemanticZoomInput,
+      scale: Anim<float>,
+      opacity: Anim<float>,
+      toggleHandle: ElementHandle,
       render: bool -> Blob,
       onEvent: MetroSemanticZoomEvent -> unit
     ) : Blob =
-    if isNull state.ScaleAnim || isNull state.OpacityAnim then
-      raise(ArgumentNullException(nameof state))
-
     let theme = Metro.read()
     let p = theme.Palette
-    let input = state.Input
     let zoomedOut = input.IsZoomedOut
     let transitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs)
 
@@ -88,8 +76,8 @@ module ZoomInternals =
         Height = Length.Percent 100.0,
         MinHeight = Length.Pixels 0.0,
         Overflow = Overflow.Hidden,
-        ScaleAnim = state.ScaleAnim,
-        OpacityAnim = state.OpacityAnim
+        ScaleAnim = scale,
+        OpacityAnim = opacity
       )
         .Children(render zoomedOut)
 
@@ -168,7 +156,7 @@ module ZoomInternals =
         )
           .Children(MaterialIcons.Create(iconName, 20.0, Nullable p.Foreground))
 
-      toggle.Handle <- state.ToggleHandle
+      toggle.Handle <- toggleHandle
       root.Add(toggle)
 
     root
@@ -180,19 +168,13 @@ module MetroSemanticZoom =
     IsZoomedOut = isZoomedOut
     ShowToggleButton = true
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
-
-  let buildView
-    (
-      state: MetroSemanticZoomState,
-      render: bool -> Blob,
-      onEvent: MetroSemanticZoomEvent -> unit
-    ) : Blob =
-    ZoomInternals.buildView(state, render, onEvent)
 
   /// State of a semantic zoom cell. One mutable field per concern.
   type ZoomState = {
     mutable Input: MetroSemanticZoomInput
+    mutable Theme: MetroTheme
     mutable LastZoomedOut: bool voption
     mutable LastReducedMotion: bool
     mutable ScopedReducedMotion: bool
@@ -215,24 +197,18 @@ module MetroSemanticZoom =
     IsZoomedOut = false
     ShowToggleButton = true
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let initialState() : ZoomState = {
     Input = emptyInput
+    Theme = Unchecked.defaultof<MetroTheme>
     LastZoomedOut = ValueNone
     LastReducedMotion = false
     ScopedReducedMotion = false
     ToggleHandle = ElementHandle()
     Scale = Unchecked.defaultof<Anim<float>>
     Opacity = Unchecked.defaultof<Anim<float>>
-  }
-
-  /// The explicit state of the tree, for <c>buildView</c>.
-  let currentState(ctx: ZoomContext) : MetroSemanticZoomState = {
-    Input = ctx.State.Input
-    ScaleAnim = ctx.State.Scale
-    OpacityAnim = ctx.State.Opacity
-    ToggleHandle = ctx.State.ToggleHandle
   }
 
   /// Restores the resting scale and opacity of the active view.
@@ -253,7 +229,10 @@ module MetroSemanticZoom =
 
   let view(ctx: ZoomContext) : Blob =
     ZoomInternals.buildView(
-      currentState ctx,
+      ctx.State.Input,
+      ctx.State.Scale,
+      ctx.State.Opacity,
+      ctx.State.ToggleHandle,
       ctx.Render,
       fun event -> handle(ctx, event)
     )
@@ -279,8 +258,18 @@ module MetroSemanticZoom =
       if reducedMotion then
         endZoom state
       else
-        state.Scale.Play(0.96, 1.0, MetroMotion.normal)
-        state.Opacity.Play(0.0, 1.0, MetroMotion.normal)
+        let spec =
+          MetroMotion.resolveSpec(
+            {
+              state.Theme with
+                  ReducedMotion = reducedMotion
+            },
+            input.Animation,
+            MetroMotion.normal
+          )
+
+        state.Scale.Play(0.96, 1.0, spec)
+        state.Opacity.Play(0.0, 1.0, spec)
     elif state.LastZoomedOut.IsNone then
       endZoom state
 
@@ -300,6 +289,7 @@ module MetroSemanticZoom =
     let state = ctx.State
     state.Input <- input
     let theme = Metro.read()
+    state.Theme <- theme
     let windowReduced = ValueOption.defaultValue false hostReduced
     state.ScopedReducedMotion <- theme.ReducedMotion && not windowReduced
     state.LastReducedMotion <- theme.ReducedMotion
@@ -340,10 +330,8 @@ module MetroSemanticZoom =
 
     let cell = {
       new MetroSemanticZoomCell() with
-        override _.ScaleAnim = state.Scale
-        override _.OpacityAnim = state.Opacity
         override _.IsZoomedOut = state.Input.IsZoomedOut
-        override _.State = currentState context
+        override _.ToggleHandle = state.ToggleHandle
         override _.View = view context
 
         override this.Handle(event) = handle(context, event)

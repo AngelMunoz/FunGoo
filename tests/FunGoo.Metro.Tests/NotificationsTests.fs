@@ -1,7 +1,6 @@
 module FunGoo.Metro.Tests.NotificationsTests
 
 open System
-open System.Reflection
 open Xunit
 open Goo
 open FunGoo.Children
@@ -159,9 +158,7 @@ let ``MetroToastHostCell schedules auto-dismiss timers in open window, dismisses
   Assert.Equal(0, toastHost.ActiveTimerCount)
 
 [<Fact>]
-let ``MetroTeachingTipCell animates open, handles action and light dismiss via InvokeInputCallback``
-  ()
-  =
+let ``MetroTeachingTipCell handles action and light dismiss``() =
   use host = createHost(600, 400)
   let anchor = ElementHandle()
   let mutable isOpen = false
@@ -209,7 +206,6 @@ let ``MetroTeachingTipCell animates open, handles action and light dismiss via I
   pumpFrames(host, 2)
 
   Assert.True tip.IsPresented
-  Assert.True tip.PanelOpacity.Running
 
   let mutable portal: Portal = null
   root.DuringBuild(host, fun () -> portal <- tip.View :?> Portal)
@@ -230,24 +226,8 @@ let ``MetroTeachingTipCell animates open, handles action and light dismiss via I
   Assert.Contains(MetroTeachingTipEvent.ActionInvoked, events)
   Assert.False isOpen
 
-let private portalFlags =
-  BindingFlags.Public ||| BindingFlags.NonPublic ||| BindingFlags.Instance
-
-/// First content child of a teaching-tip <c>Portal</c> (the panel surface).
-/// <c>Portal</c> exposes no public children, so this mirrors the reflection
-/// access used for overlay portals in <c>NavigationAndOverlaysTests</c>.
-let private portalPanel(portal: Portal) : Container =
-  let children =
-    typeof<Portal>.GetProperty("Children", portalFlags).GetValue(portal)
-
-  children
-    .GetType()
-    .GetProperty("Item", portalFlags)
-    .GetValue(children, [| box 0 |])
-  :?> Container
-
 [<Fact>]
-let ``MetroTeachingTipCell sends Closed once for Escape and dismiss during close animation``
+let ``MetroTeachingTipCell sends Closed once for two dismiss calls during the close motion``
   ()
   =
   use host = createHost(600, 400)
@@ -290,18 +270,15 @@ let ``MetroTeachingTipCell sends Closed once for Escape and dismiss during close
 
   let mutable portal: Portal = null
   root.DuringBuild(host, fun () -> portal <- tip.View :?> Portal)
-  let panel = portalPanel portal
-  Assert.Equal("metro-teaching-tip-panel", panel.Key)
-
-  // One Escape reaches both the panel key binding and Portal.OnDismiss.
-  findKeyBinding(panel.KeyBindings, Key.Escape).OnPress.Invoke()
+  // The first dismiss starts the close motion and sends Closed.
   portal.OnDismiss.Invoke(PopupDismissReason.Escape)
   pumpFrames(host, 1)
 
+  Assert.True(tip.IsPresented)
   Assert.Equal(1, closedCount())
 
-  // The tip stays mounted during the close animation, so a second
-  // dismiss (press outside) must not send Closed again.
+  // The tip stays mounted during the close motion, so a second dismiss
+  // must not send Closed again.
   portal.OnDismiss.Invoke(PopupDismissReason.OutsideInteraction)
   pumpFrames(host, 1)
 

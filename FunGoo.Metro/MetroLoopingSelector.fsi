@@ -30,21 +30,15 @@ type MetroLoopingSelectorInput = {
   VisibleNeighbors: int
   /// Tile width in logical pixels (defaults to <c>84.0</c>).
   ItemWidth: float
-  /// Tile height in logical pixels (defaults to <c>60.0</c>).
+  /// Tile height in logical pixels (defaults to <c>44.0</c>).
   ItemHeight: float
   /// Disables pointer, wheel, and keyboard stepping when <c>true</c>.
   Disabled: bool
   /// Optional accessible name for the spin-button / listbox column.
   AccessibilityName: string voption
-}
-
-/// Explicit state snapshot of <see cref="MetroLoopingSelectorCell"/>.
-[<Struct; NoComparison>]
-type MetroLoopingSelectorState = {
-  /// Latest input snapshot supplied to the cell.
-  Input: MetroLoopingSelectorInput
-  /// Paint-bound vertical slide animation of the roller column.
-  TrackTranslate: Anim<Point>
+  /// Motion override selecting the track spec. <c>Default</c> keeps the
+  /// built-in 167 ms decelerate track slide.
+  Animation: MetroAnimation
 }
 
 /// Arguments for <c>MetroLoopingSelector.resolveOffsetIndex</c>.
@@ -75,12 +69,6 @@ type MetroLoopingSelectorCell =
   /// <c>SelectedId</c> selects the item at index 0.
   abstract SelectedIndex: int
 
-  /// Paint-bound vertical slide animation of the column track. A test reads it.
-  abstract TrackTranslate: Anim<Point>
-
-  /// Current explicit state snapshot. A test reads it.
-  abstract State: MetroLoopingSelectorState
-
   /// The tree of the current state. Call inside a build where the Metro theme
   /// is readable.
   abstract View: Blob
@@ -93,7 +81,7 @@ type MetroLoopingSelectorCell =
   /// so the owner rule rebuilds the host cell.
   member Raise: callback: Action<string> * value: string -> unit
 
-/// Pure index math, view builders, and cell constructors for
+/// Pure index math and cell constructors for
 /// <see cref="MetroLoopingSelectorCell"/>.
 [<RequireQualifiedAccess>]
 module MetroLoopingSelector =
@@ -101,7 +89,7 @@ module MetroLoopingSelector =
   /// Default tile width (<c>84.0</c> logical pixels).
   val defaultWidthPx: float
 
-  /// Default tile height (<c>60.0</c> logical pixels).
+  /// Default tile height (<c>44.0</c> logical pixels).
   val defaultHeightPx: float
 
   /// Helper creating a single-line <see cref="MetroLoopingItem"/>.
@@ -123,12 +111,6 @@ module MetroLoopingSelector =
   /// <paramref name="args"/>. Returns <c>-1</c> when out of range and
   /// <c>args.Loop</c> is <c>false</c> or when <c>args.Count</c> is zero.
   val resolveOffsetIndex: args: MetroLoopingStepArgs -> int
-
-  /// Builds the <see cref="Blob"/> tree for an explicit
-  /// <see cref="MetroLoopingSelectorState"/> and <paramref name="onSelect"/>
-  /// handler. Call inside a build where the Metro theme is readable.
-  val buildView:
-    state: MetroLoopingSelectorState * onSelect: (string -> unit) -> Blob
 
   /// Creates a <see cref="MetroLoopingSelectorCell"/> delivering selected item
   /// IDs to <paramref name="onSelect"/> through <c>InvokeInputCallback</c>.

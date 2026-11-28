@@ -1,5 +1,6 @@
 namespace FunGoo.Metro
 
+open System
 open Goo
 
 /// Event raised by a <see cref="MetroTeachingTip"/> callout.
@@ -36,6 +37,9 @@ type MetroTeachingTipProps = {
   MaxWidth: float
   /// Optional accessible label override.
   AccessibilityName: string voption
+  /// Motion override selecting the transition specs. <c>Default</c> keeps the
+  /// built-in 250 ms open and 167 ms close motions.
+  Animation: MetroAnimation
 }
 
 /// Retained Metro teaching-tip cell with a 3 px top accent border, 250 ms
@@ -50,13 +54,7 @@ type MetroTeachingTipCell =
   /// <c>true</c> while the callout is open or animating closed.
   abstract IsPresented: bool
 
-  /// Entrance/exit translation animation of the callout panel.
-  abstract PanelTranslate: Anim<Point>
-
-  /// Entrance/exit opacity animation of the callout panel.
-  abstract PanelOpacity: Anim<float>
-
-  /// Current view, for headless inspection.
+  /// Current view. Read it only inside a build, where the Metro theme is readable.
   abstract View: Blob
 
   /// Requests dismissal through the host callback.

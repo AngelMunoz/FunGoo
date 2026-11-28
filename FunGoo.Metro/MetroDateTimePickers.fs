@@ -137,6 +137,7 @@ type MetroTimePickerCell() =
     =
     this.InvokeInputCallback(callback, value)
 
+// Arguments of the modal sheet of the date and time pickers.
 [<Struct; NoComparison>]
 type PickerModalArgs = {
   PortalKey: string
@@ -187,20 +188,18 @@ module DateTimeInternals =
 
   let hours24Items: MetroLoopingItem array =
     Array.init 24 (fun h ->
-      MetroLoopingSelector.itemWithCaption(
+      MetroLoopingSelector.item(
         string h,
-        h.ToString("00", CultureInfo.InvariantCulture),
-        "hour"
+        h.ToString("00", CultureInfo.InvariantCulture)
       ))
 
   let hours12Items: MetroLoopingItem array =
     Array.init 12 (fun i ->
       let display = if i = 0 then 12 else i
 
-      MetroLoopingSelector.itemWithCaption(
+      MetroLoopingSelector.item(
         string i,
-        display.ToString("00", CultureInfo.InvariantCulture),
-        "hour"
+        display.ToString("00", CultureInfo.InvariantCulture)
       ))
 
   let periodItems: MetroLoopingItem array = [|
@@ -245,7 +244,7 @@ module DateTimeInternals =
     Array.init (hi - lo + 1) (fun idx ->
       let y = lo + idx
       let text = y.ToString("0000", CultureInfo.InvariantCulture)
-      MetroLoopingSelector.itemWithCaption(text, text, "year"))
+      MetroLoopingSelector.item(text, text))
 
   let resolveIncrement(step: int) : int = Math.Clamp(step, 1, 30)
 
@@ -256,10 +255,9 @@ module DateTimeInternals =
     Array.init count (fun idx ->
       let m = idx * inc
 
-      MetroLoopingSelector.itemWithCaption(
+      MetroLoopingSelector.item(
         string m,
-        m.ToString("00", CultureInfo.InvariantCulture),
-        "min"
+        m.ToString("00", CultureInfo.InvariantCulture)
       ))
 
   let snapMinute(minute: int, step: int) : int =
@@ -406,11 +404,6 @@ module DateTimeInternals =
         Gap = Length.Pixels 20.0,
         Padding = Edges(Length.Pixels 24.0),
         BorderRadius = zeroRadius,
-        BorderWidth = metroBorder,
-        BorderColor =
-          Edges<Color>(
-            if theme.HighContrast then p.Foreground else p.BorderStrong
-          ),
         BackgroundColor = p.Background,
         HitTestSelf = true,
         KeyBindings = [|

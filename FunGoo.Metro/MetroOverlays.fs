@@ -27,6 +27,7 @@ type MetroSettingsFlyoutProps = {
   Title: string
   Width: float
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 [<AbstractClass>]
@@ -34,12 +35,6 @@ type MetroSettingsFlyoutCell() =
   inherit Cell<MetroSettingsFlyoutProps>()
 
   abstract IsVisible: bool
-
-  abstract IsAnimating: bool
-
-  abstract PanelTranslate: Anim<Point>
-
-  abstract BackdropOpacity: Anim<float>
 
   abstract View: Blob
 
@@ -69,6 +64,7 @@ type MetroContentDialogProps = {
   SecondaryText: string voption
   Dismissible: bool
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 [<AbstractClass>]
@@ -77,15 +73,9 @@ type MetroContentDialogCell() =
 
   abstract IsVisible: bool
 
-  abstract IsAnimating: bool
-
   abstract Mode: MetroTiltMode
 
   abstract IsShaderAttached: bool
-
-  abstract ProgressAnim: Anim<float>
-
-  abstract BackdropOpacity: Anim<float>
 
   abstract View: Blob
 
@@ -602,6 +592,7 @@ module MetroSettingsFlyout =
     Title = title
     Width = 346.0
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let build
@@ -644,6 +635,7 @@ module MetroSettingsFlyout =
 
   type FlyoutState = {
     mutable Input: MetroSettingsFlyoutProps
+    mutable Theme: MetroTheme
     mutable LastOpen: bool voption
     mutable Visible: bool
     mutable Closing: bool
@@ -663,6 +655,7 @@ module MetroSettingsFlyout =
 
   let initialState() : FlyoutState = {
     Input = defaults("", false)
+    Theme = Unchecked.defaultof<MetroTheme>
     LastOpen = ValueNone
     Visible = false
     Closing = false
@@ -696,6 +689,16 @@ module MetroSettingsFlyout =
       state.ScopedReducedMotion
       || ValueOption.defaultValue state.LastReducedMotion hostReduced
 
+    let spec =
+      MetroMotion.resolveSpec(
+        {
+          state.Theme with
+              ReducedMotion = reducedMotion
+        },
+        input.Animation,
+        MetroMotion.slow
+      )
+
     match state.LastOpen with
     | ValueNone -> snapFlyout(state, input.Open)
     | ValueSome wasOpen ->
@@ -709,20 +712,17 @@ module MetroSettingsFlyout =
           state.Closing <- false
 
           if wasVisible then
-            state.PanelTranslate.To(
-              OverlayInternals.zeroPoint,
-              MetroMotion.slow
-            )
+            state.PanelTranslate.To(OverlayInternals.zeroPoint, spec)
 
-            state.BackdropOpacity.To(1.0, MetroMotion.slow)
+            state.BackdropOpacity.To(1.0, spec)
           else
             state.PanelTranslate.Play(
               Point(X = width, Y = 0.0),
               OverlayInternals.zeroPoint,
-              MetroMotion.slow
+              spec
             )
 
-            state.BackdropOpacity.Play(0.0, 1.0, MetroMotion.slow)
+            state.BackdropOpacity.Play(0.0, 1.0, spec)
       elif not input.Open && wasOpen then
         if reducedMotion then
           snapFlyout(state, false)
@@ -731,8 +731,8 @@ module MetroSettingsFlyout =
           state.Visible <- true
           state.Closing <- true
 
-          state.PanelTranslate.To(Point(X = width, Y = 0.0), MetroMotion.slow)
-          state.BackdropOpacity.To(0.0, MetroMotion.slow)
+          state.PanelTranslate.To(Point(X = width, Y = 0.0), spec)
+          state.BackdropOpacity.To(0.0, spec)
 
     state.LastOpen <- ValueSome input.Open
 
@@ -798,6 +798,7 @@ module MetroSettingsFlyout =
     let state = ctx.State
     state.Input <- input
     let theme = Metro.read()
+    state.Theme <- theme
     let windowReduced = ValueOption.defaultValue false hostReduced
     state.ScopedReducedMotion <- theme.ReducedMotion && not windowReduced
     state.LastReducedMotion <- theme.ReducedMotion
@@ -838,11 +839,7 @@ module MetroSettingsFlyout =
       new MetroSettingsFlyoutCell() with
         override _.IsVisible = state.Visible
 
-        override _.IsAnimating =
-          state.PanelTranslate.Running || state.BackdropOpacity.Running
 
-        override _.PanelTranslate = state.PanelTranslate
-        override _.BackdropOpacity = state.BackdropOpacity
         override _.View = view(ctx, Metro.read())
 
         override this.InputChanged(input) =
@@ -897,6 +894,7 @@ module MetroContentDialog =
     SecondaryText = ValueNone
     Dismissible = true
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let transitionSpec = OverlayInternals.dialogSpec
@@ -946,6 +944,7 @@ module MetroContentDialog =
   type DialogState = {
     Effect: ShaderEffect voption
     mutable Input: MetroContentDialogProps
+    mutable Theme: MetroTheme
     mutable LastOpen: bool voption
     mutable Visible: bool
     mutable Entering: bool
@@ -972,6 +971,7 @@ module MetroContentDialog =
   let initialState(effect: ShaderEffect voption) : DialogState = {
     Effect = effect
     Input = defaults("", false)
+    Theme = Unchecked.defaultof<MetroTheme>
     LastOpen = ValueNone
     Visible = false
     Entering = true
@@ -1021,6 +1021,16 @@ module MetroContentDialog =
       state.ScopedReducedMotion
       || ValueOption.defaultValue state.LastReducedMotion hostReduced
 
+    let spec =
+      MetroMotion.resolveSpec(
+        {
+          state.Theme with
+              ReducedMotion = reducedMotion
+        },
+        input.Animation,
+        OverlayInternals.dialogSpec
+      )
+
     match state.LastOpen with
     | ValueNone -> snapDialog(state, input.Open)
     | ValueSome wasOpen ->
@@ -1034,9 +1044,9 @@ module MetroContentDialog =
           state.Closing <- false
 
           if wasVisible then
-            state.BackdropOpacity.To(1.0, OverlayInternals.dialogSpec)
+            state.BackdropOpacity.To(1.0, spec)
           else
-            state.BackdropOpacity.Play(0.0, 1.0, OverlayInternals.dialogSpec)
+            state.BackdropOpacity.Play(0.0, 1.0, spec)
 
           match state.Effect with
           | ValueSome eff ->
@@ -1053,33 +1063,30 @@ module MetroContentDialog =
             if wasVisible then
               // A reopen during the close animation continues from the
               // current value; Play would snap back to the start value.
-              state.Progress.To(1.0, OverlayInternals.dialogSpec)
+              state.Progress.To(1.0, spec)
             else
-              state.Progress.Play(0.0, 1.0, OverlayInternals.dialogSpec)
+              state.Progress.Play(0.0, 1.0, spec)
           | ValueNone ->
             state.ShaderAttached <- false
 
             if wasVisible then
               // A reopen during the close animation continues from the
               // current values; Play would snap to the start values.
-              state.BandTranslate.To(
-                OverlayInternals.zeroPoint,
-                OverlayInternals.dialogSpec
-              )
+              state.BandTranslate.To(OverlayInternals.zeroPoint, spec)
 
-              state.BandScale.To(1.0, OverlayInternals.dialogSpec)
-              state.BandOpacity.To(1.0, OverlayInternals.dialogSpec)
-              state.Progress.To(1.0, OverlayInternals.dialogSpec)
+              state.BandScale.To(1.0, spec)
+              state.BandOpacity.To(1.0, spec)
+              state.Progress.To(1.0, spec)
             else
               state.BandTranslate.Play(
                 Point(X = 0.0, Y = -20.0),
                 OverlayInternals.zeroPoint,
-                OverlayInternals.dialogSpec
+                spec
               )
 
-              state.BandScale.Play(0.88, 1.0, OverlayInternals.dialogSpec)
-              state.BandOpacity.Play(0.0, 1.0, OverlayInternals.dialogSpec)
-              state.Progress.Play(0.0, 1.0, OverlayInternals.dialogSpec)
+              state.BandScale.Play(0.88, 1.0, spec)
+              state.BandOpacity.Play(0.0, 1.0, spec)
+              state.Progress.Play(0.0, 1.0, spec)
       elif not input.Open && wasOpen then
         if reducedMotion then
           snapDialog(state, false)
@@ -1087,7 +1094,7 @@ module MetroContentDialog =
           state.Visible <- true
           state.Entering <- false
           state.Closing <- true
-          state.BackdropOpacity.To(0.0, OverlayInternals.dialogSpec)
+          state.BackdropOpacity.To(0.0, spec)
 
           match state.Effect with
           | ValueSome eff ->
@@ -1098,18 +1105,15 @@ module MetroContentDialog =
               MetroPerspective.dialogSwivel(0.0, false)
             )
 
-            state.Progress.Play(0.0, 1.0, OverlayInternals.dialogSpec)
+            state.Progress.Play(0.0, 1.0, spec)
           | ValueNone ->
             state.ShaderAttached <- false
 
-            state.BandTranslate.To(
-              Point(X = 0.0, Y = 20.0),
-              OverlayInternals.dialogSpec
-            )
+            state.BandTranslate.To(Point(X = 0.0, Y = 20.0), spec)
 
-            state.BandScale.To(0.88, OverlayInternals.dialogSpec)
-            state.BandOpacity.To(0.0, OverlayInternals.dialogSpec)
-            state.Progress.Play(0.0, 1.0, OverlayInternals.dialogSpec)
+            state.BandScale.To(0.88, spec)
+            state.BandOpacity.To(0.0, spec)
+            state.Progress.Play(0.0, 1.0, spec)
 
     state.LastOpen <- ValueSome input.Open
 
@@ -1185,6 +1189,7 @@ module MetroContentDialog =
     let state = ctx.State
     state.Input <- input
     let theme = Metro.read()
+    state.Theme <- theme
     let windowReduced = ValueOption.defaultValue false hostReduced
     state.ScopedReducedMotion <- theme.ReducedMotion && not windowReduced
     state.LastReducedMotion <- theme.ReducedMotion
@@ -1226,8 +1231,6 @@ module MetroContentDialog =
       new MetroContentDialogCell() with
         override _.IsVisible = state.Visible
 
-        override _.IsAnimating =
-          state.Progress.Running || state.BackdropOpacity.Running
 
         override _.Mode =
           if state.Effect.IsSome then
@@ -1236,8 +1239,6 @@ module MetroContentDialog =
             MetroTiltMode.Fallback2D
 
         override _.IsShaderAttached = state.ShaderAttached
-        override _.ProgressAnim = state.Progress
-        override _.BackdropOpacity = state.BackdropOpacity
         override _.View = view(ctx, Metro.read())
         override _.Handle(action) = raiseAction action
 

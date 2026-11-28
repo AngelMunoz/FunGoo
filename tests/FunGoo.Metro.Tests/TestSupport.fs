@@ -2,6 +2,7 @@ module FunGoo.Metro.Tests.TestSupport
 
 open System
 open Goo
+open FunGoo.Metro.Tests.TestHost
 
 /// State of a capture cell. One mutable field per concern.
 type CaptureState = {
@@ -212,3 +213,59 @@ let darkConfig: FunGoo.Metro.MetroConfig = {
       Mode = FunGoo.Metro.MetroMode.Dark
       Accent = FunGoo.Metro.MetroAccentKind.Blue
 }
+
+/// A control mounted in a headless Metro window. A behavior test drives the
+/// control through its public callbacks and reads its public tree.
+type BehaviorHost = {
+  /// The headless host. Renders the frames.
+  Host: EmbeddedWindowHost
+  /// The root cell that holds the control.
+  Root: CaptureCell
+  /// The window of the host.
+  Window: Window
+}
+
+/// Tools of a behavior test. A behavior test uses the public API only: it
+/// sends events through the public callbacks, then reads the public tree, the
+/// geometry of a public handle, and the events of the control. It reads no
+/// animation value, no style entry, and no retained node.
+[<RequireQualifiedAccess>]
+module Behavior =
+
+  /// Mounts <c>build</c> as the root cell of a dark Metro window of
+  /// <c>width</c> by <c>height</c> pixels, then renders two frames.
+  let mount(width: int, height: int, build: unit -> Blob) : BehaviorHost =
+    let host = createHost(width, height)
+    let root = CaptureCell.create build
+    let window = Window(Root = root)
+    FunGoo.Metro.Metro.attach(window, darkConfig)
+    window.Attach(host) |> ignore
+    pumpFrames(host, 2)
+
+    {
+      Host = host
+      Root = root
+      Window = window
+    }
+
+  /// Runs <c>action</c> inside the next build, where a cell <c>View</c> and
+  /// the Metro theme are valid, and returns its result.
+  let inBuild(host: BehaviorHost, action: unit -> 'a) : 'a =
+    let mutable result = ValueNone
+
+    host.Root.DuringBuild(host.Host, fun () -> result <- ValueSome(action()))
+
+    match result with
+    | ValueSome value -> value
+    | ValueNone -> failwith "The build did not run the action."
+
+  /// Runs <c>action</c>, then renders two frames, so a callback that
+  /// requests a rebuild of the host cell completes.
+  let act(host: BehaviorHost, action: unit -> unit) : unit =
+    action()
+    pumpFrames(host.Host, 2)
+
+  /// Rebuilds the root cell, then renders one frame.
+  let rebuild(host: BehaviorHost) : unit =
+    host.Root.Rebuild()
+    pumpFrames(host.Host, 1)

@@ -90,6 +90,19 @@ type MetroCubicBezierArgs = {
   Y2: float
 }
 
+/// User-selected motion override for an animated Metro control.
+/// <c>Default</c> keeps the control built-in spec, <c>Instant</c> snaps to the
+/// final state with no motion, and <c>Custom</c> replaces the built-in spec
+/// with the user factory at every animation site of the control.
+[<Struct; NoComparison>]
+type MetroAnimation =
+  /// The control built-in motion spec.
+  | Default
+  /// Snap to the final state with no motion.
+  | Instant
+  /// User factory replacing the built-in spec at every animation site.
+  | Custom of spec: Func<float, float, float, Simulation>
+
 /// Metro easing simulation factories, pre-cached motion specs, stagger helpers,
 /// and reduced-motion adaptation.
 [<RequireQualifiedAccess>]
@@ -147,6 +160,20 @@ module MetroMotion =
   /// <paramref name="spec"/> unchanged.
   val forTheme:
     theme: MetroTheme * spec: Func<float, float, float, Simulation> ->
+      Func<float, float, float, Simulation>
+
+  /// Returns the effective motion spec for <paramref name="animation"/>: the
+  /// built-in <paramref name="builtInSpec"/> for
+  /// <c>MetroAnimation.Default</c>, a zero-duration snap for
+  /// <c>MetroAnimation.Instant</c>, or the user factory for
+  /// <c>MetroAnimation.Custom</c>, honoring
+  /// <see cref="MetroTheme.ReducedMotion"/> through
+  /// <c>MetroMotion.forTheme</c>. A null factory throws
+  /// <c>ArgumentNullException</c>.
+  val resolveSpec:
+    theme: MetroTheme *
+    animation: MetroAnimation *
+    builtInSpec: Func<float, float, float, Simulation> ->
       Func<float, float, float, Simulation>
 
 /// Pixel translation vector for a Metro Continuum shared-element transition.

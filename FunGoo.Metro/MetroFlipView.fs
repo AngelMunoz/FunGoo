@@ -18,6 +18,7 @@ type MetroFlipViewInput = {
   ShowNavigation: bool
   ShowIndicators: bool
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 [<Struct; NoComparison>]
@@ -28,27 +29,15 @@ type MetroFlipViewEvent =
   | PointerUp of pointer: PointerEvent
   | PointerCanceled of pointer: PointerEvent
 
-[<Struct; NoComparison>]
-type MetroFlipViewState = {
-  Input: MetroFlipViewInput
-  ActiveIndex: int
-  OutgoingId: string voption
-  Direction: float
-  TrackTranslate: Anim<Point>
-  ViewportHandle: ElementHandle
-}
-
 [<AbstractClass>]
 type MetroFlipViewCell() =
   inherit Cell<MetroFlipViewInput>()
-
-  abstract TrackTranslate: Anim<Point>
 
   abstract OutgoingId: string voption
 
   abstract IsSliding: bool
 
-  abstract State: MetroFlipViewState
+  abstract ViewportHandle: ElementHandle
 
   abstract View: Blob
 
@@ -127,9 +116,20 @@ module FlipInternals =
     else
       tryIndexOf(items, selectedId) |> ValueOption.defaultValue 0
 
+  // The values of the cell that the tree reads for one build.
+  [<Struct; NoComparison>]
+  type FlipViewState = {
+    Input: MetroFlipViewInput
+    ActiveIndex: int
+    OutgoingId: string voption
+    Direction: float
+    TrackTranslate: Anim<Point>
+    ViewportHandle: ElementHandle
+  }
+
   let buildView
     (
-      state: MetroFlipViewState,
+      state: FlipViewState,
       renderItem: string -> Blob,
       onEvent: MetroFlipViewEvent -> unit
     ) : Blob =
@@ -415,6 +415,7 @@ module MetroFlipView =
     ShowNavigation = true
     ShowIndicators = true
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let swipeThresholdPx: float = FlipInternals.swipeThresholdPx
@@ -422,18 +423,11 @@ module MetroFlipView =
   let indexOf(items: MetroFlipViewItem array, selectedId: string) : int =
     FlipInternals.indexOf(items, selectedId)
 
-  let buildView
-    (
-      state: MetroFlipViewState,
-      renderItem: string -> Blob,
-      onEvent: MetroFlipViewEvent -> unit
-    ) : Blob =
-    FlipInternals.buildView(state, renderItem, onEvent)
-
   /// State of a flip view cell. One mutable field per concern.
   type FlipState = {
     ViewportHandle: ElementHandle
     mutable Input: MetroFlipViewInput
+    mutable Theme: MetroTheme
     mutable LastSelectedId: string voption
     mutable OutgoingId: string voption
     mutable SlideDirection: float
@@ -478,11 +472,13 @@ module MetroFlipView =
     ShowNavigation = true
     ShowIndicators = true
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let initialState() : FlipState = {
     ViewportHandle = ElementHandle()
     Input = emptyInput
+    Theme = Unchecked.defaultof<MetroTheme>
     LastSelectedId = ValueNone
     OutgoingId = ValueNone
     SlideDirection = 1.0
@@ -507,8 +503,7 @@ module MetroFlipView =
          ValueSome(Metro.readWindow(host).ReducedMotion))
   }
 
-  /// The explicit state of the tree, for <c>buildView</c>.
-  let currentState(ctx: FlipContext) : MetroFlipViewState = {
+  let currentState(ctx: FlipContext) : FlipInternals.FlipViewState = {
     Input = ctx.State.Input
     ActiveIndex =
       FlipInternals.indexOf(
@@ -629,8 +624,12 @@ module MetroFlipView =
 
   // Starts the slide from the previous item to the next item.
   let startSlide
-    (cell: MetroFlipViewCell, ctx: FlipContext, indices: struct (int * int))
-    : unit =
+    (
+      cell: MetroFlipViewCell,
+      ctx: FlipContext,
+      indices: struct (int * int),
+      spec: Func<float, float, float, Simulation>
+    ) : unit =
     let state = ctx.State
     let struct (previousIdx, nextIdx) = indices
     let direction = if nextIdx >= previousIdx then 1.0 else -1.0
@@ -649,7 +648,7 @@ module MetroFlipView =
     let endPoint = Point(X = -(max direction 0.0 * distance), Y = 0.0)
 
     state.TrackTranslate.Snap(startPoint)
-    state.TrackTranslate.Play(startPoint, endPoint, MetroMotion.slow)
+    state.TrackTranslate.Play(startPoint, endPoint, spec)
 
     // Goo rebuilds this cell after the final timer action, so the rebuilt
     // tree holds the active panel only.
@@ -684,13 +683,22 @@ module MetroFlipView =
 
     if selectionChanged && nextIdx >= 0 then
       // A slide needs a previous item, no reduced motion, and an open window.
-      let canSlide =
-        not(isReducedMotion(state, change.Host.ReducedMotion))
-        && change.Host.Open
+      let reducedMotion = isReducedMotion(state, change.Host.ReducedMotion)
+      let canSlide = not reducedMotion && change.Host.Open
 
       match previousItem with
       | ValueSome previousIdx when canSlide ->
-        startSlide(cell, ctx, struct (previousIdx, nextIdx))
+        let spec =
+          MetroMotion.resolveSpec(
+            {
+              state.Theme with
+                  ReducedMotion = reducedMotion
+            },
+            input.Animation,
+            MetroMotion.slow
+          )
+
+        startSlide(cell, ctx, struct (previousIdx, nextIdx), spec)
       | _ -> endSlide state
     elif state.LastSelectedId.IsNone then
       endSlide state
@@ -720,6 +728,7 @@ module MetroFlipView =
     let state = ctx.State
     state.Input <- input
     let theme = Metro.read()
+    state.Theme <- theme
     let windowReduced = ValueOption.defaultValue false hostReduced
     state.ScopedReducedMotion <- theme.ReducedMotion && not windowReduced
     state.LastReducedMotion <- theme.ReducedMotion
@@ -753,10 +762,9 @@ module MetroFlipView =
 
     let cell = {
       new MetroFlipViewCell() with
-        override _.TrackTranslate = state.TrackTranslate
         override _.OutgoingId = state.OutgoingId
         override _.IsSliding = state.OutgoingId.IsSome
-        override _.State = currentState context
+        override _.ViewportHandle = state.ViewportHandle
         override _.View = view context
 
         override this.Handle(event) = handle(context, event)

@@ -24,6 +24,7 @@ type MetroFlyoutProps = {
   MaxWidth: float voption
   LightDismiss: bool
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 [<AbstractClass>]
@@ -33,8 +34,6 @@ type MetroFlyoutCell() =
   abstract IsOpen: bool
 
   abstract IsVisible: bool
-
-  abstract IsAnimating: bool
 
   abstract View: Blob
 
@@ -155,6 +154,7 @@ module MetroFlyout =
     MaxWidth = ValueNone
     LightDismiss = true
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let build
@@ -178,6 +178,7 @@ module MetroFlyout =
 
   type FlyoutState = {
     mutable Props: MetroFlyoutProps
+    mutable Theme: MetroTheme
     mutable LastOpen: bool voption
     mutable Closing: bool
     mutable Requested: bool
@@ -195,6 +196,7 @@ module MetroFlyout =
 
   let initialState() : FlyoutState = {
     Props = defaults(null, false)
+    Theme = Unchecked.defaultof<MetroTheme>
     LastOpen = ValueNone
     Closing = false
     Requested = false
@@ -245,6 +247,16 @@ module MetroFlyout =
       state.ScopedReducedMotion
       || ValueOption.defaultValue state.LastReducedMotion hostReduced
 
+    let spec =
+      MetroMotion.resolveSpec(
+        {
+          state.Theme with
+              ReducedMotion = reduced
+        },
+        input.Animation,
+        MetroMotion.normal
+      )
+
     let changed =
       state.LastOpen
       |> ValueOption.map(fun prev -> prev <> nextOpen)
@@ -262,22 +274,18 @@ module MetroFlyout =
         elif wasClosing then
           // A reopen during the close animation continues from the current
           // value; Play would snap to the start of the fade.
-          state.Translate.To(FlyoutInternals.zeroPoint, MetroMotion.normal)
-          state.Opacity.To(1.0, MetroMotion.normal)
+          state.Translate.To(FlyoutInternals.zeroPoint, spec)
+          state.Opacity.To(1.0, spec)
         else
-          state.Translate.Play(
-            offset,
-            FlyoutInternals.zeroPoint,
-            MetroMotion.normal
-          )
+          state.Translate.Play(offset, FlyoutInternals.zeroPoint, spec)
 
-          state.Opacity.Play(0.0, 1.0, MetroMotion.normal)
+          state.Opacity.Play(0.0, 1.0, spec)
       elif reduced then
         snapClosed state
       else
         state.Closing <- true
-        state.Translate.To(offset, MetroMotion.normal)
-        state.Opacity.To(0.0, MetroMotion.normal)
+        state.Translate.To(offset, spec)
+        state.Opacity.To(0.0, spec)
     elif state.LastOpen.IsNone then
       if nextOpen then snapOpen state else snapClosed state
 
@@ -294,6 +302,7 @@ module MetroFlyout =
     let state = ctx.State
     state.Props <- input
     let theme = Metro.read()
+    state.Theme <- theme
     let windowReduced = ValueOption.defaultValue false hostReduced
     state.ScopedReducedMotion <- theme.ReducedMotion && not windowReduced
     state.LastReducedMotion <- theme.ReducedMotion
@@ -340,8 +349,6 @@ module MetroFlyout =
         override _.IsOpen = state.Props.Open
         override _.IsVisible = isVisible state
 
-        override _.IsAnimating =
-          state.Translate.Running || state.Opacity.Running
 
         override _.View = view context
         override _.Dismiss() = requestDismiss()

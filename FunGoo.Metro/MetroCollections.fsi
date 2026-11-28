@@ -52,7 +52,9 @@ type MetroGridViewProps = {
 /// tile is a sharp button. A selected tile shows a 2 px accent border and an
 /// accent tint. The host owns the selection. Create one factory per owner cell,
 /// outside <c>Build</c>, so that the virtual collection keeps its key and
-/// builder delegates.
+/// builder delegates. Per-item entry motion is not applied: the factory has no
+/// owner cell to host paint-bound animation slots, so there is no per-tile
+/// surface to animate.
 type IMetroGridViewFactory =
 
   /// Builds one tile of edge length <paramref name="tileSize"/>. The latest

@@ -25,9 +25,12 @@ type MetroFlipViewInput = {
   ShowIndicators: bool
   /// Optional accessible name of the flip view.
   AccessibilityName: string voption
+  /// Motion override selecting the slide spec. <c>Default</c> keeps the
+  /// built-in 333 ms decelerate motion.
+  Animation: MetroAnimation
 }
 
-/// Events raised by a tree from <see cref="MetroFlipView.buildView"/>.
+/// Events raised by a flip view tree.
 [<Struct; NoComparison>]
 type MetroFlipViewEvent =
   /// Requests a move to the item at the zero-based <paramref name="index"/>.
@@ -41,38 +44,16 @@ type MetroFlipViewEvent =
   /// The platform canceled the pointer gesture on the content area.
   | PointerCanceled of pointer: PointerEvent
 
-/// Explicit state of a Metro flip view tree. <see cref="MetroFlipViewCell.State"/>
-/// supplies the current state of a mounted cell.
-[<Struct; NoComparison>]
-type MetroFlipViewState = {
-  /// Input snapshot that the tree shows.
-  Input: MetroFlipViewInput
-  /// Index of the active item, or <c>-1</c> when there are no items.
-  ActiveIndex: int
-  /// Identifier of the item that slides out. <c>ValueNone</c> when no slide runs.
-  OutgoingId: string voption
-  /// Slide direction: <c>1.0</c> moves the content to the left for the next item,
-  /// <c>-1.0</c> moves the content to the right for the previous item.
-  Direction: float
-  /// Paint-bound translation shared by both content panels.
-  TrackTranslate: Anim<Point>
-  /// Handle of the content viewport, used to measure the slide distance.
-  ViewportHandle: ElementHandle
-}
-
 /// Stateful Metro FlipView cell. The FlipView shows one item at a time with a
 /// sliding transition, edge navigation buttons, indicator dots, a horizontal
 /// swipe, and keyboard navigation. Only the active item mounts, plus the
 /// outgoing item while a slide runs, so a <c>Cell.Mount</c> factory inside
 /// <c>renderItem</c> must return a fresh <c>Cell</c>.
 /// <c>MetroFlipView.create</c> makes the cell. The type holds the surface that
-/// hosts and tests use.
+/// hosts use.
 [<AbstractClass>]
 type MetroFlipViewCell =
   inherit Cell<MetroFlipViewInput>
-
-  /// Paint-bound translation shared by both content panels during a slide.
-  abstract TrackTranslate: Anim<Point>
 
   /// Identifier of the item that slides out. <c>ValueNone</c> when no slide runs.
   abstract OutgoingId: string voption
@@ -80,11 +61,10 @@ type MetroFlipViewCell =
   /// <c>true</c> from the start of a slide until its timer completes.
   abstract IsSliding: bool
 
-  /// Current state of the cell, for <see cref="MetroFlipView.buildView"/>.
-  abstract State: MetroFlipViewState
+  /// Handle of the content viewport. A host reads its size.
+  abstract ViewportHandle: ElementHandle
 
-  /// Builds the flip view tree for <see cref="MetroFlipViewCell.State"/>.
-  /// Call it inside a <c>Cell.Build</c>, because it reads the active Metro
+  /// Builds the flip view tree for the current input of the cell. Call it inside a <c>Cell.Build</c>, because it reads the active Metro
   /// theme.
   abstract View: Blob
 
@@ -96,7 +76,7 @@ type MetroFlipViewCell =
   /// a host does not call <c>Rebuild</c> on itself in the selection callback.
   member Raise: callback: Action<string> * value: string -> unit
 
-/// Metro FlipView tree builder and construction helpers.
+/// Metro FlipView construction helpers.
 [<RequireQualifiedAccess>]
 module MetroFlipView =
 
@@ -112,16 +92,6 @@ module MetroFlipView =
 
   /// Horizontal pointer travel in logical pixels that starts a flip.
   val swipeThresholdPx: float
-
-  /// Builds the flip view tree for the explicit <paramref name="state"/>. Both
-  /// content panels bind <c>TrackTranslate</c>, so a slide runs on paint without
-  /// cell rebuilds. Raises <paramref name="onEvent"/> for navigation requests and
-  /// for pointer gestures on the content area.
-  val buildView:
-    state: MetroFlipViewState *
-    renderItem: (string -> Blob) *
-    onEvent: (MetroFlipViewEvent -> unit) ->
-      Blob
 
   /// Creates a flip view cell. Each navigation request goes to
   /// <paramref name="onSelect"/>, and the owner rule then rebuilds the host

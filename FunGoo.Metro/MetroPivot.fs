@@ -14,6 +14,7 @@ type MetroPivotInput = {
   SelectedId: string
   Loop: bool
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 [<AbstractClass>]
@@ -22,15 +23,9 @@ type MetroPivotCell() =
 
   abstract HeaderScrollHandle: ElementHandle
 
-  abstract ContentTranslate: Anim<Point>
-
-  abstract ContentOpacity: Anim<float>
-
   abstract Mode: MetroTiltMode
 
   abstract IsShaderAttached: bool
-
-  abstract ProgressAnim: Anim<float>
 
   abstract View: Blob
 
@@ -91,6 +86,7 @@ module MetroPivot =
     SelectedId = selectedId
     Loop = true
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   // State of a Pivot cell. One mutable field per concern.
@@ -103,6 +99,7 @@ module MetroPivot =
     mutable Subscribed: bool
     mutable PendingHeaderPan: bool
     mutable Input: MetroPivotInput
+    mutable Theme: MetroTheme
     mutable LastSelectedId: string voption
     mutable LastSelectedIndex: int
     mutable LastReducedMotion: bool
@@ -157,7 +154,9 @@ module MetroPivot =
       SelectedId = ""
       Loop = true
       AccessibilityName = ValueNone
+      Animation = MetroAnimation.Default
     }
+    Theme = Unchecked.defaultof<MetroTheme>
     LastSelectedId = ValueNone
     LastSelectedIndex = -1
     LastReducedMotion = false
@@ -343,6 +342,16 @@ module MetroPivot =
       state.ScopedReducedMotion
       || ValueOption.defaultValue state.LastReducedMotion hostReduced
 
+    let spec =
+      MetroMotion.resolveSpec(
+        {
+          state.Theme with
+              ReducedMotion = reducedMotion
+        },
+        input.Animation,
+        MetroMotion.normal
+      )
+
     let selectionChanged =
       state.LastSelectedId
       |> ValueOption.map(fun prevId -> prevId <> input.SelectedId)
@@ -372,9 +381,9 @@ module MetroPivot =
 
           if state.Progress.Running then
             // Play would snap back to the start value.
-            state.Progress.To(1.0, MetroMotion.normal)
+            state.Progress.To(1.0, spec)
           else
-            state.Progress.Play(0.0, 1.0, MetroMotion.normal)
+            state.Progress.Play(0.0, 1.0, spec)
         | ValueNone ->
           state.ShaderAttached <- false
 
@@ -389,10 +398,10 @@ module MetroPivot =
           state.Translate.Play(
             Point(X = dir * PivotInternals.slideDistancePx, Y = 0.0),
             PivotInternals.zeroPoint,
-            MetroMotion.normal
+            spec
           )
 
-          state.Opacity.Play(0.0, 1.0, MetroMotion.normal)
+          state.Opacity.Play(0.0, 1.0, spec)
     elif state.LastSelectedId.IsNone then
       state.PendingHeaderPan <- true
       snapToRest state
@@ -591,6 +600,7 @@ module MetroPivot =
     let state = ctx.State
     state.Input <- input
     let theme = Metro.read()
+    state.Theme <- theme
     let windowReduced = ValueOption.defaultValue false hostReduced
     state.ScopedReducedMotion <- theme.ReducedMotion && not windowReduced
     state.LastReducedMotion <- theme.ReducedMotion
@@ -642,8 +652,6 @@ module MetroPivot =
     let cell = {
       new MetroPivotCell() with
         override _.HeaderScrollHandle = state.HeaderScrollHandle
-        override _.ContentTranslate = state.Translate
-        override _.ContentOpacity = state.Opacity
 
         override _.Mode =
           if state.Effect.IsSome then
@@ -652,7 +660,6 @@ module MetroPivot =
             MetroTiltMode.Fallback2D
 
         override _.IsShaderAttached = state.ShaderAttached
-        override _.ProgressAnim = state.Progress
 
         override _.View = buildTree(context, state.Input, Metro.read())
 

@@ -22,6 +22,11 @@ type MetroProgressBarProps = {
   Width: Length
   /// Optional accessible name for screen readers.
   AccessibilityName: string voption
+  /// Motion override for the indeterminate dots. <c>Default</c> runs the
+  /// built-in 5-dot motion; <c>Instant</c> shows the static indicator with no
+  /// motion. The dots run on infinite periodic simulations, so <c>Custom</c>
+  /// cannot replace them and behaves like <c>Default</c>.
+  Animation: MetroAnimation
 }
 
 /// Data-only input snapshot for <see cref="MetroIndeterminateBarCell"/>.
@@ -33,23 +38,21 @@ type MetroIndeterminateBarInput = {
   Width: Length
   /// Optional accessible name.
   AccessibilityName: string voption
+  /// Motion override for the dots; see <see cref="MetroProgressBarProps"/>.
+  Animation: MetroAnimation
 }
 
 /// The indeterminate 5-dot progress cell. The dots move on paint, so a frame
 /// causes no cell rebuild. <c>MetroIndeterminateBar.create</c> makes the cell.
-/// The type holds the surface that tests use.
+/// The type holds the surface that hosts use.
 [<AbstractClass>]
 type MetroIndeterminateBarCell =
   inherit Cell<MetroIndeterminateBarInput>
 
-  /// The paint-bound translation of each dot. A test reads them.
-  abstract TranslateAnims: Anim<Point> array
+  /// The handle of the track.
+  abstract TrackHandle: ElementHandle
 
-  /// The paint-bound opacity of each dot. A test reads them.
-  abstract OpacityAnims: Anim<float> array
-
-  /// The tree of the current input. A test reads it, and only inside a
-  /// build, where the Metro theme is readable.
+  /// The tree of the current input. Read it only inside a build, where the Metro theme is readable.
   abstract View: Blob
 
 /// Construction of the indeterminate bar cell. <see cref="MetroProgressBar.build"/>
@@ -81,7 +84,8 @@ module MetroProgressBar =
 
   /// Builds a determinate bar, or mounts the indeterminate 5-dot progress cell
   /// that <paramref name="factory"/> creates, under stable
-  /// <paramref name="key"/>. A test passes a factory to keep the cell.
+  /// <paramref name="key"/>. A host passes a factory to keep the cell and read
+  /// its handle.
   val buildWith:
     key: string *
     props: MetroProgressBarProps *
@@ -110,23 +114,21 @@ type MetroProgressRingProps = {
   Color: Color voption
   /// Optional accessible name for screen readers.
   AccessibilityName: string voption
+  /// Motion override for the orbiting dots. <c>Default</c> runs the built-in
+  /// orbit; <c>Instant</c> freezes the dots in a static visible state with
+  /// no motion. The dots run on infinite periodic simulations, so
+  /// <c>Custom</c> cannot replace them and behaves like <c>Default</c>.
+  Animation: MetroAnimation
 }
 
 /// The orbiting 5-dot progress ring cell. The dots move on paint, so a frame
 /// causes no cell rebuild. <c>MetroProgressRing.create</c> makes the cell. The
-/// type holds the surface that tests use.
+/// type holds the surface that hosts use.
 [<AbstractClass>]
 type MetroProgressRingCell =
   inherit Cell<MetroProgressRingProps>
 
-  /// The paint-bound translation of each dot. A test reads them.
-  abstract TranslateAnims: Anim<Point> array
-
-  /// The paint-bound opacity of each dot. A test reads them.
-  abstract OpacityAnims: Anim<float> array
-
-  /// The tree of the current input. A test reads it, and only inside a
-  /// build, where the Metro theme is readable.
+  /// The tree of the current input. Read it only inside a build, where the Metro theme is readable.
   abstract View: Blob
 
 /// Orbiting 5-dot Metro progress ring driven by paint-bound animations without
@@ -146,8 +148,8 @@ module MetroProgressRing =
   val mount: key: string * props: MetroProgressRingProps -> Blob
 
   /// Mounts the orbiting 5-dot progress ring cell that <paramref name="factory"/>
-  /// creates, under stable <paramref name="key"/>. A test passes a factory to
-  /// keep the cell.
+  /// creates, under stable <paramref name="key"/>. A host passes a factory to
+  /// keep the cell and read its handles.
   val mountWith:
     key: string *
     props: MetroProgressRingProps *

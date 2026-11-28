@@ -12,6 +12,7 @@ type MetroTooltipInput = {
   Open: bool voption
   DelayMs: float
   Disabled: bool
+  Animation: MetroAnimation
 }
 
 [<AbstractClass>]
@@ -51,11 +52,13 @@ module MetroTooltip =
     Open = ValueNone
     DelayMs = defaultDelayMs
     Disabled = false
+    Animation = MetroAnimation.Default
   }
 
   type TooltipState = {
     TargetHandle: ElementHandle
     mutable Input: MetroTooltipInput
+    mutable Theme: MetroTheme
     mutable Hovered: bool
     mutable Focused: bool
     mutable Shown: bool
@@ -103,7 +106,17 @@ module MetroTooltip =
         if state.LastReducedMotion then
           state.Opacity.Snap(1.0)
         else
-          state.Opacity.Play(0.0, 1.0, MetroMotion.fast)
+          let spec =
+            MetroMotion.resolveSpec(
+              {
+                state.Theme with
+                    ReducedMotion = state.LastReducedMotion
+              },
+              input.Animation,
+              MetroMotion.fast
+            )
+
+          state.Opacity.Play(0.0, 1.0, spec)
 
   let hideNow(state: TooltipState) : unit =
     cancelTimer state
@@ -226,6 +239,7 @@ module MetroTooltip =
     let state: TooltipState = {
       TargetHandle = ElementHandle()
       Input = defaults(null, "")
+      Theme = Unchecked.defaultof<MetroTheme>
       Hovered = false
       Focused = false
       Shown = false
@@ -309,6 +323,7 @@ module MetroTooltip =
           let previousInput = state.Input
           state.Input <- input
           let theme = Metro.read()
+          state.Theme <- theme
           state.LastReducedMotion <- theme.ReducedMotion
 
           if input.Disabled then

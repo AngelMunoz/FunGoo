@@ -27,6 +27,9 @@ type MetroTiltConfig = {
   FallbackOffsetPx: float
   /// Disables pointer tilt when <c>true</c>.
   Disabled: bool
+  /// Motion override selecting the press and release specs.
+  /// <c>Default</c> keeps the built-in 100 ms press and 167 ms release.
+  Animation: MetroAnimation
 }
 
 /// Data-only input snapshot for <see cref="MetroTiltCell"/>.
@@ -38,31 +41,6 @@ type MetroTiltInput = {
   Config: MetroTiltConfig
 }
 
-/// Snapshot of live press-tilt state and animation handles, exposed for
-/// headless tests.
-[<Struct; NoComparison>]
-type MetroTiltState = {
-  /// <c>true</c> while a pointer press is active on the control.
-  IsPressed: bool
-  /// Active rendering mode (<see cref="MetroTiltMode.Perspective3D"/> when the
-  /// perspective shader is available; otherwise
-  /// <see cref="MetroTiltMode.Fallback2D"/>).
-  Mode: MetroTiltMode
-  /// <c>true</c> while a <see cref="ShaderEffect"/> is currently attached to
-  /// the element.
-  IsShaderAttached: bool
-  /// Centered normalized press X coordinate in <c>[-1.0, 1.0]</c>.
-  NormalizedX: float
-  /// Centered normalized press Y coordinate in <c>[-1.0, 1.0]</c>.
-  NormalizedY: float
-  /// Paint-bound uniform scale animation.
-  ScaleAnim: Anim<float>
-  /// Paint-bound directional translation animation used by the 2D fallback.
-  TranslateAnim: Anim<Point>
-  /// Paint-bound normalized tilt vector animation driving the 3D shader.
-  TiltAnim: Anim<Point>
-}
-
 /// Stateful wrapper cell that applies Metro tactile press-tilt feedback to a
 /// child element, using the embedded 3D perspective shader when available and
 /// falling back to 2D scale and directional nudge automatically.
@@ -70,11 +48,8 @@ type MetroTiltState = {
 type MetroTiltCell =
   inherit Cell<MetroTiltInput>
 
-  /// Current tilt state and animation handles. A test reads it.
-  abstract State: MetroTiltState
-
-  /// The tree of the current input. A test reads it, and only inside a build,
-  /// where the Metro theme is readable.
+  /// The tree of the current input. Read it only inside a build, where the
+  /// Metro theme is readable.
   abstract View: Blob
 
 /// Internal reusable press-tilt state engine shared by
@@ -88,6 +63,8 @@ type internal TiltEngine = {
   mutable NormalizedX: float
   mutable NormalizedY: float
   mutable ReducedMotion: bool
+  mutable PressSpec: Func<float, float, float, Simulation>
+  mutable ReleaseSpec: Func<float, float, float, Simulation>
   mutable Scale: Anim<float>
   mutable Translate: Anim<Point>
   mutable Tilt: Anim<Point>
@@ -122,10 +99,6 @@ module internal TiltEngine =
   /// Applies the handle, pointer callbacks, paint-bound animations, and active
   /// 3D shader of <paramref name="engine"/> to <paramref name="blob"/>.
   val applyToBlob: engine: TiltEngine * blob: Blob -> unit
-
-  /// Returns a <see cref="MetroTiltState"/> snapshot of
-  /// <paramref name="engine"/>.
-  val snapshot: engine: TiltEngine -> MetroTiltState
 
 /// Tactile Metro press-tilt math, animation presets, and wrapper cell
 /// constructors.
@@ -164,8 +137,8 @@ module MetroTilt =
   val create: unit -> MetroTiltCell
 
   /// Creates a <see cref="MetroTiltCell"/> with an explicit optional
-  /// <see cref="ShaderEffect"/>. Tests use this to exercise both 3D and 2D
-  /// paths.
+  /// <see cref="ShaderEffect"/>. Use it to select the 3D path or the 2D
+  /// fallback path.
   val createWithEffect: effect: ShaderEffect voption -> MetroTiltCell
 
   /// Mounts a <see cref="MetroTiltCell"/> under stable <paramref name="key"/>
@@ -177,8 +150,8 @@ module MetroTilt =
   val mountInput: key: string * input: MetroTiltInput -> Blob
 
   /// Mounts a <see cref="MetroTiltCell"/> created by <paramref name="factory"/>
-  /// under stable <paramref name="key"/>. A test passes a factory to keep the
-  /// cell.
+  /// under stable <paramref name="key"/>. Pass a factory to keep a reference
+  /// to the cell.
   val mountWith:
     key: string * input: MetroTiltInput * factory: (unit -> MetroTiltCell) ->
       Blob

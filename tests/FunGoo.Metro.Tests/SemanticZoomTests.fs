@@ -8,7 +8,7 @@ open FunGoo.Metro.Tests.TestHost
 open FunGoo.Metro.Tests.TestSupport
 
 [<Fact>]
-let ``MetroSemanticZoom view shows one view and a zoom toggle``() =
+let ``MetroSemanticZoom shows one view and a zoom toggle``() =
   let events = ResizeArray<MetroSemanticZoomEvent>()
   let rendered = ResizeArray<bool>()
 
@@ -18,26 +18,22 @@ let ``MetroSemanticZoom view shows one view and a zoom toggle``() =
 
   let mutable isZoomedOut = false
   let mutable showToggle = true
-  let mutable scale: Anim<float> = null
-  let mutable alpha: Anim<float> = null
+  let mutable cellRef: MetroSemanticZoomCell voption = ValueNone
 
-  let state() : MetroSemanticZoomState = {
-    Input = {
-      MetroSemanticZoom.defaults isZoomedOut with
-          ShowToggleButton = showToggle
-          AccessibilityName = ValueSome "Apps"
-    }
-    ScaleAnim = scale
-    OpacityAnim = alpha
-    ToggleHandle = ElementHandle()
+  let factory() : MetroSemanticZoomCell =
+    let cell = MetroSemanticZoom.create(events.Add, render)
+    cellRef <- ValueSome cell
+    cell
+
+  let input() : MetroSemanticZoomInput = {
+    MetroSemanticZoom.defaults isZoomedOut with
+        ShowToggleButton = showToggle
+        AccessibilityName = ValueSome "Apps"
   }
 
-  let mutable build: unit -> Blob = fun () -> Container()
-  let root = CaptureCell.create(fun () -> build())
-  scale <- root.Scale
-  alpha <- root.Alpha
-
-  build <- fun () -> MetroSemanticZoom.buildView(state(), render, events.Add)
+  let root =
+    CaptureCell.create(fun () ->
+      MetroSemanticZoom.mount("zoom", input(), factory))
 
   use host = createHost(800, 600)
   let window = Window(Root = root)
@@ -45,18 +41,26 @@ let ``MetroSemanticZoom view shows one view and a zoom toggle``() =
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
+  // The view of a mounted cell reads only inside a build.
+  let mutable tree: Blob = null
+
+  let view() : Blob =
+    root.DuringBuild(host, fun () -> tree <- cellRef.Value.View)
+    tree
+
   // Zoomed in: the detail view and a toggle that offers to zoom out.
-  let tree = root.Captured :?> Container
-  Assert.Equal(AccessibilityRole.Group, tree.Accessibility.Role)
-  Assert.Equal("Apps", tree.Accessibility.Name)
-  Assert.Equal(2, childCount tree)
+  let first = view() :?> Container
+  Assert.Equal(AccessibilityRole.Group, first.Accessibility.Role)
+  Assert.Equal("Apps", first.Accessibility.Name)
+  Assert.Equal(2, childCount first)
 
-  let view = requireBlobByKey(tree, "zoom-view") :?> Container
-  Assert.Equal(1, childCount view)
-  Assert.Equal("detail", (childAt(view, 0)).Key)
-  assertListEqual([ false ], List.ofSeq rendered)
+  let viewPanel = requireBlobByKey(first, "zoom-view") :?> Container
+  Assert.Equal(1, childCount viewPanel)
+  Assert.Equal("detail", (childAt(viewPanel, 0)).Key)
+  // The view read causes one more build, so the active view renders twice.
+  assertListEqual([ false ], List.distinct(List.ofSeq rendered))
 
-  let toggle = requireBlobByKey(tree, "zoom-toggle") :?> Button
+  let toggle = requireBlobByKey(first, "zoom-toggle") :?> Button
   Assert.Equal(AccessibilityRole.Button, toggle.Accessibility.Role)
   Assert.Equal("Zoom out", toggle.Accessibility.Name)
   toggle.OnClick.Invoke()
@@ -67,10 +71,10 @@ let ``MetroSemanticZoom view shows one view and a zoom toggle``() =
   root.Rebuild()
   pumpFrames(host, 1)
 
-  let zoomedTree = root.Captured :?> Container
+  let zoomedTree = view()
   let zoomedView = requireBlobByKey(zoomedTree, "zoom-view") :?> Container
   Assert.Equal("overview", (childAt(zoomedView, 0)).Key)
-  assertListEqual([ false; true ], List.ofSeq rendered)
+  assertListEqual([ false; true ], List.distinct(List.ofSeq rendered))
 
   let zoomedInToggle = requireBlobByKey(zoomedTree, "zoom-toggle") :?> Button
   Assert.Equal("Zoom in", zoomedInToggle.Accessibility.Name)
@@ -85,7 +89,7 @@ let ``MetroSemanticZoom view shows one view and a zoom toggle``() =
   showToggle <- false
   root.Rebuild()
   pumpFrames(host, 1)
-  Assert.Equal(1, childCount(root.Captured))
+  Assert.Equal(1, childCount(view()))
 
 [<Fact>]
 let ``MetroSemanticZoomCell zooms on request and honors reduced motion``() =
@@ -123,14 +127,22 @@ let ``MetroSemanticZoomCell zooms on request and honors reduced motion``() =
 
   let cell = zoomRef.Value
   Assert.False(cell.IsZoomedOut)
-  Assert.Equal(1.0, cell.ScaleAnim.Value, 3)
-  Assert.False(cell.ScaleAnim.Running)
 
   let mutable tree: Blob = null
 
-  let toggle() : Button =
+  // Each view read causes one more build of the host.
+  let view() : Blob =
     root.DuringBuild(host, fun () -> tree <- cell.View)
+    tree
+
+  let toggle() : Button =
+    view() |> ignore
     requireBlobByKey(tree, "zoom-toggle") :?> Button
+
+  // The key of the view content that the tree shows.
+  let shownView() : string =
+    view() |> ignore
+    (childAt(requireBlobByKey(tree, "zoom-view"), 0)).Key
 
   // The toggle zooms out, and the view transition starts on paint. The host
   // rebuilds through the owner rule.
@@ -139,9 +151,8 @@ let ``MetroSemanticZoomCell zooms on request and honors reduced motion``() =
   pumpFrames(host, 1)
 
   Assert.True(cell.IsZoomedOut)
+  Assert.Equal("overview", shownView())
   Assert.True(root.Builds > buildsBefore)
-  Assert.True(cell.ScaleAnim.Running)
-  Assert.True(cell.OpacityAnim.Running)
   assertListEqual([ MetroSemanticZoomEvent.ZoomOut ], List.ofSeq events)
 
   // A request for the view that is already active raises nothing.
@@ -151,13 +162,14 @@ let ``MetroSemanticZoomCell zooms on request and honors reduced motion``() =
   cell.Handle(MetroSemanticZoomEvent.ZoomIn)
   pumpFrames(host, 1)
   Assert.False(cell.IsZoomedOut)
+  Assert.Equal("detail", shownView())
 
   assertListEqual(
     [ MetroSemanticZoomEvent.ZoomOut; MetroSemanticZoomEvent.ZoomIn ],
     List.ofSeq events
   )
 
-  // Reduced motion: the view changes at once and no animation runs.
+  // Reduced motion: the view changes at once.
   host.UpdatePreferences(
     PlatformPreferences(Theme = SystemTheme.Dark, ReducedMotion = Nullable true)
   )
@@ -167,10 +179,7 @@ let ``MetroSemanticZoomCell zooms on request and honors reduced motion``() =
   pumpFrames(host, 1)
 
   Assert.True(cell.IsZoomedOut)
-  Assert.False(cell.ScaleAnim.Running)
-  Assert.False(cell.OpacityAnim.Running)
-  Assert.Equal(1.0, cell.ScaleAnim.Value, 3)
-  Assert.Equal(1.0, cell.OpacityAnim.Value, 3)
+  Assert.Equal("overview", shownView())
 
 [<Fact>]
 let ``A tile of a zoom view belongs to the zoom cell so the host rebuilds itself``

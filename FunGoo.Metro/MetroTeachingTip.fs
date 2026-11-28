@@ -24,6 +24,7 @@ type MetroTeachingTipProps = {
   MinWidth: float
   MaxWidth: float
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 [<AbstractClass>]
@@ -31,10 +32,6 @@ type MetroTeachingTipCell() =
   inherit Cell<MetroTeachingTipProps>()
 
   abstract IsPresented: bool
-
-  abstract PanelTranslate: Anim<Point>
-
-  abstract PanelOpacity: Anim<float>
 
   abstract View: Blob
 
@@ -90,6 +87,7 @@ module MetroTeachingTip =
     MinWidth = 220.0
     MaxWidth = 320.0
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let anchored
@@ -375,6 +373,7 @@ module MetroTeachingTip =
 
   type TipState = {
     mutable Props: MetroTeachingTipProps
+    mutable Theme: MetroTheme
     mutable Presented: bool
     mutable Dismissed: bool
     mutable LastOpen: bool
@@ -398,6 +397,7 @@ module MetroTeachingTip =
     : MetroTeachingTipCell =
     let state: TipState = {
       Props = defaults("", false)
+      Theme = Unchecked.defaultof<MetroTheme>
       Presented = false
       Dismissed = false
       LastOpen = false
@@ -445,6 +445,26 @@ module MetroTeachingTip =
       if nextOpen <> state.LastOpen then
         state.LastOpen <- nextOpen
 
+        let openSpec =
+          MetroMotion.resolveSpec(
+            {
+              state.Theme with
+                  ReducedMotion = reducedMotion
+            },
+            state.Props.Animation,
+            MetroMotion.normal
+          )
+
+        let closeSpec =
+          MetroMotion.resolveSpec(
+            {
+              state.Theme with
+                  ReducedMotion = reducedMotion
+            },
+            state.Props.Animation,
+            MetroMotion.fast
+          )
+
         if nextOpen then
           let wasClosing = state.Presented
           state.Presented <- true
@@ -453,35 +473,30 @@ module MetroTeachingTip =
           if reducedMotion then
             snapOpen state
           elif wasClosing then
-            state.Translate.To(
-              TeachingTipInternals.zeroPoint,
-              MetroMotion.normal
-            )
+            state.Translate.To(TeachingTipInternals.zeroPoint, openSpec)
 
-            state.Opacity.To(1.0, MetroMotion.normal)
+            state.Opacity.To(1.0, openSpec)
           else
             let fromPt = TeachingTipInternals.slideOffset state.Props.Placement
 
             state.Translate.Play(
               fromPt,
               TeachingTipInternals.zeroPoint,
-              MetroMotion.normal
+              openSpec
             )
 
-            state.Opacity.Play(0.0, 1.0, MetroMotion.normal)
+            state.Opacity.Play(0.0, 1.0, openSpec)
         else if reducedMotion then
           snapClosed state
         else
           let toPt = TeachingTipInternals.slideOffset state.Props.Placement
 
-          state.Translate.To(toPt, MetroMotion.fast)
-          state.Opacity.To(0.0, MetroMotion.fast)
+          state.Translate.To(toPt, closeSpec)
+          state.Opacity.To(0.0, closeSpec)
 
     let cell = {
       new MetroTeachingTipCell() with
         override _.IsPresented = state.Presented || state.Props.Open
-        override _.PanelTranslate = state.Translate
-        override _.PanelOpacity = state.Opacity
         override _.View = renderCurrent()
         override _.Close() = emit MetroTeachingTipEvent.Closed
 
@@ -500,6 +515,7 @@ module MetroTeachingTip =
         override _.Build(props) : Blob =
           state.Props <- props
           let theme = Metro.read()
+          state.Theme <- theme
           state.LastReducedMotion <- theme.ReducedMotion
 
           if props.Open && not state.Presented && not state.LastOpen then

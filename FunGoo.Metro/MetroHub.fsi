@@ -35,17 +35,13 @@ type MetroHubInput = {
 
 /// Stateful Metro Hub (Panorama) layout cell with a paint-bound parallax
 /// header and horizontally scrolling peeking sections. <c>MetroHub.create</c>
-/// makes the cell. The type holds the surface that hosts and tests use.
+/// makes the cell. The type holds the surface that hosts use.
 [<AbstractClass>]
 type MetroHubCell =
   inherit Cell<MetroHubInput>
 
   /// Element handle attached to the horizontal scrolling viewport.
   abstract ScrollHandle: ElementHandle
-
-  /// Paint-bound translation animation driving header parallax without cell
-  /// rebuilds during scrolling.
-  abstract HeaderTranslate: Anim<Point>
 
 /// Construction and mounting helpers for <see cref="MetroHubCell"/>.
 [<RequireQualifiedAccess>]

@@ -45,8 +45,6 @@ type MetroHubCell() =
 
   abstract ScrollHandle: ElementHandle
 
-  abstract HeaderTranslate: Anim<Point>
-
 [<RequireQualifiedAccess>]
 module MetroHub =
 
@@ -264,7 +262,6 @@ module MetroHub =
     let cell = {
       new MetroHubCell() with
         override _.ScrollHandle = state.ScrollHandle
-        override _.HeaderTranslate = state.HeaderTranslate
 
         override this.Mounted() = mounted(context, hostOf this.Host)
 

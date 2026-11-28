@@ -33,6 +33,7 @@ type MetroTreeViewProps = {
   Height: Length voption
   Disabled: bool
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 [<Struct; NoComparison>]
@@ -43,10 +44,6 @@ type MetroTreeViewEvent =
 [<AbstractClass>]
 type MetroTreeViewCell() =
   inherit Cell<MetroTreeViewProps>()
-
-  abstract ContentTranslate: Anim<Point>
-
-  abstract ContentOpacity: Anim<float>
 
   abstract View: Blob
 
@@ -102,6 +99,7 @@ module MetroTreeView =
     Height = ValueNone
     Disabled = false
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let applyExpanded
@@ -218,21 +216,28 @@ module MetroTreeView =
     CreateContent: Func<TreeViewInput, TreeViewRow, Blob, Blob>
   }
 
-  type FactoryState = {
-    mutable Icons: Dictionary<string, string>
-    mutable Mapped: (MetroTreeNode array * TreeNode array) voption
-    mutable Handlers: TreeHandlers
-    mutable Self: MetroTreeViewCell voption
-    EventAction: Action<MetroTreeViewEvent>
-  }
-
   type TreeCellState = {
     mutable Input: MetroTreeViewProps
     mutable LastExpanded: string array voption
     mutable LastReducedMotion: bool
     mutable ScopedReducedMotion: bool
+    mutable EntryReduced: bool
     mutable Translate: Anim<Point>
     mutable Opacity: Anim<float>
+    EntryTranslates: Dictionary<string, Anim<Point>>
+    EntryOpacities: Dictionary<string, Anim<float>>
+    PlayedIds: HashSet<string>
+    EntryIndex: Dictionary<string, int>
+    mutable Owner: MetroTreeViewCell voption
+  }
+
+  type FactoryState = {
+    mutable Icons: Dictionary<string, string>
+    mutable Mapped: (MetroTreeNode array * TreeNode array) voption
+    mutable Handlers: TreeHandlers
+    mutable Self: MetroTreeViewCell voption
+    mutable CurrentState: TreeCellState voption
+    EventAction: Action<MetroTreeViewEvent>
   }
 
   type TreeCellContext = {
@@ -264,6 +269,115 @@ module MetroTreeView =
 
   let styleRoot(_input: TreeViewInput, root: Container) : unit =
     root.BorderRadius <- zeroRadius
+
+  [<Literal>]
+  let maxEntryStaggerIndex = 12
+
+  let snapTreeEntries(state: TreeCellState) : unit =
+    for pair in state.EntryTranslates do
+      pair.Value.Snap(Point(X = 0.0, Y = 0.0))
+
+    for pair in state.EntryOpacities do
+      pair.Value.Snap(1.0)
+
+  let visibleTreeIds(props: MetroTreeViewProps) : string array =
+    let expanded = HashSet<string>(StringComparer.Ordinal)
+
+    if not(isNull props.ExpandedIds) then
+      for id in props.ExpandedIds do
+        if not(String.IsNullOrEmpty id) then
+          expanded.Add id |> ignore
+
+    let ordered = ResizeArray<string>()
+
+    let rec walk(nodes: MetroTreeNode array) : unit =
+      if not(isNull nodes) then
+        for node in nodes do
+          if not(String.IsNullOrEmpty node.Id) then
+            ordered.Add node.Id
+
+          if not(isNull node.Children) && node.Children.Length > 0 then
+            if
+              not(String.IsNullOrEmpty node.Id) && expanded.Contains node.Id
+            then
+              walk node.Children
+
+    walk props.Nodes
+    ordered.ToArray()
+
+  let rebuildTreeEntryIndex(state: TreeCellState, ids: string array) : unit =
+    state.EntryIndex.Clear()
+
+    if not(isNull ids) then
+      for i = 0 to ids.Length - 1 do
+        let key = ids[i]
+
+        if
+          not(String.IsNullOrEmpty key) && not(state.EntryIndex.ContainsKey key)
+        then
+          state.EntryIndex[key] <- Math.Min(i, maxEntryStaggerIndex)
+
+  let treeEntryIndexOf(state: TreeCellState, key: string) : int =
+    let mutable index = 0
+
+    if state.EntryIndex.TryGetValue(key, &index) then
+      index
+    else
+      0
+
+  let ensureTreeEntry
+    (state: TreeCellState, nodeId: string, root: Container)
+    : unit =
+    match state.Owner with
+    | ValueNone -> ()
+    | ValueSome owner ->
+      let mutable translate = Unchecked.defaultof<Anim<Point>>
+
+      if not(state.EntryTranslates.TryGetValue(nodeId, &translate)) then
+        translate <- owner.AnimateValue(Point(X = 0.0, Y = 0.0))
+        let opacity = owner.AnimateValue(1.0)
+        state.EntryTranslates[nodeId] <- translate
+        state.EntryOpacities[nodeId] <- opacity
+
+      let opacity = state.EntryOpacities[nodeId]
+
+      if not(state.PlayedIds.Contains nodeId) then
+        match state.Input.Animation with
+        | MetroAnimation.Instant ->
+          translate.Snap(Point(X = 0.0, Y = 0.0))
+          opacity.Snap(1.0)
+          state.PlayedIds.Add nodeId |> ignore
+        | _ when state.EntryReduced ->
+          translate.Snap(Point(X = 0.0, Y = 0.0))
+          opacity.Snap(1.0)
+          state.PlayedIds.Add nodeId |> ignore
+        | _ ->
+          let theme = Metro.read()
+
+          let spec =
+            MetroMotion.resolveSpec(
+              {
+                theme with
+                    ReducedMotion = state.EntryReduced
+              },
+              state.Input.Animation,
+              MetroMotion.fast
+            )
+
+          let staggered =
+            MetroMotion.staggered(treeEntryIndexOf(state, nodeId), spec)
+
+          translate.Play(
+            Point(X = 0.0, Y = slideOffsetPx),
+            Point(X = 0.0, Y = 0.0),
+            staggered
+          )
+
+          opacity.Play(0.0, 1.0, staggered)
+          state.PlayedIds.Add nodeId |> ignore
+
+      root.TranslateAnim <- translate
+      root.OpacityAnim <- opacity
 
   let decorateContent
     (state: FactoryState, row: TreeViewRow, defaultContent: Blob)
@@ -340,6 +454,7 @@ module MetroTreeView =
       Mapped = ValueNone
       Handlers = Unchecked.defaultof<TreeHandlers>
       Self = ValueNone
+      CurrentState = ValueNone
       EventAction = Action<MetroTreeViewEvent>(onEvent)
     }
 
@@ -365,7 +480,14 @@ module MetroTreeView =
             )))
       ConfigureRow =
         Action<TreeViewInput, TreeViewRow, Container>(fun input row root ->
-          styleRow(input, row, root))
+          styleRow(input, row, root)
+
+          let nodeId = row.Node.Id
+
+          if not(String.IsNullOrEmpty nodeId) then
+            shared.CurrentState
+            |> ValueOption.iter(fun state ->
+              ensureTreeEntry(state, nodeId, root)))
       ConfigureRoot =
         Action<TreeViewInput, Container>(fun input root ->
           styleRoot(input, root))
@@ -392,17 +514,23 @@ module MetroTreeView =
     LastExpanded = ValueNone
     LastReducedMotion = false
     ScopedReducedMotion = false
+    EntryReduced = false
     Translate = Unchecked.defaultof<Anim<Point>>
     Opacity = Unchecked.defaultof<Anim<float>>
+    EntryTranslates = Dictionary<string, Anim<Point>>(StringComparer.Ordinal)
+    EntryOpacities = Dictionary<string, Anim<float>>(StringComparer.Ordinal)
+    PlayedIds = HashSet<string>(StringComparer.Ordinal)
+    EntryIndex = Dictionary<string, int>(StringComparer.Ordinal)
+    Owner = ValueNone
   }
 
   let snapToRest(state: TreeCellState) : unit =
     state.Translate.Snap(Point(X = 0.0, Y = 0.0))
     state.Opacity.Snap(1.0)
 
-  let playExpand(state: TreeCellState, theme: MetroTheme) : unit =
-    let spec = MetroMotion.forTheme(theme, MetroMotion.fast)
-
+  let playExpand
+    (state: TreeCellState, spec: Func<float, float, float, Simulation>)
+    : unit =
     state.Translate.Play(
       Point(X = 0.0, Y = -slideOffsetPx),
       Point(X = 0.0, Y = 0.0),
@@ -427,6 +555,17 @@ module MetroTreeView =
     let windowReduced = ValueOption.defaultValue false hostReduced
     state.ScopedReducedMotion <- theme.ReducedMotion && not windowReduced
     state.LastReducedMotion <- theme.ReducedMotion
+
+    state.EntryReduced <-
+      state.ScopedReducedMotion
+      || ValueOption.defaultValue state.LastReducedMotion hostReduced
+
+    ctx.Shared.CurrentState <- ValueSome state
+    rebuildTreeEntryIndex(state, visibleTreeIds input)
+
+    if state.EntryReduced || input.Animation = MetroAnimation.Instant then
+      snapTreeEntries state
+
     let next = expandedOf input
 
     let changed =
@@ -441,10 +580,17 @@ module MetroTreeView =
         state.ScopedReducedMotion
         || ValueOption.defaultValue state.LastReducedMotion hostReduced
 
+      let spec =
+        MetroMotion.resolveSpec(
+          { theme with ReducedMotion = reduced },
+          input.Animation,
+          MetroMotion.fast
+        )
+
       if reduced then
         snapToRest state
       else
-        playExpand(state, theme)
+        playExpand(state, spec)
 
     state.LastExpanded <- ValueSome next
     viewOf ctx
@@ -452,7 +598,11 @@ module MetroTreeView =
   let unmount(state: TreeCellState) : unit =
     state.LastExpanded <- ValueNone
     state.ScopedReducedMotion <- false
+    state.EntryReduced <- false
     snapToRest state
+    snapTreeEntries state
+    state.PlayedIds.Clear()
+    state.EntryIndex.Clear()
 
   let reducedMotionOf(host: Window) : bool voption =
     if isNull host then
@@ -466,8 +616,9 @@ module MetroTreeView =
 
     let cell = {
       new MetroTreeViewCell() with
-        override _.ContentTranslate = state.Translate
-        override _.ContentOpacity = state.Opacity
+
+
+
         override _.View = viewOf ctx
 
         override this.Build(input) : Blob =
@@ -480,6 +631,7 @@ module MetroTreeView =
     state.Translate <- cell.AnimateValue(Point(X = 0.0, Y = 0.0))
     state.Opacity <- cell.AnimateValue(1.0)
     shared.Self <- ValueSome cell
+    state.Owner <- ValueSome cell
     cell
 
   let mountCell

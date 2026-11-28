@@ -347,6 +347,12 @@ type MetroCubicBezierArgs = {
   Y2: float
 }
 
+[<Struct; NoComparison>]
+type MetroAnimation =
+  | Default
+  | Instant
+  | Custom of spec: Func<float, float, float, Simulation>
+
 [<RequireQualifiedAccess>]
 module MetroMotion =
 
@@ -454,6 +460,21 @@ module MetroMotion =
       raise(ArgumentNullException(nameof spec))
 
     if theme.ReducedMotion then instant else spec
+
+  let resolveSpec
+    (
+      theme: MetroTheme,
+      animation: MetroAnimation,
+      builtInSpec: Func<float, float, float, Simulation>
+    ) : Func<float, float, float, Simulation> =
+    match animation with
+    | MetroAnimation.Default -> forTheme(theme, builtInSpec)
+    | MetroAnimation.Instant -> instant
+    | MetroAnimation.Custom spec ->
+      if isNull spec then
+        raise(ArgumentNullException(nameof spec))
+
+      forTheme(theme, spec)
 
 [<Struct>]
 type ContinuumDelta = { OffsetX: float; OffsetY: float }

@@ -14,12 +14,13 @@ type MetroMenuCommand = {
   Label: string
   IconName: string voption
   Shortcut: KeyBinding voption
-  Children: MetroMenuEntry array
   Disabled: bool
 }
 
-and [<Struct; NoComparison>] MetroMenuEntry =
+[<Struct; NoComparison>]
+type MetroMenuEntry =
   | Command of item: MetroMenuCommand
+  | Submenu of item: MetroMenuCommand * children: MetroMenuEntry array
   | Separator of id: string
 
 [<Struct; NoComparison>]
@@ -64,6 +65,32 @@ module MenuInternals =
   let zeroRadius = Length.Pixels 0.0
   let metroBorder = Edges(Length.Pixels 2.0)
 
+  // Maps one command or submenu parent. A parent with no child gets no
+  // child array, so it reads as a leaf.
+  let menuItem
+    (
+      icons: Dictionary<string, string>,
+      cmd: MetroMenuCommand,
+      children: MenuItem array
+    ) : MenuItem =
+    cmd.IconName
+    |> ValueOption.iter(fun icon ->
+      if
+        not(String.IsNullOrEmpty icon) && not(String.IsNullOrEmpty cmd.Id)
+      then
+        icons[cmd.Id] <- icon)
+
+    MenuItem(
+      Id = cmd.Id,
+      Label = (if String.IsNullOrEmpty cmd.Label then null else cmd.Label),
+      Disabled = cmd.Disabled,
+      Shortcut =
+        (cmd.Shortcut
+         |> ValueOption.map Nullable
+         |> ValueOption.defaultValue(Nullable())),
+      Children = children
+    )
+
   let rec mapEntry
     (icons: Dictionary<string, string>, entry: MetroMenuEntry)
     : MenuItem =
@@ -73,30 +100,15 @@ module MenuInternals =
         Id = (if String.IsNullOrEmpty id then "sep" else id),
         Separator = true
       )
-    | MetroMenuEntry.Command cmd ->
-      cmd.IconName
-      |> ValueOption.iter(fun icon ->
-        if
-          not(String.IsNullOrEmpty icon) && not(String.IsNullOrEmpty cmd.Id)
-        then
-          icons[cmd.Id] <- icon)
-
-      let children =
-        if isNull cmd.Children || cmd.Children.Length = 0 then
+    | MetroMenuEntry.Command cmd -> menuItem(icons, cmd, null)
+    | MetroMenuEntry.Submenu(cmd, children) ->
+      let mapped =
+        if isNull children || children.Length = 0 then
           null
         else
-          cmd.Children |> Array.map(fun c -> mapEntry(icons, c))
+          children |> Array.map(fun c -> mapEntry(icons, c))
 
-      MenuItem(
-        Id = cmd.Id,
-        Label = (if String.IsNullOrEmpty cmd.Label then null else cmd.Label),
-        Disabled = cmd.Disabled,
-        Shortcut =
-          (cmd.Shortcut
-           |> ValueOption.map Nullable
-           |> ValueOption.defaultValue(Nullable())),
-        Children = children
-      )
+      menuItem(icons, cmd, mapped)
 
   let mapEntries
     (entries: MetroMenuEntry array)
@@ -203,7 +215,6 @@ module MetroMenuFlyout =
       Label = label
       IconName = ValueNone
       Shortcut = ValueNone
-      Children = Array.empty
       Disabled = false
     }
 
@@ -213,21 +224,22 @@ module MetroMenuFlyout =
       Label = label
       IconName = ValueSome iconName
       Shortcut = ValueNone
-      Children = Array.empty
       Disabled = false
     }
 
   let submenu
     (id: string, label: string, children: MetroMenuEntry array)
     : MetroMenuEntry =
-    MetroMenuEntry.Command {
-      Id = id
-      Label = label
-      IconName = ValueNone
-      Shortcut = ValueNone
-      Children = (if isNull children then Array.empty else children)
-      Disabled = false
-    }
+    MetroMenuEntry.Submenu(
+      {
+        Id = id
+        Label = label
+        IconName = ValueNone
+        Shortcut = ValueNone
+        Disabled = false
+      },
+      (if isNull children then Array.empty else children)
+    )
 
   let separator(id: string) : MetroMenuEntry = MetroMenuEntry.Separator id
 

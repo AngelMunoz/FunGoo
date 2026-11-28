@@ -27,10 +27,6 @@ type MetroPanoramaCell() =
 
   abstract ScrollHandle: ElementHandle
 
-  abstract BackgroundTranslate: Anim<Point>
-
-  abstract TitleTranslate: Anim<Point>
-
 module PanoramaInternals =
 
   let zeroPoint = Point(X = 0.0, Y = 0.0)
@@ -296,8 +292,6 @@ module MetroPanorama =
     let cell = {
       new MetroPanoramaCell() with
         override _.ScrollHandle = state.ScrollHandle
-        override _.BackgroundTranslate = state.BackgroundTranslate
-        override _.TitleTranslate = state.TitleTranslate
         override _.Mounted() = mounted ctx
         override _.Unmounting() = unmounting ctx
 

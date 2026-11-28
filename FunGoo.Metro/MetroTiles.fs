@@ -437,6 +437,7 @@ type MetroLiveTileInput = {
   IntervalMs: float
   Disabled: bool
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 [<AbstractClass>]
@@ -448,8 +449,6 @@ type MetroLiveTileCell() =
   abstract IsTimerActive: bool
 
   abstract View: Blob
-
-  abstract TiltState: MetroTiltState
 
   abstract Builds: int
 
@@ -476,11 +475,13 @@ module MetroLiveTile =
     IntervalMs = 4500.0
     Disabled = false
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   /// State of a live tile cell. One mutable field per concern.
   type LiveTileState = {
     mutable Input: MetroLiveTileInput
+    mutable Theme: MetroTheme
     mutable AttachedHost: Window voption
     mutable FaceIndex: int
     mutable Timer: WindowTimer voption
@@ -520,10 +521,12 @@ module MetroLiveTile =
     IntervalMs = 4500.0
     Disabled = false
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let initialState() : LiveTileState = {
     Input = emptyInput
+    Theme = Unchecked.defaultof<MetroTheme>
     AttachedHost = ValueNone
     FaceIndex = 0
     Timer = ValueNone
@@ -572,13 +575,23 @@ module MetroLiveTile =
     else
       state.FaceIndex <- (state.FaceIndex + 1) % faces.Length
 
+      let spec =
+        MetroMotion.resolveSpec(
+          {
+            state.Theme with
+                ReducedMotion = isReducedMotion state
+          },
+          state.Input.Animation,
+          MetroMotion.normal
+        )
+
       state.Translate.Play(
         Point(X = 0.0, Y = 24.0),
         TileInternals.zeroPoint,
-        MetroMotion.normal
+        spec
       )
 
-      state.Opacity.Play(0.0, 1.0, MetroMotion.normal)
+      state.Opacity.Play(0.0, 1.0, spec)
 
   /// Starts, keeps, or stops the cycle timer for the input.
   let syncTimer
@@ -827,6 +840,7 @@ module MetroLiveTile =
     state.Input <- input
     state.Builds <- state.Builds + 1
     let theme = Metro.read()
+    state.Theme <- theme
     let windowReduced = ValueOption.defaultValue false hostReduced
     state.ScopedReducedMotion <- theme.ReducedMotion && not windowReduced
     state.LastReducedMotion <- theme.ReducedMotion
@@ -840,6 +854,7 @@ module MetroLiveTile =
       {
         MetroTilt.defaultConfig with
             Disabled = input.Disabled
+            Animation = input.Animation
       },
       theme.ReducedMotion
     )
@@ -903,7 +918,6 @@ module MetroLiveTile =
 
         override _.View = view(context, state.Input, Metro.read())
 
-        override _.TiltState = TiltEngine.snapshot tilt
         override _.Builds = state.Builds
 
         override this.Mounted() =
@@ -1016,6 +1030,7 @@ type MetroCycleTileInput = {
   IntervalMs: float
   Disabled: bool
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 [<AbstractClass>]
@@ -1027,8 +1042,6 @@ type MetroCycleTileCell() =
   abstract IsTimerActive: bool
 
   abstract View: Blob
-
-  abstract TiltState: MetroTiltState
 
   abstract Builds: int
 
@@ -1050,6 +1063,7 @@ module MetroCycleTile =
   /// State of a cycle tile cell. One mutable field per concern.
   type CycleTileState = {
     mutable Input: MetroCycleTileInput
+    mutable Theme: MetroTheme
     mutable AttachedHost: Window voption
     mutable FaceIndex: int
     mutable Timer: WindowTimer voption
@@ -1089,6 +1103,7 @@ module MetroCycleTile =
     IntervalMs = 3000.0
     Disabled = false
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let defaults(faces: MetroLiveTileFace array) : MetroCycleTileInput = {
@@ -1099,10 +1114,12 @@ module MetroCycleTile =
     IntervalMs = 3000.0
     Disabled = false
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let initialState() : CycleTileState = {
     Input = emptyInput
+    Theme = Unchecked.defaultof<MetroTheme>
     AttachedHost = ValueNone
     FaceIndex = 0
     Timer = ValueNone
@@ -1151,13 +1168,23 @@ module MetroCycleTile =
     else
       state.FaceIndex <- (state.FaceIndex + 1) % faces.Length
 
+      let spec =
+        MetroMotion.resolveSpec(
+          {
+            state.Theme with
+                ReducedMotion = isReducedMotion state
+          },
+          state.Input.Animation,
+          MetroMotion.normal
+        )
+
       state.Translate.Play(
         Point(X = 0.0, Y = 24.0),
         TileInternals.zeroPoint,
-        MetroMotion.normal
+        spec
       )
 
-      state.Opacity.Play(0.0, 1.0, MetroMotion.normal)
+      state.Opacity.Play(0.0, 1.0, spec)
 
   /// Starts, keeps, or stops the cycle timer for the input.
   let syncTimer
@@ -1359,6 +1386,7 @@ module MetroCycleTile =
     state.Input <- input
     state.Builds <- state.Builds + 1
     let theme = Metro.read()
+    state.Theme <- theme
     let windowReduced = ValueOption.defaultValue false hostReduced
     state.ScopedReducedMotion <- theme.ReducedMotion && not windowReduced
     state.LastReducedMotion <- theme.ReducedMotion
@@ -1372,6 +1400,7 @@ module MetroCycleTile =
       {
         MetroTilt.defaultConfig with
             Disabled = input.Disabled
+            Animation = input.Animation
       },
       theme.ReducedMotion
     )
@@ -1435,7 +1464,6 @@ module MetroCycleTile =
 
         override _.View = view(context, state.Input, Metro.read())
 
-        override _.TiltState = TiltEngine.snapshot tilt
         override _.Builds = state.Builds
 
         override this.Mounted() =
@@ -1480,26 +1508,19 @@ type MetroFlipTileInput = {
   Flipped: bool
   Disabled: bool
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 [<AbstractClass>]
 type MetroFlipTileCell() =
   inherit Cell<MetroFlipTileInput>()
 
-  /// <c>true</c> when the back face is displayed. A test reads it.
+  /// <c>true</c> when the back face is displayed.
   abstract Flipped: bool
 
-  /// The tree of the current input. A test reads it, and only inside a build,
-  /// where the Metro theme is readable.
   abstract View: Blob
 
-  /// Current press-tilt state and animation handles. A test reads it.
-  abstract TiltState: MetroTiltState
-
-  /// The number of builds of this flip tile cell. A test reads it.
   abstract Builds: int
-
-  abstract ScaleAnim: Anim<float>
 
   // Gives a click of the host to the host cell, as a Goo.Widgets control
   // does. The owner rule then rebuilds the host cell.
@@ -1511,6 +1532,7 @@ module MetroFlipTile =
   /// State of a flip tile cell. One mutable field per concern.
   type FlipTileState = {
     mutable Input: MetroFlipTileInput
+    mutable Theme: MetroTheme
     mutable AttachedHost: Window voption
     mutable Flipped: bool
     mutable BuiltFlipped: bool
@@ -1562,6 +1584,7 @@ module MetroFlipTile =
     Flipped = false
     Disabled = false
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let defaults
@@ -1575,10 +1598,12 @@ module MetroFlipTile =
     Flipped = false
     Disabled = false
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let initialState() : FlipTileState = {
     Input = emptyInput
+    Theme = Unchecked.defaultof<MetroTheme>
     AttachedHost = ValueNone
     Flipped = false
     BuiltFlipped = false
@@ -1608,6 +1633,16 @@ module MetroFlipTile =
     state.Opacity.Snap(1.0)
     state.Scale.Snap(1.0)
 
+  let faceSpecOf(state: FlipTileState) : Func<float, float, float, Simulation> =
+    MetroMotion.resolveSpec(
+      {
+        state.Theme with
+            ReducedMotion = isReducedMotion state
+      },
+      state.Input.Animation,
+      MetroMotion.fast
+    )
+
   // Requests one side with a scale shrink/grow flip, or with a snap under
   // reduced motion. The shrink completion swaps the side and grows back, so
   // a request during the shrink only moves the target and restarts cleanly.
@@ -1618,9 +1653,16 @@ module MetroFlipTile =
       state.FlipShrinking <- false
       state.Flipped <- target
       snapToRest state
-    elif state.Flipped <> target || state.FlipShrinking then
-      state.FlipShrinking <- true
-      state.Scale.Play(1.0, 0.0, MetroMotion.fast)
+    else
+      match state.Input.Animation with
+      | MetroAnimation.Instant ->
+        state.FlipShrinking <- false
+        state.Flipped <- target
+        snapToRest state
+      | _ ->
+        if state.Flipped <> target || state.FlipShrinking then
+          state.FlipShrinking <- true
+          state.Scale.Play(1.0, 0.0, faceSpecOf state)
 
   /// Stores the input. `build` adopts a changed `Flipped` value, because only
   /// a build reads the theme for the reduced-motion snap.
@@ -1796,6 +1838,7 @@ module MetroFlipTile =
     state.BuiltFlipped <- input.Flipped
     state.Builds <- state.Builds + 1
     let theme = Metro.read()
+    state.Theme <- theme
     let windowReduced = ValueOption.defaultValue false hostReduced
     state.ScopedReducedMotion <- theme.ReducedMotion && not windowReduced
     state.LastReducedMotion <- theme.ReducedMotion
@@ -1810,6 +1853,7 @@ module MetroFlipTile =
       {
         MetroTilt.defaultConfig with
             Disabled = input.Disabled
+            Animation = input.Animation
       },
       theme.ReducedMotion
     )
@@ -1883,16 +1927,14 @@ module MetroFlipTile =
         if state.FlipShrinking then
           state.FlipShrinking <- false
           state.Flipped <- state.FlipTarget
-          state.Scale.Play(0.0, 1.0, MetroMotion.fast)
+          state.Scale.Play(0.0, 1.0, faceSpecOf state)
           self |> ValueOption.iter(fun cell -> cell.Rebuild()))
 
     let cell = {
       new MetroFlipTileCell() with
         override _.Flipped = state.Flipped
         override _.View = view(context, state.Input, Metro.read())
-        override _.TiltState = TiltEngine.snapshot tilt
         override _.Builds = state.Builds
-        override _.ScaleAnim = state.Scale
 
         override this.Mounted() =
           mounted(context, attachmentOf(this.Host, onPreferencesChanged))

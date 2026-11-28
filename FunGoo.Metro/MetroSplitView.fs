@@ -24,6 +24,7 @@ type MetroSplitViewInput = {
   CompactPaneLength: float
   LightDismissOverlay: bool
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 [<AbstractClass>]
@@ -33,10 +34,6 @@ type MetroSplitViewCell() =
   abstract IsOverlayVisible: bool
 
   abstract PaneHandle: ElementHandle
-
-  abstract PaneTranslate: Anim<Point>
-
-  abstract BackdropOpacity: Anim<float>
 
   abstract DismissOverlay: unit -> unit
 
@@ -85,12 +82,14 @@ module MetroSplitView =
     CompactPaneLength = 48.0
     LightDismissOverlay = true
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   type SplitState = {
     PaneHandle: ElementHandle
     ContentHandle: ElementHandle
     mutable Input: MetroSplitViewInput
+    mutable Theme: MetroTheme
     mutable LastOverlayOpen: bool voption
     mutable OverlayClosing: bool
     mutable LastReducedMotion: bool
@@ -304,6 +303,16 @@ module MetroSplitView =
     let isOverlay = input.DisplayMode = MetroSplitViewMode.Overlay
     let nextOpen = isOverlay && input.Open
 
+    let spec =
+      MetroMotion.resolveSpec(
+        {
+          state.Theme with
+              ReducedMotion = reducedMotion
+        },
+        input.Animation,
+        MetroMotion.slow
+      )
+
     if not isOverlay then
       state.LastOverlayOpen <- ValueSome false
       snapOverlayClosed state
@@ -338,28 +347,25 @@ module MetroSplitView =
               // current offset instead of restarting it at the closed edge.
               state.OverlayClosing <- false
 
-              state.PaneTranslate.To(
-                SplitViewInternals.zeroPoint,
-                MetroMotion.slow
-              )
+              state.PaneTranslate.To(SplitViewInternals.zeroPoint, spec)
 
-              state.BackdropOpacity.To(1.0, MetroMotion.slow)
+              state.BackdropOpacity.To(1.0, spec)
             else
               state.OverlayClosing <- false
 
               state.PaneTranslate.Play(
                 offset,
                 SplitViewInternals.zeroPoint,
-                MetroMotion.slow
+                spec
               )
 
-              state.BackdropOpacity.Play(0.0, 1.0, MetroMotion.slow)
+              state.BackdropOpacity.Play(0.0, 1.0, spec)
           elif reducedMotion then
             snapOverlayClosed state
           else
             state.OverlayClosing <- true
-            state.PaneTranslate.To(offset, MetroMotion.slow)
-            state.BackdropOpacity.To(0.0, MetroMotion.slow)
+            state.PaneTranslate.To(offset, spec)
+            state.BackdropOpacity.To(0.0, spec)
 
   let create
     (
@@ -371,6 +377,7 @@ module MetroSplitView =
       PaneHandle = ElementHandle()
       ContentHandle = ElementHandle()
       Input = defaults false
+      Theme = Unchecked.defaultof<MetroTheme>
       LastOverlayOpen = ValueNone
       OverlayClosing = false
       LastReducedMotion = false
@@ -409,8 +416,6 @@ module MetroSplitView =
           && (state.Input.Open || state.OverlayClosing)
 
         override _.PaneHandle = state.PaneHandle
-        override _.PaneTranslate = state.PaneTranslate
-        override _.BackdropOpacity = state.BackdropOpacity
         override _.DismissOverlay() = requestClose()
 
         override this.InputChanged(input) =
@@ -431,6 +436,7 @@ module MetroSplitView =
         override this.Build(input) : Blob =
           state.Input <- input
           let theme = Metro.read()
+          state.Theme <- theme
 
           let windowReduced =
             SplitViewInternals.reducedMotionOf this.Host

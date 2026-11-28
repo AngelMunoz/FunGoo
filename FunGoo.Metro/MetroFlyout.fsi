@@ -43,6 +43,9 @@ type MetroFlyoutProps = {
   LightDismiss: bool
   /// Optional accessible name overriding <c>"Flyout"</c>.
   AccessibilityName: string voption
+  /// Motion override selecting the slide spec. <c>Default</c> keeps the
+  /// built-in 250 ms decelerate motion.
+  Animation: MetroAnimation
 }
 
 /// Stateful anchored Metro flyout cell that animates slide and fade over 250 ms
@@ -59,15 +62,12 @@ type MetroFlyoutCell =
   /// animation).
   abstract IsVisible: bool
 
-  /// <c>true</c> while the open or close transition is running.
-  abstract IsAnimating: bool
-
   /// The tree of the current state. Call inside a build where the Metro theme
   /// is readable.
   abstract View: Blob
 
   /// Triggers dismissal through the same callback path as Escape and outside
-  /// clicks. A test calls it to verify host rebuilds without reflection.
+  /// clicks.
   abstract Dismiss: unit -> unit
 
   /// Gives one dismiss request to the host cell through

@@ -1,5 +1,6 @@
 namespace FunGoo.Metro
 
+open System
 open Goo
 
 /// Horizontal alignment of a <see cref="MetroToastHostCell"/> overlay inside
@@ -46,6 +47,9 @@ type MetroToastHostInput = {
   Alignment: MetroToastAlignment
   /// Overlay z-index (defaults to <c>40</c>).
   ZIndex: int
+  /// Motion override selecting the entrance spec. <c>Default</c> keeps the
+  /// built-in 333 ms decelerate motion.
+  Animation: MetroAnimation
 }
 
 /// Retained Metro toast host cell presenting stacked toast notifications in a
@@ -63,13 +67,7 @@ type MetroToastHostCell =
   /// Number of active auto-dismiss timers currently scheduled.
   abstract ActiveTimerCount: int
 
-  /// Entrance translation animation of the toast stack.
-  abstract EntranceTranslate: Anim<Point>
-
-  /// Entrance opacity animation of the toast stack.
-  abstract EntranceOpacity: Anim<float>
-
-  /// Current view, for headless inspection.
+  /// Current view. Read it only inside a build, where the Metro theme is readable.
   abstract View: Blob
 
   /// Programmatically dismisses the toast with <paramref name="id"/> through

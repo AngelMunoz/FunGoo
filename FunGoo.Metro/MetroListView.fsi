@@ -76,6 +76,9 @@ type IMetroListViewFactory =
   abstract CreateInput: props: MetroListViewProps -> ListViewInput
 
   /// Mounts a Metro list view under the stable <paramref name="key"/>.
+  /// Per-item entry motion is not applied: <see cref="Goo.Widgets.Data.ListView"/>
+  /// renders rows from data and Metro never builds a row blob, so there is no
+  /// Metro-owned per-row surface to animate.
   abstract Mount: key: string * props: MetroListViewProps -> Blob
 
 /// Property mapping for the Metro list view, a virtual list with sharp rows,

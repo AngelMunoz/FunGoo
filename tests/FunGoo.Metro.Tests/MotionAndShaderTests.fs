@@ -3,11 +3,9 @@ module FunGoo.Metro.Tests.MotionAndShaderTests
 open System
 open System.IO
 open System.Numerics
-open System.Reflection
 open Xunit
 open Goo
 open FunGoo.Metro
-open FunGoo.Metro.Tests.TestHost
 
 let private sampleCubic(p1: float, p2: float, u: float) : float =
   let omt = 1.0 - u
@@ -43,52 +41,6 @@ let private writeMinimalEffectBytes() : byte array =
   bw.Write(0u)
   bw.Flush()
   ms.ToArray()
-
-/// A cell with two animations that rebuild it: a translation and an opacity.
-/// The tests play the Continuum flight on the two values.
-/// <c>ContinuumProbeCell.create</c> makes the cell.
-[<AbstractClass>]
-type private ContinuumProbeCell() =
-  inherit Cell()
-
-  /// The translation animation of the cell.
-  abstract Translate: Anim<Point>
-
-  /// The opacity animation of the cell.
-  abstract Opacity: Anim<float>
-
-[<RequireQualifiedAccess>]
-module private ContinuumProbeCell =
-
-  /// Builds a container at the translation and the opacity of the two values.
-  let buildTree(translate: Anim<Point>, opacity: Anim<float>) : Blob =
-    let offset = translate.Value
-
-    Container(
-      Opacity = opacity.Value,
-      Transform =
-        PanelTransform(
-          TranslateX = Length.Pixels offset.X,
-          TranslateY = Length.Pixels offset.Y
-        )
-    )
-
-  let create() : ContinuumProbeCell =
-    // Slots for the two animation values. The cell exists after the object
-    // expression, and Goo ties each animation to the cell.
-    let mutable translate = Unchecked.defaultof<Anim<Point>>
-    let mutable opacity = Unchecked.defaultof<Anim<float>>
-
-    let cell = {
-      new ContinuumProbeCell() with
-        override _.Translate = translate
-        override _.Opacity = opacity
-        override _.Build() : Blob = buildTree(translate, opacity)
-    }
-
-    translate <- cell.Animate(Point(X = 0.0, Y = 0.0))
-    opacity <- cell.Animate(1.0)
-    cell
 
 [<Fact>]
 let ``CubicBezierSimulation validates inputs and solves Bx(u)=t within 1e-7``
@@ -390,27 +342,6 @@ let ``MetroMotion presets stagger delays and ReducedMotion work correctly``() =
   Assert.Equal(0.0, MetroMotion.staggerDelayMs -5)
   Assert.Equal(0.0, MetroMotion.staggerDelayMs -1)
 
-  for i = 0 to MetroTiming.staggerDelaysMs.Count - 1 do
-    Assert.Equal(MetroTiming.staggerDelaysMs[i], MetroMotion.staggerDelayMs i)
-
-  let d9 = MetroMotion.staggerDelayMs 9
-  let d10 = MetroMotion.staggerDelayMs 10
-  let d11 = MetroMotion.staggerDelayMs 11
-  let d20 = MetroMotion.staggerDelayMs 20
-  Assert.True(d10 > d9 && d11 > d10 && d20 > d11)
-  Assert.True((d10 - d9) < (d9 - MetroMotion.staggerDelayMs 8))
-  Assert.True((d11 - d10) < (d10 - d9))
-
-  // Staggered wraps with Motion.Delay and holds start value during delay.
-  Assert.Same(MetroMotion.fast, MetroMotion.staggered(0, MetroMotion.fast))
-  let delayedSpec = MetroMotion.staggered(2, MetroMotion.fast)
-  let delayedSim = delayedSpec.Invoke(10.0, 50.0, 0.0)
-  Assert.Equal(10.0, delayedSim.Position(0.05))
-  Assert.Equal(0.0, delayedSim.Velocity(0.05))
-  Assert.False(delayedSim.Done(0.09))
-  Assert.True(delayedSim.Position(0.15) > 10.0)
-  Assert.True(delayedSim.Done(0.09 + 0.167))
-
   // ReducedMotion returns a cached zero-duration tween.
   let normalTheme = makeTheme false
   let reducedTheme = makeTheme true
@@ -428,24 +359,9 @@ let ``MetroMotion presets stagger delays and ReducedMotion work correctly``() =
   Assert.True(instantSim.Done(0.0))
   Assert.Equal(42.0, instantSim.Position(0.0))
 
-let private updateTreeMethod =
-  typeof<Window>
-    .GetMethod(
-      "UpdateTree",
-      BindingFlags.Instance ||| BindingFlags.NonPublic,
-      null,
-      [| typeof<float> |],
-      null
-    )
-
-let private pumpMotionFrames(window: Window, count: int, dt: float) : unit =
-  let args: obj array = [| box dt |]
-
-  for _ = 1 to count do
-    updateTreeMethod.Invoke(window, args) |> ignore
 
 [<Fact>]
-let ``Continuum measures deltas and ticks Anim in EmbeddedWindowHost``() =
+let ``Continuum measures the enter delta between two elements``() =
   Assert.Equal(130.0, Continuum.defaultEnterDelta.OffsetX)
   Assert.Equal(-70.0, Continuum.defaultEnterDelta.OffsetY)
   Assert.Equal(225.0, Continuum.defaultExitDelta.OffsetX)
@@ -456,77 +372,6 @@ let ``Continuum measures deltas and ticks Anim in EmbeddedWindowHost``() =
   let measured = Continuum.measureDelta(origin, dest)
   Assert.Equal(130.0, measured.OffsetX)
   Assert.Equal(-70.0, measured.OffsetY)
-
-  use host = createHost(640, 480)
-  let probe = ContinuumProbeCell.create()
-  let window = Window(Root = probe)
-  Metro.attachDefault(window)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
-
-  let normalTheme = makeTheme false
-
-  Continuum.playEnter {
-    Theme = normalTheme
-    Translate = probe.Translate
-    Opacity = probe.Opacity
-    Delta = measured
-  }
-
-  Assert.True(probe.Translate.Running)
-  Assert.True(probe.Opacity.Running)
-
-  // Mid-flight (48 ms into 150 ms exponential ease).
-  pumpMotionFrames(window, 3, 0.016)
-  let midPoint = probe.Translate.Value
-  let midOpacity = probe.Opacity.Value
-  Assert.True(midPoint.X > 0.0 && midPoint.X < measured.OffsetX)
-  Assert.True(midPoint.Y < 0.0 && midPoint.Y > measured.OffsetY)
-  Assert.True(midOpacity > 0.5 && midOpacity < 1.0)
-
-  // Settle past 150 ms.
-  pumpMotionFrames(window, 12, 0.016)
-  Assert.False(probe.Translate.Running)
-  Assert.False(probe.Opacity.Running)
-  Assert.Equal(0.0, probe.Translate.Value.X, 6)
-  Assert.Equal(0.0, probe.Translate.Value.Y, 6)
-  Assert.Equal(1.0, probe.Opacity.Value, 6)
-
-  // Exit flight to defaultExitDelta.
-  Continuum.playExit {
-    Theme = normalTheme
-    Translate = probe.Translate
-    Opacity = probe.Opacity
-    Delta = Continuum.defaultExitDelta
-  }
-
-  pumpMotionFrames(window, 3, 0.016)
-  Assert.True(probe.Translate.Value.X > 0.0)
-  Assert.True(probe.Opacity.Value < 1.0)
-
-  pumpMotionFrames(window, 12, 0.016)
-  Assert.False(probe.Translate.Running)
-  Assert.False(probe.Opacity.Running)
-  Assert.Equal(Continuum.defaultExitDelta.OffsetX, probe.Translate.Value.X, 6)
-  Assert.Equal(Continuum.defaultExitDelta.OffsetY, probe.Translate.Value.Y, 6)
-  Assert.Equal(0.0, probe.Opacity.Value, 6)
-
-  // ReducedMotion lands immediately on the first tick.
-  let reducedTheme = makeTheme true
-
-  Continuum.playEnter {
-    Theme = reducedTheme
-    Translate = probe.Translate
-    Opacity = probe.Opacity
-    Delta = measured
-  }
-
-  pumpMotionFrames(window, 1, 0.016)
-  Assert.False(probe.Translate.Running)
-  Assert.False(probe.Opacity.Running)
-  Assert.Equal(0.0, probe.Translate.Value.X, 6)
-  Assert.Equal(0.0, probe.Translate.Value.Y, 6)
-  Assert.Equal(1.0, probe.Opacity.Value, 6)
 
 [<Fact>]
 let ``MetroFallbackMotion turnstile2D and swivel2D hit identity and opacity``

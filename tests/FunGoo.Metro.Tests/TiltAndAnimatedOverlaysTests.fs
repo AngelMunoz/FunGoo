@@ -98,7 +98,7 @@ let ``Tilt and dialog transition simulations run for their full Metro durations`
   assertDuration(MetroContentDialog.transitionSpec, 280.0)
 
 [<Fact>]
-let ``MetroTiltCell 2D fallback compresses scale and nudges on press then recovers``
+let ``MetroTiltCell wraps the child, exposes press handlers and passes the child click``
   ()
   =
   use host = createHost(400, 300)
@@ -136,130 +136,43 @@ let ``MetroTiltCell 2D fallback compresses scale and nudges on press then recove
     | ValueSome cell -> cell
     | ValueNone -> failwith "Expected MetroTiltCell to mount."
 
-  Assert.Equal(MetroTiltMode.Fallback2D, tiltCell.State.Mode)
-  Assert.False(tiltCell.State.IsPressed)
-  Assert.False(tiltCell.State.IsShaderAttached)
+  let mutable wrapper: Container = null
+  root.DuringBuild(host, fun () -> wrapper <- tiltCell.View :?> Container)
 
-  let mutable tree: Blob = null
-  root.DuringBuild(host, fun () -> tree <- tiltCell.View)
-  let wrapper = tree :?> Container
+  // The view holds the child only, and it takes pointer presses.
+  Assert.Equal(1, childCount wrapper)
+  Assert.NotNull(wrapper.OnPointerDown)
+  Assert.NotNull(wrapper.OnPointerUp)
 
-  // Press near the bottom-right corner of the 152x152 medium tile.
+  // A press and a release do not click the child.
   wrapper.OnPointerDown.Invoke(pointerAt(152.0, 152.0))
   pumpFrames(host, 1)
-
-  let pressed = tiltCell.State
-  Assert.True(pressed.IsPressed)
-  Assert.False(pressed.IsShaderAttached)
-  Assert.True(pressed.NormalizedX > 0.5)
-  Assert.True(pressed.NormalizedY > 0.5)
-  Assert.True(pressed.ScaleAnim.Running)
-
-  Assert.Equal(
-    MetroTilt.defaultConfig.FallbackScale,
-    pressed.ScaleAnim.Target,
-    3
-  )
-
-  Assert.True(pressed.TranslateAnim.Running)
-  Assert.True(pressed.TranslateAnim.Target.X > 1.5)
-  Assert.True(pressed.TranslateAnim.Target.Y > 1.5)
-
-  // Release recovers scale to 1.0 and translate to (0, 0).
   wrapper.OnPointerUp.Invoke(pointerAt(152.0, 152.0))
   pumpFrames(host, 1)
+  Assert.Equal(0, clicks)
 
-  let released = tiltCell.State
-  Assert.False(released.IsPressed)
-  Assert.Equal(1.0, released.ScaleAnim.Target, 3)
-  Assert.Equal(0.0, released.TranslateAnim.Target.X, 3)
-  Assert.Equal(0.0, released.TranslateAnim.Target.Y, 3)
+  // The click of the child reaches the host.
+  (childAt(wrapper, 0) :?> Button).OnClick.Invoke()
+  Assert.Equal(1, clicks)
 
-  // Reduced motion suppresses press tilt completely.
+  // Under reduced motion, the view still takes presses and does not click.
   host.UpdatePreferences(
     PlatformPreferences(Theme = SystemTheme.Dark, ReducedMotion = Nullable true)
   )
 
   pumpFrames(host, 2)
-  wrapper.OnPointerDown.Invoke(pointerAt(10.0, 10.0))
+
+  let mutable reduced: Container = null
+  root.DuringBuild(host, fun () -> reduced <- tiltCell.View :?> Container)
+  Assert.NotNull(reduced.OnPointerDown)
+  reduced.OnPointerDown.Invoke(pointerAt(10.0, 10.0))
   pumpFrames(host, 1)
-  Assert.False(tiltCell.State.IsPressed)
-  Assert.False(tiltCell.State.ScaleAnim.Running)
-  Assert.Equal(1.0, tiltCell.State.ScaleAnim.Value, 3)
+  reduced.OnPointerUp.Invoke(pointerAt(10.0, 10.0))
+  pumpFrames(host, 1)
+  Assert.Equal(1, clicks)
 
 [<Fact>]
-let ``MetroTiltCell 3D shader mode attaches ShaderEffect on press and respects reduced motion``
-  ()
-  =
-  use host = createHost(400, 300)
-  let effect = createSyntheticEffect()
-  let mutable tiltRef: MetroTiltCell voption = ValueNone
-
-  let tiltFactory() =
-    let cell = MetroTilt.createWithEffect(ValueSome effect)
-    tiltRef <- ValueSome cell
-    cell
-
-  let root =
-    CaptureCell.create(fun () ->
-      let child =
-        MetroIconicTile.build(
-          MetroIconicTile.defaults("Calendar", "calendar_today"),
-          ignore
-        )
-
-      Container(
-        FlexDirection = FlexDirection.Row,
-        AlignItems = AlignItems.FlexStart
-      )
-        .Children(
-          MetroTilt.mountWith("tilt-3d", MetroTilt.defaults child, tiltFactory)
-        ))
-
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
-
-  let tiltCell =
-    match tiltRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroTiltCell to mount."
-
-  Assert.Equal(MetroTiltMode.Perspective3D, tiltCell.State.Mode)
-  Assert.False(tiltCell.State.IsShaderAttached)
-
-  let mutable tree: Blob = null
-  root.DuringBuild(host, fun () -> tree <- tiltCell.View)
-  let wrapper = tree :?> Container
-
-  wrapper.OnPointerDown.Invoke(pointerAt(0.0, 0.0))
-  pumpFrames(host, 1)
-
-  let pressed = tiltCell.State
-  Assert.True(pressed.IsPressed)
-  Assert.True(pressed.IsShaderAttached)
-  Assert.True(pressed.NormalizedX < -0.5)
-  Assert.True(pressed.NormalizedY < -0.5)
-  Assert.True(pressed.TiltAnim.Running)
-
-  Assert.Equal(
-    MetroTilt.defaultConfig.PressScale3D,
-    pressed.ScaleAnim.Target,
-    3
-  )
-
-  // Under reduced motion, shader detaches and tilt snaps flat.
-  host.UpdatePreferences(
-    PlatformPreferences(Theme = SystemTheme.Dark, ReducedMotion = Nullable true)
-  )
-
-  pumpFrames(host, 2)
-  Assert.False(tiltCell.State.IsPressed)
-  Assert.False(tiltCell.State.IsShaderAttached)
-
-[<Fact>]
-let ``MetroLiveTileCell wires press tilt in 3D and 2D modes and rebuilds host on click``
+let ``MetroLiveTileCell takes a press in 3D and 2D modes and rebuilds host on click``
   ()
   =
   use host = createHost(600, 400)
@@ -320,8 +233,6 @@ let ``MetroLiveTileCell wires press tilt in 3D and 2D modes and rebuilds host on
 
   let tile3d = tile3dRef.Value
   let tile2d = tile2dRef.Value
-  Assert.Equal(MetroTiltMode.Perspective3D, tile3d.TiltState.Mode)
-  Assert.Equal(MetroTiltMode.Fallback2D, tile2d.TiltState.Mode)
 
   let mutable btn3d: Button = null
   let mutable btn2d: Button = null
@@ -333,16 +244,15 @@ let ``MetroLiveTileCell wires press tilt in 3D and 2D modes and rebuilds host on
       btn2d <- tile2d.View :?> Button
   )
 
+  // Each tile is a button that takes a press in both modes.
+  Assert.NotNull(btn3d.OnPointerDown)
+  Assert.NotNull(btn2d.OnPointerDown)
   btn3d.OnPointerDown.Invoke(pointerAt(10.0, 10.0))
   btn2d.OnPointerDown.Invoke(pointerAt(10.0, 10.0))
   pumpFrames(host, 1)
+  Assert.Equal(0, clicks)
 
-  Assert.True(tile3d.TiltState.IsPressed)
-  Assert.True(tile3d.TiltState.IsShaderAttached)
-  Assert.True(tile2d.TiltState.IsPressed)
-  Assert.False(tile2d.TiltState.IsShaderAttached)
-
-  // Clicking still delivers the callback to the host cell via InvokeInputCallback.
+  // Clicking delivers the callback to the host and rebuilds the host.
   let buildsBefore = hostBuilds
   btn3d.OnClick.Invoke()
   pumpFrames(host, 1)
@@ -350,9 +260,7 @@ let ``MetroLiveTileCell wires press tilt in 3D and 2D modes and rebuilds host on
   Assert.Equal(buildsBefore + 1, hostBuilds)
 
 [<Fact>]
-let ``MetroSettingsFlyoutCell animates open and close and delivers dismiss to host``
-  ()
-  =
+let ``MetroSettingsFlyoutCell shows and hides and delivers dismiss to host``() =
   use host = createHost(900, 600)
   let mutable isOpen = false
   let mutable dismisses = 0
@@ -388,17 +296,13 @@ let ``MetroSettingsFlyoutCell animates open and close and delivers dismiss to ho
 
   let flyout = flyoutRef.Value
   Assert.False(flyout.IsVisible)
-  Assert.False(flyout.IsAnimating)
 
-  // Open starts the 333 ms right-edge slide and backdrop fade.
+  // Open shows the flyout.
   isOpen <- true
   root.Rebuild()
   pumpFrames(host, 2)
 
   Assert.True(flyout.IsVisible)
-  Assert.True(flyout.IsAnimating)
-  Assert.Equal(0.0, flyout.PanelTranslate.Target.X, 3)
-  Assert.Equal(1.0, flyout.BackdropOpacity.Target, 3)
 
   // Dismiss through Portal.OnDismiss rebuilds host without Rebuild() in handler.
   let mutable portal: Portal = null
@@ -411,9 +315,6 @@ let ``MetroSettingsFlyoutCell animates open and close and delivers dismiss to ho
   Assert.False(isOpen)
   Assert.Equal(buildsBefore + 1, hostBuilds)
   Assert.True(flyout.IsVisible)
-  Assert.True(flyout.IsAnimating)
-  Assert.Equal(346.0, flyout.PanelTranslate.Target.X, 3)
-  Assert.Equal(0.0, flyout.BackdropOpacity.Target, 3)
 
   // Reduced motion closes immediately with no lingering visibility.
   host.UpdatePreferences(
@@ -422,10 +323,9 @@ let ``MetroSettingsFlyoutCell animates open and close and delivers dismiss to ho
 
   pumpFrames(host, 2)
   Assert.False(flyout.IsVisible)
-  Assert.False(flyout.IsAnimating)
 
 [<Fact>]
-let ``MetroContentDialogCell animates in 3D and 2D modes and delivers actions to host``
+let ``MetroContentDialogCell opens in 3D and 2D modes and delivers actions to host``
   ()
   =
   use host = createHost(900, 600)
@@ -500,23 +400,17 @@ let ``MetroContentDialogCell animates in 3D and 2D modes and delivers actions to
   Assert.False(dlg3d.IsVisible)
   Assert.False(dlg2d.IsVisible)
 
-  // Open both dialogs: 3D attaches shader, 2D runs without shader.
+  // Open both dialogs: 3D attaches the shader, 2D has no shader.
   open3d <- true
   open2d <- true
   root.Rebuild()
   pumpFrames(host, 2)
 
   Assert.True(dlg3d.IsVisible)
-  Assert.True(dlg3d.IsAnimating)
   Assert.True(dlg3d.IsShaderAttached)
-  Assert.Equal(1.0, dlg3d.ProgressAnim.Target, 3)
-  Assert.Equal(1.0, dlg3d.BackdropOpacity.Target, 3)
 
   Assert.True(dlg2d.IsVisible)
-  Assert.True(dlg2d.IsAnimating)
   Assert.False(dlg2d.IsShaderAttached)
-  Assert.Equal(1.0, dlg2d.ProgressAnim.Target, 3)
-  Assert.Equal(1.0, dlg2d.BackdropOpacity.Target, 3)
 
   // Activating the primary action rebuilds the host without Rebuild() in handler.
   let buildsBefore = hostBuilds
@@ -527,9 +421,7 @@ let ``MetroContentDialogCell animates in 3D and 2D modes and delivers actions to
   Assert.False(open3d)
   Assert.Equal(buildsBefore + 1, hostBuilds)
   Assert.True(dlg3d.IsVisible)
-  Assert.True(dlg3d.IsAnimating)
   Assert.True(dlg3d.IsShaderAttached)
-  Assert.Equal(0.0, dlg3d.BackdropOpacity.Target, 3)
 
   // Dismissing the 2D dialog through Portal.OnDismiss also rebuilds the host.
   let mutable portal2d: Portal = null
@@ -541,7 +433,6 @@ let ``MetroContentDialogCell animates in 3D and 2D modes and delivers actions to
   Assert.False(open2d)
   Assert.Equal(buildsBefore2d + 1, hostBuilds)
   Assert.True(dlg2d.IsVisible)
-  Assert.True(dlg2d.IsAnimating)
 
   // Reduced motion snaps closed immediately and detaches the 3D shader.
   host.UpdatePreferences(
@@ -555,7 +446,7 @@ let ``MetroContentDialogCell animates in 3D and 2D modes and delivers actions to
   Assert.False(dlg2d.IsVisible)
 
 [<Fact>]
-let ``MetroTilt isolates press tilt per tile and suppresses tilt for disabled children``
+let ``MetroTilt keeps the child click per tile and removes handlers for a disabled child``
   ()
   =
   use host = createHost(900, 600)
@@ -636,24 +527,25 @@ let ``MetroTilt isolates press tilt per tile and suppresses tilt for disabled ch
   let disabledCell = disabledRef.Value
 
   let mutable photosWrap: Container = null
+  let mutable settingsWrap: Container = null
   let mutable disabledWrap: Container = null
 
   root.DuringBuild(
     host,
     fun () ->
       photosWrap <- photosCell.View :?> Container
+      settingsWrap <- settingsCell.View :?> Container
       disabledWrap <- disabledCell.View :?> Container
   )
 
-  // Pressing Photos tilts only Photos and does not affect Settings.
-  photosWrap.OnPointerDown.Invoke(pointerAt(4.0, 4.0))
-  pumpFrames(host, 1)
-  Assert.True(photosCell.State.IsPressed)
-  Assert.False(settingsCell.State.IsPressed)
+  // A click on each tile reaches the host. The other tile does not react.
+  (childAt(photosWrap, 0) :?> Button).OnClick.Invoke()
+  (childAt(settingsWrap, 0) :?> Button).OnClick.Invoke()
+  Assert.Equal(2, tapCount)
 
-  // Wrapping a disabled MetroButton suppresses pointer handlers automatically.
+  // Wrapping a disabled MetroButton removes the pointer handlers.
   Assert.Null(disabledWrap.OnPointerDown)
-  Assert.False(disabledCell.State.IsPressed)
+  Assert.Null(disabledWrap.OnPointerUp)
 
 [<Fact>]
 let ``ReducedMotion tooltip still waits for DelayMs before showing``() =
@@ -713,9 +605,7 @@ let ``ReducedMotion tooltip still waits for DelayMs before showing``() =
   Assert.True(tip.IsVisible)
 
 [<Fact>]
-let ``MetroContentDialog 3D reopen continues progress instead of restarting``
-  ()
-  =
+let ``MetroContentDialog 3D reopen mid-close stays visible with its shader``() =
   use host = createHost(900, 600)
   let effect = createSyntheticEffect()
   let mutable isOpen = false
@@ -754,27 +644,22 @@ let ``MetroContentDialog 3D reopen continues progress instead of restarting``
   Assert.True(dlg.IsVisible)
   Assert.Equal(MetroTiltMode.Perspective3D, dlg.Mode)
   Assert.True(dlg.IsShaderAttached)
-  Assert.Equal(1.0, dlg.ProgressAnim.Target, 3)
 
-  // Start closing, then reopen mid-close while the dialog is still visible.
-  // Headless frames do not advance paint animation values, so the check
-  // observes the animation targets and visibility instead of the progress.
+  // Start closing, then reopen mid-close. The dialog stays visible and keeps
+  // its shader.
   isOpen <- false
   root.Rebuild()
   pumpFrames(host, 10)
   Assert.True(dlg.IsVisible)
-  Assert.True(dlg.IsAnimating)
 
   isOpen <- true
   root.Rebuild()
   pumpFrames(host, 1)
   Assert.True(dlg.IsVisible)
   Assert.True(dlg.IsShaderAttached)
-  Assert.Equal(1.0, dlg.ProgressAnim.Target, 3)
-  Assert.True(dlg.IsAnimating)
 
 [<Fact>]
-let ``MetroContentDialog 2D reopen mid-close stays visible and retargets``() =
+let ``MetroContentDialog 2D reopen mid-close stays visible``() =
   use host = createHost(900, 600)
   let mutable isOpen = false
   let mutable dialogRef: MetroContentDialogCell voption = ValueNone
@@ -812,19 +697,14 @@ let ``MetroContentDialog 2D reopen mid-close stays visible and retargets``() =
   Assert.True(dlg.IsVisible)
   Assert.Equal(MetroTiltMode.Fallback2D, dlg.Mode)
   Assert.False(dlg.IsShaderAttached)
-  Assert.Equal(1.0, dlg.ProgressAnim.Target, 3)
 
   // Start closing, then reopen mid-close while the dialog is still visible.
   isOpen <- false
   root.Rebuild()
   pumpFrames(host, 10)
   Assert.True(dlg.IsVisible)
-  Assert.True(dlg.IsAnimating)
 
   isOpen <- true
   root.Rebuild()
   pumpFrames(host, 1)
   Assert.True(dlg.IsVisible)
-  Assert.Equal(1.0, dlg.ProgressAnim.Target, 3)
-  Assert.Equal(1.0, dlg.BackdropOpacity.Target, 3)
-  Assert.True(dlg.IsAnimating)

@@ -40,13 +40,13 @@ type MetroDatePickerRollerCell =
   /// Latest date value of the roller.
   abstract Value: DateOnly
 
-  /// Mounted month roller cell, for tests.
+  /// Mounted month roller cell, or <c>ValueNone</c> before it mounts.
   abstract MonthRoller: MetroLoopingSelectorCell voption
 
-  /// Mounted day roller cell, for tests.
+  /// Mounted day roller cell, or <c>ValueNone</c> before it mounts.
   abstract DayRoller: MetroLoopingSelectorCell voption
 
-  /// Mounted year roller cell, for tests.
+  /// Mounted year roller cell, or <c>ValueNone</c> before it mounts.
   abstract YearRoller: MetroLoopingSelectorCell voption
 
   /// Gives one date change to the host cell through <c>InvokeInputCallback</c>,
@@ -112,13 +112,14 @@ type MetroTimePickerRollerCell =
   /// Latest time value of the roller.
   abstract Value: TimeOnly
 
-  /// Mounted hour roller cell, for tests.
+  /// Mounted hour roller cell, or <c>ValueNone</c> before it mounts.
   abstract HourRoller: MetroLoopingSelectorCell voption
 
-  /// Mounted minute roller cell, for tests.
+  /// Mounted minute roller cell, or <c>ValueNone</c> before it mounts.
   abstract MinuteRoller: MetroLoopingSelectorCell voption
 
-  /// Mounted AM / PM period roller cell when in 12-hour mode, for tests.
+  /// Mounted AM / PM period roller cell in 12-hour mode, or <c>ValueNone</c>
+  /// in 24-hour mode and before it mounts.
   abstract PeriodRoller: MetroLoopingSelectorCell voption
 
   /// Gives one time change to the host cell through <c>InvokeInputCallback</c>,
@@ -206,7 +207,8 @@ type MetroDatePickerCell =
   /// is readable.
   abstract View: Blob
 
-  /// Drives one event for tests. <c>DateCommitted d</c> commits the date
+  /// Drives one event through the same path as the Accept button and the
+  /// trigger. <c>DateCommitted d</c> commits the date
   /// <c>d</c> of the event clamped to <c>MinYear</c>..<c>MaxYear</c>.
   abstract Handle: event: MetroDatePickerEvent -> unit
 
@@ -294,7 +296,8 @@ type MetroTimePickerCell =
   /// is readable.
   abstract View: Blob
 
-  /// Drives one event for tests. <c>TimeCommitted t</c> commits the time
+  /// Drives one event through the same path as the Accept button and the
+  /// trigger. <c>TimeCommitted t</c> commits the time
   /// <c>t</c> of the event with the minute snapped to <c>MinuteIncrement</c>.
   abstract Handle: event: MetroTimePickerEvent -> unit
 
@@ -302,32 +305,6 @@ type MetroTimePickerCell =
   /// the owner rule rebuilds the host cell.
   member Raise:
     callback: Action<MetroTimePickerEvent> * value: MetroTimePickerEvent -> unit
-
-/// Arguments for <c>DateTimeInternals.buildSheet</c>.
-[<Struct; NoComparison>]
-type PickerModalArgs = {
-  /// Stable key of the portal; the sheet and backdrop keys derive from it.
-  PortalKey: string
-  /// Title rendered at the top of the sheet.
-  Title: string
-  /// Roller content mounted between the title and the Accept / Cancel row.
-  Roller: Blob
-}
-
-/// Shared trigger, sheet, and formatting helpers of the Metro date and time
-/// pickers.
-module DateTimeInternals =
-
-  /// Builds the content of the modal sheet portal. Returns the dimmed
-  /// backdrop and the sheet as a pair; the sheet is not inside the backdrop.
-  /// The backdrop carries the dim color and the cancel press handler. The
-  /// sheet carries the title, the roller, and the Accept and Cancel buttons.
-  /// The cell adds the backdrop first and the sheet second to its
-  /// <see cref="Portal"/>. Call it inside a build where the Metro theme is
-  /// readable. A test reads it.
-  val buildSheet:
-    args: PickerModalArgs * onAccept: (unit -> unit) * onCancel: (unit -> unit) ->
-      struct (Blob * Blob)
 
 /// Cell constructors for <see cref="MetroTimePickerCell"/>.
 [<RequireQualifiedAccess>]

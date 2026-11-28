@@ -1,6 +1,7 @@
 namespace FunGoo.Metro
 
 open System
+open System.Collections.Generic
 open Goo
 
 /// Descriptor for a single item inside a <see cref="MetroLongListGroup"/>.
@@ -61,6 +62,9 @@ type MetroLongListInput = {
   Height: Length voption
   /// Optional accessible name overriding <c>"Long list selector"</c>.
   AccessibilityName: string voption
+  /// Motion override selecting the jump panel spec. <c>Default</c> keeps the
+  /// built-in 250 ms decelerate scale with a fade.
+  Animation: MetroAnimation
 }
 
 /// User interaction emitted by <see cref="MetroLongListSelectorCell"/>.
@@ -87,21 +91,14 @@ type MetroLongListSelectorCell =
   /// Handle of the grouped virtual list viewport.
   abstract ScrollHandle: ElementHandle
 
-  /// Paint-bound scale animation of the active view. A test reads it.
-  abstract ScaleAnim: Anim<float>
-
-  /// Paint-bound opacity animation of the active view. A test reads it.
-  abstract OpacityAnim: Anim<float>
-
-  /// <c>true</c> when the jump grid is currently shown. A test reads it.
+  /// <c>true</c> when the jump grid is currently shown.
   abstract IsJumpOpen: bool
 
   /// The tree of the current state. Call inside a mounted cell <c>Build</c>,
   /// where the Metro theme and virtual items context are active.
   abstract View: Blob
 
-  /// Drives one event through the same path as pointer and keyboard actions. A
-  /// test calls it to verify host rebuilds without reflection.
+  /// Drives one event through the same path as pointer and keyboard actions.
   abstract Handle: event: MetroLongListEvent -> unit
 
   /// Gives one event to the host cell through <c>InvokeInputCallback</c>, so

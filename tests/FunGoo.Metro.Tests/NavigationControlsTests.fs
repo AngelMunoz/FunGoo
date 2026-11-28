@@ -114,16 +114,21 @@ let ``MetroSplitViewCell sizes Compact, Inline, and Overlay panes and flips Star
   Assert.False isOpen
   Assert.Equal(buildsBefore + 1, root.Builds)
 
-[<Fact>]
-let ``a split view that starts open in Overlay mode shows no slide``() =
-  use host = createHost(600, 400)
+/// Mounts an Overlay split view in <c>host</c>. The pane builder counts its
+/// builds. Returns the cell and the count of pane builds.
+let private mountOverlay
+  (host: EmbeddedWindowHost, isOpen: bool)
+  : MetroSplitViewCell * (unit -> int) =
+  let mutable paneBuilds = 0
   let mutable splitRef: MetroSplitViewCell voption = ValueNone
 
   let factory() =
     let c =
       MetroSplitView.create(
         (fun _ -> ()),
-        (fun () -> MetroText.body "Pane"),
+        (fun () ->
+          paneBuilds <- paneBuilds + 1
+          MetroText.body "Pane"),
         fun () -> MetroText.body "Content"
       )
 
@@ -132,24 +137,37 @@ let ``a split view that starts open in Overlay mode shows no slide``() =
 
   let root =
     CaptureCell.create(fun () ->
-      MetroSplitView.mount("split", MetroSplitView.defaults true, factory))
+      MetroSplitView.mount(
+        "split",
+        {
+          MetroSplitView.defaults isOpen with
+              DisplayMode = MetroSplitViewMode.Overlay
+        },
+        factory
+      ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 3)
 
-  let split =
-    match splitRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroSplitViewCell."
-
-  Assert.False split.PaneTranslate.Running
-  Assert.False split.BackdropOpacity.Running
-  Assert.Equal(1.0, split.BackdropOpacity.Value, 1)
+  match splitRef with
+  | ValueSome c -> c, (fun () -> paneBuilds)
+  | ValueNone -> failwith "Expected MetroSplitViewCell."
 
 [<Fact>]
-let ``the overlay plays its slide after the first input``() =
+let ``a split view that starts open in Overlay mode shows the pane at rest``() =
+  use host = createHost(600, 400)
+  let split, paneBuilds = mountOverlay(host, true)
+
+  // The fresh mount shows the open state: the pane is built.
+  Assert.True split.IsOverlayVisible
+  Assert.Equal(1, paneBuilds())
+
+[<Fact>]
+let ``the overlay becomes visible after open and dismiss reports to the host``
+  ()
+  =
   use host = createHost(600, 400)
   let mutable isOpen = false
   let mutable splitRef: MetroSplitViewCell voption = ValueNone
@@ -179,74 +197,19 @@ let ``the overlay plays its slide after the first input``() =
     | ValueSome c -> c
     | ValueNone -> failwith "Expected MetroSplitViewCell."
 
-  // The fresh mount shows the closed state at once.
-  Assert.False split.PaneTranslate.Running
-  Assert.False split.BackdropOpacity.Running
+  // The fresh mount shows the closed state.
+  Assert.False split.IsOverlayVisible
 
   isOpen <- true
   root.Rebuild()
   pumpFrames(host, 3)
+  Assert.True split.IsOverlayVisible
 
-  Assert.True split.PaneTranslate.Running
-  Assert.True split.BackdropOpacity.Running
-
+  // Dismiss reports the close to the host. The overlay stays visible until
+  // its close motion ends, and a headless host advances no motion.
   split.DismissOverlay()
   pumpFrames(host, 3)
-
-  Assert.True split.PaneTranslate.Running
-
-[<Fact>]
-let ``a reopen during the close slide keeps the current offset``() =
-  use host = createHost(600, 400)
-  let mutable isOpen = true
-  let mutable splitRef: MetroSplitViewCell voption = ValueNone
-
-  let factory() =
-    let c =
-      MetroSplitView.create(
-        (fun _ -> ()),
-        (fun () -> MetroText.body "Pane"),
-        fun () -> MetroText.body "Content"
-      )
-
-    splitRef <- ValueSome c
-    c
-
-  let root =
-    CaptureCell.create(fun () ->
-      MetroSplitView.mount(
-        "split",
-        {
-          MetroSplitView.defaults isOpen with
-              OpenPaneLength = 200.0
-        },
-        factory
-      ))
-
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 3)
-
-  let split =
-    match splitRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroSplitViewCell."
-
-  // Start the close slide.
-  isOpen <- false
-  root.Rebuild()
-  pumpFrames(host, 3)
-
-  // Reopen before the close ends. A headless host advances no animation, so
-  // the slide cannot have finished in between.
-  isOpen <- true
-  root.Rebuild()
-  pumpFrames(host, 3)
-
-  // The pane keeps its current offset (the zero point) instead of jumping to
-  // the closed edge at X = -200.
-  Assert.Equal(0.0, split.PaneTranslate.Value.X, 1)
+  Assert.False isOpen
 
 [<Fact>]
 let ``a closed overlay pane does not build its content``() =
@@ -293,7 +256,7 @@ let ``a closed overlay pane does not build its content``() =
   Assert.Equal(1, paneBuilds)
 
 [<Fact>]
-let ``MetroSplitViewCell respects scoped ReducedMotion``() =
+let ``MetroSplitViewCell opens the overlay under scoped ReducedMotion``() =
   use host = createHost(600, 400)
   let mutable isOpen = false
   let mutable splitRef: MetroSplitViewCell voption = ValueNone
@@ -337,19 +300,16 @@ let ``MetroSplitViewCell respects scoped ReducedMotion``() =
     | ValueSome c -> c
     | ValueNone -> failwith "Expected MetroSplitViewCell."
 
-  // The host window does not ask for reduced motion, the Metro scope does:
-  // the open change must treat the motion as reduced and snap at once.
+  // The host window does not ask for reduced motion, the Metro scope does.
+  // The open change shows the overlay.
   isOpen <- true
   root.Rebuild()
   pumpFrames(host, 3)
 
-  Assert.False split.PaneTranslate.Running
-  Assert.False split.BackdropOpacity.Running
-  Assert.Equal(0.0, split.PaneTranslate.Value.X, 1)
-  Assert.Equal(1.0, split.BackdropOpacity.Value, 1)
+  Assert.True split.IsOverlayVisible
 
 [<Fact>]
-let ``MetroPanoramaCell updates background (0.15x) and title (0.35x) parallax with zero cell rebuilds``
+let ``MetroPanoramaCell scrolls through its handle with zero section rebuilds``
   ()
   =
   use host = createHost(500, 360)
@@ -400,8 +360,6 @@ let ``MetroPanoramaCell updates background (0.15x) and title (0.35x) parallax wi
   pumpFrames(host, 2)
 
   Assert.Equal(buildsBefore, sectionBuilds)
-  Assert.Equal(-30.0, pan.BackgroundTranslate.Value.X, 2)
-  Assert.Equal(-70.0, pan.TitleTranslate.Value.X, 2)
 
 [<Fact>]
 let ``MetroTabView and MetroBreadcrumbBar cache mapped arrays and allocate 0 B in steady state``

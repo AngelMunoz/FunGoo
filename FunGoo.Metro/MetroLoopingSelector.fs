@@ -21,12 +21,7 @@ type MetroLoopingSelectorInput = {
   ItemHeight: float
   Disabled: bool
   AccessibilityName: string voption
-}
-
-[<Struct; NoComparison>]
-type MetroLoopingSelectorState = {
-  Input: MetroLoopingSelectorInput
-  TrackTranslate: Anim<Point>
+  Animation: MetroAnimation
 }
 
 [<Struct; NoComparison>]
@@ -45,10 +40,6 @@ type MetroLoopingSelectorCell() =
 
   abstract SelectedIndex: int
 
-  abstract TrackTranslate: Anim<Point>
-
-  abstract State: MetroLoopingSelectorState
-
   abstract View: Blob
 
   abstract Step: delta: int -> unit
@@ -62,14 +53,14 @@ module LoopingInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
   let zeroRadius = Length.Pixels 0.0
-  let metroBorder = Edges(Length.Pixels 2.0)
+  let zeroBorder = Edges(Length.Pixels 0.0)
   let zeroPoint = Point(X = 0.0, Y = 0.0)
 
   [<Literal>]
   let defaultWidthPx = 84.0
 
   [<Literal>]
-  let defaultHeightPx = 60.0
+  let defaultHeightPx = 44.0
 
   [<Literal>]
   let gapPx = 6.0
@@ -155,7 +146,6 @@ module LoopingInternals =
   let buildSlot(args: SlotArgs, onSelect: string -> unit) : Blob =
     let theme = Metro.read()
     let p = theme.Palette
-    let a = theme.Accent
     let isCenter = args.IsCenter
     let width = args.Width
     let height = args.Height
@@ -176,22 +166,7 @@ module LoopingInternals =
     | ValueSome item ->
       let primary = if isNull item.PrimaryText then "" else item.PrimaryText
 
-      let bg =
-        if isCenter then
-          if theme.HighContrast then p.Highlight else a.Base
-        else
-          p.BackgroundAlt
-
-      let fg =
-        if isCenter then
-          if theme.HighContrast then p.Foreground else a.OnAccent
-        else
-          p.ForegroundSecondary
-
-      let borderColor =
-        if theme.HighContrast then p.Foreground
-        elif isCenter then a.Base
-        else p.Border
+      let fg = if isCenter then p.Foreground else p.ForegroundSecondary
 
       let focusStyle =
         Style(
@@ -199,12 +174,6 @@ module LoopingInternals =
           OutlineColor = p.Foreground,
           OutlineOffset = Length.Pixels 2.0
         )
-
-      let hoverBg =
-        if isCenter then
-          if theme.IsDark then a.Light else a.Dark
-        else
-          p.Hover
 
       let canFocus = isCenter && not disabled
 
@@ -215,20 +184,13 @@ module LoopingInternals =
           Height = Length.Pixels height,
           FlexShrink = 0.0,
           FlexDirection = FlexDirection.Column,
-          AlignItems = AlignItems.FlexStart,
-          JustifyContent = JustifyContent.FlexEnd,
+          AlignItems = AlignItems.Center,
+          JustifyContent = JustifyContent.Center,
           Padding = Edges(Length.Pixels 6.0, Length.Pixels 8.0),
           BorderRadius = zeroRadius,
-          BorderWidth =
-            (if isCenter || theme.HighContrast then
-               metroBorder
-             else
-               Edges(Length.Pixels 0.0)),
-          BorderColor = Edges<Color>(borderColor),
+          BorderWidth = zeroBorder,
           BoxShadows = emptyShadows,
-          BackgroundColor = bg,
-          HoverStyle = Style(BackgroundColor = hoverBg),
-          ActiveStyle = Style(BackgroundColor = a.Dark),
+          BackgroundColor = Color.Transparent,
           FocusStyle = focusStyle,
           DisabledStyle =
             Style(Opacity = (if theme.HighContrast then 1.0 else 0.4)),
@@ -266,10 +228,7 @@ module LoopingInternals =
             Length.Pixels(
               (if isCenter then 22.0 else 18.0) * theme.TextScaleFactor
             ),
-          FontWeight = (if isCenter then 600.0 else 300.0),
-          LineHeight = 1.05,
-          TextWrap = TextWrap.NoWrap,
-          TextTrimming = TextTrimming.Ellipsis
+          FontWeight = (if isCenter then 600.0 else 300.0)
         )
       )
 
@@ -286,9 +245,7 @@ module LoopingInternals =
                   MetroTypography.size MetroTextRole.Badge
                   * theme.TextScaleFactor
                 ),
-              FontWeight = 400.0,
-              TextWrap = TextWrap.NoWrap,
-              TextTrimming = TextTrimming.Ellipsis
+              FontWeight = 400.0
             )
           ))
 
@@ -325,6 +282,7 @@ module MetroLoopingSelector =
     ItemHeight = defaultHeightPx
     Disabled = false
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let resolveOffsetIndex(args: MetroLoopingStepArgs) : int =
@@ -332,6 +290,7 @@ module MetroLoopingSelector =
 
   type RollerInternalState = {
     mutable Input: MetroLoopingSelectorInput
+    mutable Theme: MetroTheme
     mutable LastSelectedId: string voption
     mutable LastSelectedIndex: int
     mutable LastReducedMotion: bool
@@ -359,6 +318,7 @@ module MetroLoopingSelector =
 
   let initialState() : RollerInternalState = {
     Input = defaults(Array.empty, "")
+    Theme = Unchecked.defaultof<MetroTheme>
     LastSelectedId = ValueNone
     LastSelectedIndex = -1
     LastReducedMotion = false
@@ -367,11 +327,6 @@ module MetroLoopingSelector =
     DragPointerId = 0L
     DragAnchorY = 0.0
     Track = Unchecked.defaultof<Anim<Point>>
-  }
-
-  let currentState(ctx: RollerContext) : MetroLoopingSelectorState = {
-    Input = ctx.State.Input
-    TrackTranslate = ctx.State.Track
   }
 
   let snapToRest(state: RollerInternalState) : unit =
@@ -473,14 +428,14 @@ module MetroLoopingSelector =
 
   let buildViewWith
     (
-      state: MetroLoopingSelectorState,
+      input: MetroLoopingSelectorInput,
+      track: Anim<Point>,
       onSelect: string -> unit,
       delegates: RollerDelegates voption
     ) : Blob =
-    if isNull state.TrackTranslate then
-      raise(ArgumentNullException(nameof state))
+    if isNull track then
+      raise(ArgumentNullException(nameof track))
 
-    let input = state.Input
     let items = if isNull input.Items then Array.empty else input.Items
     let curIdx = LoopingInternals.findIndex(items, input.SelectedId)
     let neighbors = LoopingInternals.resolveNeighbors input.VisibleNeighbors
@@ -491,13 +446,35 @@ module MetroLoopingSelector =
     let totalHeight =
       float slotCount * height + float(slotCount - 1) * LoopingInternals.gapPx
 
+    let theme = Metro.read()
+    let bandTop = float neighbors * (height + LoopingInternals.gapPx)
+
+    let band =
+      Container(
+        Key = "looping-selection-band",
+        Position = PositionType.Absolute,
+        Left = Length.Pixels 0.0,
+        Top = Length.Pixels bandTop,
+        Width = Length.Pixels width,
+        Height = Length.Pixels height,
+        BorderWidth =
+          Edges(
+            Length.Pixels 2.0,
+            Length.Pixels 0.0,
+            Length.Pixels 2.0,
+            Length.Pixels 0.0
+          ),
+        BorderColor = Edges<Color>(theme.Accent.Base),
+        HitTestSelf = false
+      )
+
     let track =
       Container(
         Key = "looping-track",
         FlexDirection = FlexDirection.Column,
         Gap = Length.Pixels LoopingInternals.gapPx,
         Width = Length.Pixels width,
-        TranslateAnim = state.TrackTranslate
+        TranslateAnim = track
       )
 
     for offset = -neighbors to neighbors do
@@ -536,6 +513,7 @@ module MetroLoopingSelector =
 
     let root =
       Container(
+        Position = PositionType.Relative,
         Width = Length.Pixels width,
         Height = Length.Pixels totalHeight,
         FlexShrink = 0.0,
@@ -548,7 +526,7 @@ module MetroLoopingSelector =
                |> ValueOption.defaultValue "Looping selector")
           )
       )
-        .Children(track)
+        .Children(track, band)
 
     delegates
     |> ValueOption.iter(fun d ->
@@ -561,11 +539,6 @@ module MetroLoopingSelector =
         root.OnPointerCancel <- d.PointerCancel)
 
     root
-
-  let buildView
-    (state: MetroLoopingSelectorState, onSelect: string -> unit)
-    : Blob =
-    buildViewWith(state, onSelect, ValueNone)
 
   let inputChanged
     (
@@ -588,6 +561,16 @@ module MetroLoopingSelector =
         state.ScopedReducedMotion
         || ValueOption.defaultValue state.LastReducedMotion hostReduced
 
+      let spec =
+        MetroMotion.resolveSpec(
+          {
+            state.Theme with
+                ReducedMotion = reducedMotion
+          },
+          input.Animation,
+          MetroMotion.fast
+        )
+
       if reducedMotion then
         snapToRest state
       else
@@ -604,7 +587,7 @@ module MetroLoopingSelector =
         state.Track.Play(
           Point(X = 0.0, Y = travel),
           LoopingInternals.zeroPoint,
-          MetroMotion.fast
+          spec
         )
     elif state.LastSelectedId.IsNone then
       snapToRest state
@@ -628,6 +611,7 @@ module MetroLoopingSelector =
     let state = ctx.State
     state.Input <- input
     let theme = Metro.read()
+    state.Theme <- theme
     let windowReduced = ValueOption.defaultValue false hostReduced
     state.ScopedReducedMotion <- theme.ReducedMotion && not windowReduced
     state.LastReducedMotion <- theme.ReducedMotion
@@ -636,7 +620,8 @@ module MetroLoopingSelector =
       snapToRest state
 
     buildViewWith(
-      currentState ctx,
+      state.Input,
+      state.Track,
       (fun id -> ctx.Select.Invoke(id)),
       ValueSome ctx.Delegates
     )
@@ -675,12 +660,10 @@ module MetroLoopingSelector =
 
           LoopingInternals.findIndex(items, state.Input.SelectedId)
 
-        override _.TrackTranslate = state.Track
-        override _.State = currentState context
-
         override _.View =
           buildViewWith(
-            currentState context,
+            context.State.Input,
+            context.State.Track,
             (fun id -> context.Select.Invoke(id)),
             ValueSome context.Delegates
           )

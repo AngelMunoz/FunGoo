@@ -12,6 +12,7 @@ type MetroProgressBarProps = {
   Height: float
   Width: Length
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 [<Struct; NoComparison>]
@@ -19,6 +20,7 @@ type MetroIndeterminateBarInput = {
   Height: float
   Width: Length
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 [<Struct>]
@@ -33,6 +35,7 @@ type MetroProgressRingProps = {
   Size: MetroProgressRingSize
   Color: Color voption
   AccessibilityName: string voption
+  Animation: MetroAnimation
 }
 
 module ProgressInternals =
@@ -51,6 +54,9 @@ module ProgressInternals =
 
   [<Literal>]
   let barActiveWindow = 0.80
+
+  [<Literal>]
+  let defaultTrackWidth = 240.0
 
   [<Literal>]
   let ringStaggerStep = 0.065
@@ -95,9 +101,13 @@ module ProgressInternals =
     if shifted < 0.0 then shifted + 1.0 else shifted
 
   // Smooth fast-in, slow-cruise, fast-out horizontal travel for Metro dots.
+  // A dot stays inside the track at every phase, and its opacity hides it at
+  // both ends. The track clips its children, and Goo gives no frame to a
+  // paint animation whose node is fully outside a clip parent. A dot that
+  // parks outside the track would freeze there after its first cycle.
   let barDotX(u: float, trackWidth: float, dotSize: float) : float =
     if u >= barActiveWindow then
-      -dotSize
+      0.0
     else
       let s = u / barActiveWindow
 
@@ -105,14 +115,14 @@ module ProgressInternals =
         let k = s / 0.30
         let omt = 1.0 - k
         let ease = 1.0 - omt * omt * omt
-        -dotSize + (0.34 * trackWidth + dotSize) * ease
+        (0.34 * trackWidth - dotSize) * ease
       elif s < 0.70 then
         let k = (s - 0.30) / 0.40
         (0.34 + 0.32 * k) * trackWidth
       else
         let k = (s - 0.70) / 0.30
         let ease = k * k * k
-        0.66 * trackWidth + (0.34 * trackWidth + dotSize) * ease
+        0.66 * trackWidth + (0.34 * trackWidth - dotSize) * ease
 
   let barDotOpacity(u: float) : float =
     if u >= barActiveWindow then
@@ -232,13 +242,24 @@ module ProgressInternals =
   let zeroYFactory =
     Func<float, float, float, Simulation>(fun _ _ _ -> constantInfinite 0.0)
 
+  let isInstant(animation: MetroAnimation) : bool =
+    match animation with
+    | MetroAnimation.Instant -> true
+    | _ -> false
+
+  // The indeterminate dots run on infinite periodic simulations, so a user
+  // factory cannot replace them: only a null factory is rejected here.
+  let checkAnimation(animation: MetroAnimation) : unit =
+    match animation with
+    | MetroAnimation.Custom spec when isNull spec ->
+      raise(ArgumentNullException("spec"))
+    | _ -> ()
+
 [<AbstractClass>]
 type MetroIndeterminateBarCell() =
   inherit Cell<MetroIndeterminateBarInput>()
 
-  abstract TranslateAnims: Anim<Point> array
-
-  abstract OpacityAnims: Anim<float> array
+  abstract TrackHandle: ElementHandle
 
   abstract View: Blob
 
@@ -270,6 +291,7 @@ module MetroIndeterminateBar =
     Height = 4.0
     Width = Length.Percent 100.0
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let initialState() : BarState = {
@@ -292,7 +314,7 @@ module MetroIndeterminateBar =
     let measured =
       if Double.IsFinite boxWidth && boxWidth > 0.0 then boxWidth
       elif state.PixelWidth > 0.0 then state.PixelWidth
-      else 240.0
+      else ProgressInternals.defaultTrackWidth
 
     struct (measured, state.DotSize)
 
@@ -321,7 +343,7 @@ module MetroIndeterminateBar =
   let stopDots(state: BarState) : unit =
     if state.Running then
       for i = 0 to ProgressInternals.dotCount - 1 do
-        state.Translate[i].Snap(Point(X = -state.DotSize, Y = 0.0))
+        state.Translate[i].Snap(ProgressInternals.zeroPoint)
         state.Opacity[i].Snap(0.0)
 
       state.Running <- false
@@ -369,7 +391,13 @@ module MetroIndeterminateBar =
         Accessibility = accessibility
       )
 
-    if theme.ReducedMotion then
+    // A percent width resolves to zero against a content-sized host and
+    // hides the dots. The floor keeps the track visible there and never
+    // binds a definite host.
+    if input.Width.IsPercent then
+      track.MinWidth <- Length.Pixels ProgressInternals.defaultTrackWidth
+
+    if theme.ReducedMotion || ProgressInternals.isInstant input.Animation then
       // A static indicator bar of 30 percent of the track.
       let indicator =
         Container(
@@ -427,7 +455,9 @@ module MetroIndeterminateBar =
        else
          0.0)
 
-    if theme.ReducedMotion then
+    ProgressInternals.checkAnimation input.Animation
+
+    if theme.ReducedMotion || ProgressInternals.isInstant input.Animation then
       stopDots state
     else
       startDots ctx
@@ -446,8 +476,7 @@ module MetroIndeterminateBar =
 
     let cell = {
       new MetroIndeterminateBarCell() with
-        override _.TranslateAnims = state.Translate
-        override _.OpacityAnims = state.Opacity
+        override _.TrackHandle = state.TrackHandle
 
         override _.View = view(context, state.Input, Metro.read())
 
@@ -476,6 +505,7 @@ module MetroProgressBar =
     Height = 4.0
     Width = Length.Percent 100.0
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let indeterminate: MetroProgressBarProps = {
@@ -485,6 +515,7 @@ module MetroProgressBar =
     Height = 4.0
     Width = Length.Percent 100.0
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let buildWith
@@ -563,6 +594,7 @@ module MetroProgressBar =
         Height = props.Height
         Width = props.Width
         AccessibilityName = props.AccessibilityName
+        Animation = props.Animation
       }
 
       Cell.Mount<MetroIndeterminateBarInput, MetroIndeterminateBarCell>(
@@ -581,10 +613,6 @@ module MetroProgressBar =
 type MetroProgressRingCell() =
   inherit Cell<MetroProgressRingProps>()
 
-  abstract TranslateAnims: Anim<Point> array
-
-  abstract OpacityAnims: Anim<float> array
-
   abstract View: Blob
 
 [<RequireQualifiedAccess>]
@@ -595,6 +623,7 @@ module MetroProgressRing =
     Size = MetroProgressRingSize.Normal
     Color = ValueNone
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   /// State of a progress ring cell. One mutable field per concern.
@@ -624,6 +653,7 @@ module MetroProgressRing =
     Size = MetroProgressRingSize.Normal
     Color = ValueNone
     AccessibilityName = ValueNone
+    Animation = MetroAnimation.Default
   }
 
   let initialState() : RingState = {
@@ -767,9 +797,14 @@ module MetroProgressRing =
     state.Radius <- nextRadius
     state.DotSize <- nextDot
 
-    if not input.Active then snapHidden state
-    elif theme.ReducedMotion then snapStaticRing state
-    else startOrbit ctx
+    ProgressInternals.checkAnimation input.Animation
+
+    if not input.Active then
+      snapHidden state
+    elif theme.ReducedMotion || ProgressInternals.isInstant input.Animation then
+      snapStaticRing state
+    else
+      startOrbit ctx
 
     view(ctx, input, theme)
 
@@ -786,8 +821,6 @@ module MetroProgressRing =
 
     let cell = {
       new MetroProgressRingCell() with
-        override _.TranslateAnims = state.Translate
-        override _.OpacityAnims = state.Opacity
 
         override _.View = view(context, state.Input, Metro.read())
 

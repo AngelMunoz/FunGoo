@@ -1,56 +1,11 @@
 module FunGoo.Metro.Tests.ListPickerFixTests
 
 open System
-open System.Collections
-open System.Reflection
 open Xunit
 open Goo
-open FunGoo.Children
 open FunGoo.Metro
 open FunGoo.Metro.Tests.TestHost
 open FunGoo.Metro.Tests.TestSupport
-
-let private nodeFlags =
-  BindingFlags.Public ||| BindingFlags.NonPublic ||| BindingFlags.Instance
-
-let private mountedChildCount(window: Window, key: string) : int =
-  let windowNode = typeof<Window>.GetField("node", nodeFlags).GetValue(window)
-
-  let found = ResizeArray<obj>()
-  let pending = ResizeArray<obj>()
-  pending.Add windowNode
-  let mutable head = 0
-
-  while head < pending.Count do
-    let node = pending[head]
-    head <- head + 1
-    let nodeType = node.GetType()
-
-    let nodeKey =
-      nodeType.GetField("<Key>k__BackingField", nodeFlags).GetValue(node)
-      :?> string
-
-    let kind = nodeType.GetProperty("Kind", nodeFlags).GetValue(node).ToString()
-
-    if nodeKey = key && kind = "Button" then
-      found.Add node
-
-    let children =
-      nodeType.GetField("<Children>k__BackingField", nodeFlags).GetValue(node)
-      :?> IList
-
-    if not(isNull children) then
-      for i = 0 to children.Count - 1 do
-        pending.Add children[i]
-
-  if found.Count = 0 then
-    failwith $"Expected a Button node with key '{key}'."
-
-  let children =
-    found[0].GetType().GetProperty("Children", nodeFlags).GetValue(found[0])
-    :?> IList
-
-  children.Count
 
 let pickerItems(count: int) : MetroListPickerItem array =
   [| 1..count |]
@@ -61,13 +16,34 @@ let pickerItems(count: int) : MetroListPickerItem array =
     Disabled = false
   })
 
+// The content of the first text below the blob that is one of the labels.
+// Fails when no such text exists.
+let findText(blob: Blob, labels: string list) : string =
+  let rec find(blob: Blob) : string voption =
+    match blob with
+    | :? Text as text when List.contains text.Content labels ->
+      ValueSome text.Content
+    | _ ->
+      let mutable found = ValueNone
+
+      for i in 0 .. childCount blob - 1 do
+        found <-
+          (match found with
+           | ValueSome _ -> found
+           | ValueNone -> find(childAt(blob, i)))
+
+      found
+
+  match find blob with
+  | ValueSome content -> content
+  | ValueNone -> failwith $"Expected a text with one of {labels}."
+
 // Ceiling in bytes for one view read of an open overlay with 1000 items. Two
 // times the measured 22104 B in Release and 23072 B in Debug on 2026-11-24.
 let overlayViewAllocationCeiling = 47104L
 
-// Ceiling in bytes for one warm call of the inline view builder with five
-// items. Two times the measured 26792 B in Release and 27960 B in Debug on
-// 2026-11-24.
+// Ceiling in bytes for one warm read of the inline view with five items. Two
+// times the measured 26792 B in Release and 27960 B in Debug on 2026-11-24.
 let inlineViewAllocationCeiling = 56320L
 
 let mountPicker
@@ -124,7 +100,7 @@ let ``the overlay sheet stays inside a small window``() =
   )
 
 [<Fact>]
-let ``overlay mounts with many items and reads as a list``() =
+let ``an open overlay mounts its portal and its sheet with many items``() =
   use host = createHost(600, 400)
 
   let input = {
@@ -143,33 +119,21 @@ let ``overlay mounts with many items and reads as a list``() =
 
   requireBlobByKey(tree, "list-picker-portal") |> ignore
 
-  // The overlay content behind the portal, through the public view seam.
-  let state: MetroListPickerState = {
-    Input = input
-    ResolvedMode = MetroListPickerMode.Overlay
-    PanelTranslate = root.Track
-    PanelOpacity = root.Alpha
-    SheetHandle = ElementHandle()
-  }
+  // The sheet is mounted and has a visible box inside the window.
+  let box = picker.SheetHandle.BorderBox
 
-  let mutable overlay: Blob = null
-
-  root.DuringBuild(
-    host,
-    fun () -> overlay <- MetroListPicker.buildOverlay(state, fun _ -> ())
+  Assert.True(
+    box.Height > 0.0,
+    $"Expected a sheet height > 0, got {box.Height}."
   )
 
-  requireBlobByKey(overlay, "list-picker-backdrop") |> ignore
-  let sheet = requireBlobByKey(overlay, "list-picker-overlay-sheet")
-  requireBlobByKey(overlay, "list-picker-close") |> ignore
+  Assert.True(box.Width > 0.0, $"Expected a sheet width > 0, got {box.Width}.")
+  Assert.True(box.Y >= 0.0, $"Expected the sheet top at Y >= 0, got {box.Y}.")
 
-  // The option list inside the sheet reads as one list.
-  let listChildren =
-    [ 0 .. childCount(sheet) - 1 ]
-    |> List.filter(fun i ->
-      childAt(sheet, i).AccessibilityRole = AccessibilityRole.List)
-
-  Assert.Equal(1, listChildren.Length)
+  Assert.True(
+    box.Y + box.Height <= 400.0,
+    $"Expected the sheet bottom at Y + Height <= 400, got {box.Y + box.Height}."
+  )
 
 [<Fact>]
 let ``one view of an open overlay with 1000 items allocates below its ceiling``
@@ -298,7 +262,7 @@ let ``the trigger closes the inline list on escape``() =
   )
 
 [<Fact>]
-let ``changing SelectedId while the overlay is open updates the row visuals``
+let ``changing SelectedId while the overlay is open updates the trigger label``
   ()
   =
   use host = createHost(600, 400)
@@ -328,55 +292,55 @@ let ``changing SelectedId while the overlay is open updates the row visuals``
   window.Attach(host) |> ignore
   pumpFrames(host, 4)
 
-  match pickerRef with
-  | ValueNone -> failwith "Expected MetroListPickerCell to mount."
-  | ValueSome _ -> ()
+  let cell =
+    match pickerRef with
+    | ValueSome cell -> cell
+    | ValueNone -> failwith "Expected MetroListPickerCell to mount."
 
-  // A selected row shows the check mark next to its label; an unselected
-  // row shows the label alone.
-  Assert.Equal(2, mountedChildCount(window, "i-1"))
-  Assert.Equal(1, mountedChildCount(window, "i-2"))
+  // The trigger shows the label of the selected item.
+  let triggerLabel() =
+    let mutable tree: Blob = null
+    root.DuringBuild(host, fun () -> tree <- cell.View)
+    let trigger = requireBlobByKey(tree, "list-picker-trigger")
+    findText(trigger, [ "Item 1"; "Item 2" ])
+
+  Assert.Equal("Item 1", triggerLabel())
 
   // The same Items array stays mounted; only the selection changes.
   selectedId <- "i-2"
   root.Rebuild()
   pumpFrames(host, 4)
 
-  Assert.Equal(1, mountedChildCount(window, "i-1"))
-  Assert.Equal(2, mountedChildCount(window, "i-2"))
+  Assert.Equal("Item 2", triggerLabel())
+  Assert.True(cell.IsOpen)
 
 [<Fact>]
-let ``an inline view with five items allocates below its ceiling``() =
+let ``one warm inline view with five items allocates below its ceiling``() =
   use host = createHost(480, 400)
-  let root = CaptureCell.create(fun () -> Container() :> Blob)
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 1)
 
-  let state: MetroListPickerState = {
-    Input = {
-      MetroListPicker.defaults(pickerItems 5, "i-1") with
-          Mode = MetroListPickerMode.Inline
-          Open = true
-    }
-    ResolvedMode = MetroListPickerMode.Inline
-    PanelTranslate = root.Track
-    PanelOpacity = root.Alpha
-    SheetHandle = ElementHandle()
-  }
+  let root, picker =
+    mountPicker(
+      host,
+      {
+        MetroListPicker.defaults(pickerItems 5, "i-1") with
+            Mode = MetroListPickerMode.Inline
+            Open = true
+      },
+      fun _ -> ()
+    )
 
-  let onEvent(_event: MetroListPickerEvent) : unit = ()
   let mutable allocated = 0L
 
   root.DuringBuild(
     host,
     fun () ->
+      // Ten warm reads come before the measured read.
       for _ = 1 to 10 do
-        MetroListPicker.buildView(state, onEvent) |> ignore
+        let _ = picker.View
+        ()
 
       let before = GC.GetAllocatedBytesForCurrentThread()
-      let _ = MetroListPicker.buildView(state, onEvent)
+      let _ = picker.View
       allocated <- GC.GetAllocatedBytesForCurrentThread() - before
   )
 

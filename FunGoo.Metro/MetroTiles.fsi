@@ -138,31 +138,31 @@ type MetroLiveTileInput = {
   Disabled: bool
   /// Optional accessible name overriding the active face title.
   AccessibilityName: string voption
+  /// Motion override selecting the face spec. <c>Default</c> keeps the
+  /// built-in 250 ms decelerate face slide with a fade.
+  Animation: MetroAnimation
 }
 
 /// Stateful cycling Metro live tile cell driven by <c>Cell.Every</c> and
 /// paint-bound slide/fade animations, honoring reduced motion.
-/// <c>MetroLiveTile.create</c> makes the cell. The type holds the surface that
-/// hosts and tests use.
+/// <c>MetroLiveTile.create</c> makes the cell. The type holds the surface
+/// that hosts use.
 [<AbstractClass>]
 type MetroLiveTileCell =
   inherit Cell<MetroLiveTileInput>
 
-  /// Zero-based index of the currently displayed face. A test reads it.
+  /// Zero-based index of the currently displayed face.
   abstract ActiveFaceIndex: int
 
   /// <c>true</c> while an automatic face-cycling timer is active. A host window
   /// that is not open, such as a <c>goo render</c> frame, never starts the timer.
   abstract IsTimerActive: bool
 
-  /// The tree of the current input. A test reads it, and only inside a build,
-  /// where the Metro theme is readable.
+  /// The tree of the current input. Read it only inside a build, where the
+  /// Metro theme is readable.
   abstract View: Blob
 
-  /// Current press-tilt state and animation handles. A test reads it.
-  abstract TiltState: MetroTiltState
-
-  /// The number of builds of this live tile cell. A test reads it.
+  /// The number of builds of this live tile cell.
   abstract Builds: int
 
   /// Gives one click of this cell to the host cell, as a Goo.Widgets control
@@ -185,8 +185,8 @@ module MetroLiveTile =
   val create: onClick: (unit -> unit) -> MetroLiveTileCell
 
   /// Creates a live tile cell with an explicit optional
-  /// <see cref="ShaderEffect"/> for press tilt. Tests use this to exercise
-  /// both 3D and 2D tilt paths.
+  /// <see cref="ShaderEffect"/> for press tilt. Use it to select the 3D path
+  /// or the 2D fallback path.
   val createWithEffect:
     effect: ShaderEffect voption * onClick: (unit -> unit) -> MetroLiveTileCell
 
@@ -220,17 +220,20 @@ type MetroCycleTileInput = {
   Disabled: bool
   /// Optional accessible name overriding the active face title.
   AccessibilityName: string voption
+  /// Motion override selecting the face spec. <c>Default</c> keeps the
+  /// built-in 250 ms decelerate face slide with a fade.
+  Animation: MetroAnimation
 }
 
 /// Stateful cycling Metro cycle tile cell driven by <c>Cell.Every</c> and
 /// paint-bound slide/fade animations, honoring reduced motion.
 /// <c>MetroCycleTile.create</c> makes the cell. The type holds the surface
-/// that hosts and tests use.
+/// that hosts use.
 [<AbstractClass>]
 type MetroCycleTileCell =
   inherit Cell<MetroCycleTileInput>
 
-  /// Zero-based index of the currently displayed face. A test reads it.
+  /// Zero-based index of the currently displayed face.
   abstract ActiveFaceIndex: int
 
   /// <c>true</c> while an automatic face-cycling timer is active. A host
@@ -238,14 +241,11 @@ type MetroCycleTileCell =
   /// the timer.
   abstract IsTimerActive: bool
 
-  /// The tree of the current input. A test reads it, and only inside a build,
-  /// where the Metro theme is readable.
+  /// The tree of the current input. Read it only inside a build, where the
+  /// Metro theme is readable.
   abstract View: Blob
 
-  /// Current press-tilt state and animation handles. A test reads it.
-  abstract TiltState: MetroTiltState
-
-  /// The number of builds of this cycle tile cell. A test reads it.
+  /// The number of builds of this cycle tile cell.
   abstract Builds: int
 
   /// Gives one click of this cell to the host cell, as a Goo.Widgets control
@@ -268,8 +268,8 @@ module MetroCycleTile =
   val create: onClick: (unit -> unit) -> MetroCycleTileCell
 
   /// Creates a cycle tile cell with an explicit optional
-  /// <see cref="ShaderEffect"/> for press tilt. Tests use this to exercise
-  /// both 3D and 2D tilt paths.
+  /// <see cref="ShaderEffect"/> for press tilt. Use it to select the 3D path
+  /// or the 2D fallback path.
   val createWithEffect:
     effect: ShaderEffect voption * onClick: (unit -> unit) -> MetroCycleTileCell
 
@@ -305,31 +305,27 @@ type MetroFlipTileInput = {
   Disabled: bool
   /// Optional accessible name overriding the displayed face title.
   AccessibilityName: string voption
+  /// Motion override selecting the flip spec. <c>Default</c> keeps the
+  /// built-in 167 ms decelerate scale shrink and grow.
+  Animation: MetroAnimation
 }
 
 /// Stateful Metro flip tile cell showing one of two faces with a tile flip
 /// motion, honoring reduced motion with a snap. <c>MetroFlipTile.create</c>
-/// makes the cell. The type holds the surface that hosts and tests use.
+/// makes the cell. The type holds the surface that hosts use.
 [<AbstractClass>]
 type MetroFlipTileCell =
   inherit Cell<MetroFlipTileInput>
 
-  /// <c>true</c> when the back face is displayed. A test reads it.
+  /// <c>true</c> when the back face is displayed.
   abstract Flipped: bool
 
-  /// The tree of the current input. A test reads it, and only inside a build,
-  /// where the Metro theme is readable.
+  /// The tree of the current input. Read it only inside a build, where the
+  /// Metro theme is readable.
   abstract View: Blob
 
-  /// Current press-tilt state and animation handles. A test reads it.
-  abstract TiltState: MetroTiltState
-
-  /// The number of builds of this flip tile cell. A test reads it.
+  /// The number of builds of this flip tile cell.
   abstract Builds: int
-
-  /// Paint-bound scale animation of the face container. The flip shrinks it
-  /// to zero, swaps the side, and grows it back. A test reads it.
-  abstract ScaleAnim: Anim<float>
 
   /// Gives one click of this cell to the host cell, as a Goo.Widgets control
   /// does. The owner rule then rebuilds the host cell, so a host does not
@@ -352,8 +348,8 @@ module MetroFlipTile =
   val create: onClick: (unit -> unit) -> MetroFlipTileCell
 
   /// Creates a flip tile cell with an explicit optional
-  /// <see cref="ShaderEffect"/> for press tilt. Tests use this to exercise
-  /// both 3D and 2D tilt paths.
+  /// <see cref="ShaderEffect"/> for press tilt. Use it to select the 3D path
+  /// or the 2D fallback path.
   val createWithEffect:
     effect: ShaderEffect voption * onClick: (unit -> unit) -> MetroFlipTileCell
 
