@@ -338,15 +338,32 @@ module MetroTooltip =
     self <- ValueSome cell
     cell
 
-  let defaultFactory() : MetroTooltipCell = create()
 
-  let mountInput(key: string, input: MetroTooltipInput) : Blob =
-    Cell.Mount<MetroTooltipInput, MetroTooltipCell>(key, input, defaultFactory)
 
-  let mount(key: string, target: Blob, text: string) : Blob =
-    mountInput(key, defaults(target, text))
+/// Static form of the Metro tooltip. `mount` takes the data of a common call
+/// as direct arguments and calls `MetroTooltip.create` in the module.
+[<Sealed; AbstractClass>]
+type MetroTooltip =
 
-  let mountWith
-    (key: string, input: MetroTooltipInput, factory: unit -> MetroTooltipCell)
-    : Blob =
-    Cell.Mount<MetroTooltipInput, MetroTooltipCell>(key, input, factory)
+  static member inline mount
+    (
+      key: string,
+      target: Blob,
+      text: string,
+      [<Struct>] ?placement: MetroFlyoutPlacement,
+      [<Struct>] ?isOpen: bool,
+      [<Struct>] ?delayMs: float,
+      [<Struct>] ?disabled: bool,
+      [<Struct>] ?animation: MetroAnimation
+    ) : Blob =
+    let props = {
+      MetroTooltip.defaults(target, text) with
+          Placement =
+            ValueOption.defaultValue MetroFlyoutPlacement.Top placement
+          Open = isOpen
+          DelayMs = ValueOption.defaultValue MetroTooltip.defaultDelayMs delayMs
+          Disabled = ValueOption.defaultValue false disabled
+          Animation = ValueOption.defaultValue MetroAnimation.Default animation
+    }
+
+    Cell.Mount(key, props, fun () -> MetroTooltip.create())

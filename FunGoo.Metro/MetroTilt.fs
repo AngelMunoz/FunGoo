@@ -352,7 +352,7 @@ module MetroTilt =
     TiltEngine.sync(engine, effectiveConfig input, theme.ReducedMotion)
     buildView(engine, input)
 
-  let createWithEffect(effect: ShaderEffect voption) : MetroTiltCell =
+  let private createWithEffect(effect: ShaderEffect voption) : MetroTiltCell =
     let mutable lastInput: MetroTiltInput = defaults null
     let engine = TiltEngine.create effect
 
@@ -378,17 +378,44 @@ module MetroTilt =
     TiltEngine.attach(engine, cell)
     cell
 
+
+
   let create() : MetroTiltCell =
     createWithEffect(MetroPerspective.tryCreateDefault())
 
-  let defaultFactory() : MetroTiltCell = create()
+[<Sealed; AbstractClass>]
+type MetroTilt =
 
-  let mountInput(key: string, input: MetroTiltInput) : Blob =
-    Cell.Mount<MetroTiltInput, MetroTiltCell>(key, input, defaultFactory)
+  static member inline mount
+    (
+      key: string,
+      child: Blob,
+      [<Struct>] ?maxDegrees: float,
+      [<Struct>] ?pressScale3D: float,
+      [<Struct>] ?fallbackScale: float,
+      [<Struct>] ?fallbackOffsetPx: float,
+      [<Struct>] ?disabled: bool,
+      [<Struct>] ?animation: MetroAnimation
+    ) : Blob =
+    let config = MetroTilt.defaultConfig
 
-  let mount(key: string, child: Blob) : Blob = mountInput(key, defaults child)
+    let props = {
+      MetroTilt.defaults child with
+          Config = {
+            config with
+                MaxDegrees =
+                  ValueOption.defaultValue config.MaxDegrees maxDegrees
+                PressScale3D =
+                  ValueOption.defaultValue config.PressScale3D pressScale3D
+                FallbackScale =
+                  ValueOption.defaultValue config.FallbackScale fallbackScale
+                FallbackOffsetPx =
+                  ValueOption.defaultValue
+                    config.FallbackOffsetPx
+                    fallbackOffsetPx
+                Disabled = ValueOption.defaultValue false disabled
+                Animation = ValueOption.defaultValue config.Animation animation
+          }
+    }
 
-  let mountWith
-    (key: string, input: MetroTiltInput, factory: unit -> MetroTiltCell)
-    : Blob =
-    Cell.Mount<MetroTiltInput, MetroTiltCell>(key, input, factory)
+    Cell.Mount(key, props, fun () -> MetroTilt.create())

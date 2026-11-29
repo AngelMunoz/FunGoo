@@ -1,5 +1,6 @@
 namespace FunGoo.Metro
 
+open System
 open Goo
 open Goo.Widgets.Inputs
 
@@ -51,24 +52,29 @@ type MetroComboBoxEvent =
   /// The user requested the open state of the popup.
   | OpenChanged of isOpen: bool
 
-/// Factory for Metro combo boxes and auto-suggest boxes. The host owns the
-/// selection and the query: update the props after each event and rebuild the
-/// owner cell. Create one factory for each control, outside <c>Build</c>. The
-/// events do not name the control, so two controls that share one factory send
-/// their events to one handler. One factory gives every input the same
-/// callback instances.
-type IMetroComboBoxFactory =
+/// Stateful Metro combo box cell. `MetroComboBox.create` makes the cell. The
+/// cell keeps the mapped options and the callback delegates. The host owns the
+/// selection and the query: update the properties after each event and
+/// rebuild the owner cell. The events do not name the control, so two
+/// controls that share one cell send their events to one handler.
+[<AbstractClass>]
+type MetroComboBoxCell =
+  inherit Cell<MetroComboBoxProps>
 
-  /// Returns the widget input for <paramref name="props"/>, with the callbacks
-  /// of this factory. While <c>Options</c> is the same array instance, the
-  /// mapped options are also the same instance.
-  abstract CreateInput: props: MetroComboBoxProps -> ComboBoxInput
+  /// The tree of the current input. Read it only inside a build, where the
+  /// Metro theme is readable.
+  abstract View: Blob
 
-  /// Mounts the combo box under the stable <paramref name="key"/>.
+  /// Gives one combo box event of this cell to the host cell, as a Goo.Widgets
+  /// control does. The owner rule then rebuilds the host cell, so a host
+  /// does not call <c>Rebuild</c> on itself in the event callback.
+  member Raise:
+    callback: Action<MetroComboBoxEvent> * value: MetroComboBoxEvent -> unit
+
+  /// Mounts the combo box widget under <paramref name="key"/> with
+  /// <paramref name="props"/>.
   abstract Mount: key: string * props: MetroComboBoxProps -> Blob
 
-/// Property mapping for the Metro combo box and the Metro auto-suggest box on
-/// <see cref="Goo.Widgets.Inputs.ComboBox"/>, under the Metro widget theme.
 [<RequireQualifiedAccess>]
 module MetroComboBox =
 
@@ -87,7 +93,34 @@ module MetroComboBox =
   /// Maps <paramref name="props"/> to the widget data, without callbacks.
   val toData: props: MetroComboBoxProps -> ComboBoxInput
 
-  /// Creates a factory that raises <paramref name="onEvent"/>. One factory
-  /// gives every input the same callback instances.
-  val createFactory:
-    onEvent: (MetroComboBoxEvent -> unit) -> IMetroComboBoxFactory
+  /// Creates a <see cref="MetroComboBoxCell"/> that raises
+  /// <paramref name="onEvent"/>. One cell gives every input the same callback
+  /// instances. The cell reads its properties at each mount and at each build.
+  /// A host that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  val create: onEvent: (MetroComboBoxEvent -> unit) -> MetroComboBoxCell
+
+/// Static form of the Metro combo box and the Metro auto-suggest box. `mount`
+/// takes the data of a common call as direct arguments and calls
+/// `MetroComboBox.create` in the module.
+[<Sealed; AbstractClass>]
+type MetroComboBox =
+  /// Mounts a combo box under <paramref name="key"/>. The box shows
+  /// <paramref name="options"/> with the option <paramref name="selectedId"/>
+  /// selected, and raises each event to <paramref name="onEvent"/>. Each
+  /// optional parameter sets one property of the box. An omitted parameter
+  /// keeps the value of <c>MetroComboBox.defaults</c>.
+  static member inline mount:
+    key: string *
+    [<InlineIfLambda>] onEvent: (MetroComboBoxEvent -> unit) *
+    options: MetroComboOption array *
+    selectedId: string *
+    [<Struct>] ?searchable: bool *
+    ?query: string *
+    ?placeholder: string *
+    ?searchPlaceholder: string *
+    ?emptyText: string *
+    [<Struct>] ?disabled: bool *
+    [<Struct>] ?width: Length *
+    ?accessibilityName: string ->
+      Blob

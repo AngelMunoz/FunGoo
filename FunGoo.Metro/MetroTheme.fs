@@ -18,7 +18,25 @@ type MetroConfig = {
   FontFamily: string
   MonoFontFamily: string
   TileUnit: float
+  Palette: MetroPaletteOverrides voption
 }
+
+[<Struct; NoComparison>]
+type MetroThemeChange = {
+  Mode: MetroMode voption
+  Accent: MetroAccentKind voption
+  Palette: MetroPaletteOverrides voption
+}
+
+[<RequireQualifiedAccess;
+  CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
+module MetroThemeChange =
+
+  let empty: MetroThemeChange = {
+    Mode = ValueNone
+    Accent = ValueNone
+    Palette = ValueNone
+  }
 
 [<RequireQualifiedAccess;
   CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
@@ -30,6 +48,7 @@ module MetroConfig =
     FontFamily = MetroFont.family
     MonoFontFamily = "monospace"
     TileUnit = 150.0
+    Palette = ValueNone
   }
 
 [<Struct; NoComparison>]
@@ -44,6 +63,10 @@ type MetroTheme = {
   HighContrast: bool
   TextScaleFactor: float
 }
+
+/// The context that publishes the Metro theme of each window.
+module private MetroThemeContext =
+  let metroContext = Context<MetroTheme>()
 
 [<RequireQualifiedAccess;
   CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
@@ -64,6 +87,84 @@ module MetroTheme =
 
   let effectiveMs(theme: MetroTheme, durationMs: float) : float =
     if theme.ReducedMotion then 0.0 else durationMs
+
+  let tryWindowTheme() : MetroTheme voption =
+    let mutable value = Unchecked.defaultof<MetroTheme>
+
+    if
+      MetroThemeContext.metroContext.TryRead(
+        MetroThemeContext.metroContext.Window,
+        &value
+      )
+    then
+      ValueSome value
+    else
+      ValueNone
+
+  // The palette of the mode. High contrast keeps the palette of the theme.
+  let paletteForMode
+    (theme: MetroTheme, overrides: MetroPaletteOverrides voption)
+    : MetroPalette =
+    if theme.HighContrast then
+      theme.Palette
+    else
+      let basePalette =
+        if theme.IsDark then
+          MetroPalette.dark
+        else
+          MetroPalette.light
+
+      overrides
+      |> ValueOption.map(fun o -> MetroPalette.withOverrides(basePalette, o))
+      |> ValueOption.defaultValue basePalette
+
+  let withChange(theme: MetroTheme, change: MetroThemeChange) : MetroTheme =
+    let isDark =
+      change.Mode
+      |> ValueOption.bind(fun mode ->
+        match mode with
+        | MetroMode.System ->
+          tryWindowTheme() |> ValueOption.map(fun w -> w.IsDark)
+        | _ -> ValueSome(mode = MetroMode.Dark))
+      |> ValueOption.defaultValue theme.IsDark
+
+    let withMode = { theme with IsDark = isDark }
+
+    // The replacements of a scope apply on the palette of the same mode, so
+    // that they keep the replacements of the window. A change of the mode
+    // starts from the built-in palette of that mode. High contrast keeps
+    // the palette of the theme.
+    let palette =
+      if theme.HighContrast then
+        theme.Palette
+      else
+        let basePalette =
+          if theme.IsDark = isDark then theme.Palette
+          elif isDark then MetroPalette.dark
+          else MetroPalette.light
+
+        change.Palette
+        |> ValueOption.map(fun o -> MetroPalette.withOverrides(basePalette, o))
+        |> ValueOption.defaultValue(
+          if change.Mode.IsSome then basePalette else theme.Palette
+        )
+
+    let withPalette = { withMode with Palette = palette }
+
+    change.Accent
+    |> ValueOption.map(fun kind ->
+      let systemAccent =
+        match kind with
+        | MetroAccentKind.System ->
+          tryWindowTheme() |> ValueOption.map(fun w -> w.Accent.Base)
+        | _ -> ValueNone
+
+      {
+        withPalette with
+            Accent = MetroAccent.resolve(kind, systemAccent)
+      })
+    |> ValueOption.defaultValue withPalette
+
 
   let toWidgetTheme
     (theme: MetroTheme, variant: Func<bool, Theme> voption)
@@ -254,7 +355,9 @@ module Metro =
       |> ValueOption.ofNullable
       |> ValueOption.defaultValue 1.0
 
-    {
+    let overrides = config.Palette
+
+    let resolved: MetroTheme = {
       IsDark = isDark
       Palette = if isDark then MetroPalette.dark else MetroPalette.light
       Accent = MetroAccent.resolve(config.Accent, systemAccent)
@@ -266,7 +369,11 @@ module Metro =
       TextScaleFactor = textScale
     }
 
-  let metroContext = Context<MetroTheme>()
+    // High contrast keeps its palette without the replacements.
+    {
+      resolved with
+          Palette = MetroTheme.paletteForMode(resolved, overrides)
+    }
 
   /// The Metro attachment of one window. The module <c>Metro</c> holds one
   /// attachment for each window. <c>MetroAttachment.create</c> makes it.
@@ -344,7 +451,7 @@ module Metro =
       : unit =
       let state = attachment.State
       let resolved = resolveTheme(state.Config, prefs, ValueNone)
-      metroContext.Set(attachment.Window, resolved)
+      MetroThemeContext.metroContext.Set(attachment.Window, resolved)
       state.LastSystemAccent <- ValueOption.ofNullable prefs.AccentColor
 
       if not state.WidgetAttached || configChanged then
@@ -440,20 +547,20 @@ module Metro =
     state.Apply(window.Preferences, true)
 
   let read() : MetroTheme =
-    let window = metroContext.Window
+    let window = MetroThemeContext.metroContext.Window
     let mutable state = Unchecked.defaultof<IMetroAttachment>
 
     if not(attachments.TryGetValue(window, &state)) then
       attachDefault window
 
-    metroContext.Read()
+    MetroThemeContext.metroContext.Read()
 
   let readWindow(window: Window) : MetroTheme =
     let mutable value = Unchecked.defaultof<MetroTheme>
 
-    if not(metroContext.TryRead(window, &value)) then
+    if not(MetroThemeContext.metroContext.TryRead(window, &value)) then
       attachDefault window
-      metroContext.Read(window)
+      MetroThemeContext.metroContext.Read(window)
     else
       value
 
@@ -487,9 +594,13 @@ module Metro =
 
     let inner =
       Func<Blob>(fun () ->
-        metroContext.Scope(effectiveTheme, Func<Blob>(build)))
+        MetroThemeContext.metroContext.Scope(effectiveTheme, Func<Blob>(build)))
 
     ThemeScope(Value = Nullable widgetTheme, Content = inner).Build()
+
+  let scopeWith(change: MetroThemeChange, build: unit -> Blob) : Blob =
+    let theme = MetroTheme.withChange(read(), change)
+    scope(theme, build)
 
   let canvasStyle(theme: MetroTheme) : Style =
     let body = MetroTypography.spec MetroTextRole.Body

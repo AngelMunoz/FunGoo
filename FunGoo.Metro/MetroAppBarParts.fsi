@@ -50,10 +50,29 @@ module MetroAppBarButton =
   /// Returns compact app-bar button properties (icon ring only).
   val compact: label: string * iconName: string -> MetroAppBarButtonProps
 
-  /// Builds the app-bar button inside a <c>Cell.Build</c> scope.
-  val build: props: MetroAppBarButtonProps * onClick: (unit -> unit) -> Blob
+  /// Builds the app-bar button from <paramref name="props"/>. The button
+  /// calls <paramref name="onClick"/> when the user activates it.
+  val create: props: MetroAppBarButtonProps * onClick: (unit -> unit) -> Button
 
-/// Composable Metro app-bar toggle button with accent circle fill when checked.
+/// Static form of the Metro app-bar command button. `build` takes the data of a
+/// common call as direct arguments and calls `MetroAppBarButton.create` in the
+/// module.
+[<Sealed; AbstractClass>]
+type MetroAppBarButton =
+  /// Builds the app-bar button for <paramref name="label"/> and
+  /// <paramref name="iconName"/>. The button calls <paramref name="onClick"/> when the
+  /// user activates it. An optional argument that the host does not supply keeps
+  /// the value of <c>MetroAppBarButton.defaults</c>.
+  static member inline build:
+    [<InlineIfLambda>] onClick: (unit -> unit) *
+    label: string *
+    iconName: string *
+    [<Struct>] ?compact: bool *
+    [<Struct>] ?menuItem: bool *
+    [<Struct>] ?disabled: bool *
+    ?accessibilityName: string ->
+      Button
+
 [<RequireQualifiedAccess>]
 module MetroAppBarToggleButton =
 
@@ -61,16 +80,37 @@ module MetroAppBarToggleButton =
   val defaults:
     label: string * iconName: string * isChecked: bool -> MetroAppBarToggleProps
 
-  /// Builds the app-bar toggle button inside a <c>Cell.Build</c> scope.
-  val build: props: MetroAppBarToggleProps * onChange: (bool -> unit) -> Blob
+  /// Builds the toggle button from <paramref name="props"/>. The button calls
+  /// <paramref name="onChange"/> with the state that follows the activation.
+  val create: props: MetroAppBarToggleProps * onChange: (bool -> unit) -> Button
 
-/// Vertical visual divider for grouping commands inside a Metro app bar.
+/// Static form of the Metro app-bar toggle button. `build` takes the data of a
+/// common call as direct arguments and calls `MetroAppBarToggleButton.create`
+/// in the module.
+[<Sealed; AbstractClass>]
+type MetroAppBarToggleButton =
+  /// Builds the toggle button for <paramref name="label"/> and <paramref name="iconName"/>
+  /// with the controlled state <paramref name="isChecked"/>. The button calls
+  /// <paramref name="onChange"/> with the state that follows the activation. An
+  /// optional argument that the host does not supply keeps the value of
+  /// <c>MetroAppBarToggleButton.defaults</c>.
+  static member inline build:
+    [<InlineIfLambda>] onChange: (bool -> unit) *
+    label: string *
+    iconName: string *
+    isChecked: bool *
+    [<Struct>] ?compact: bool *
+    [<Struct>] ?menuItem: bool *
+    [<Struct>] ?disabled: bool *
+    ?accessibilityName: string ->
+      Button
+
 [<RequireQualifiedAccess>]
 module MetroAppBarSeparator =
 
   /// Builds an app-bar separator. When <paramref name="visible"/> is
   /// <c>false</c>, preserves layout width while hiding the rule.
-  val build: visible: bool -> Blob
+  val create: visible: bool -> Container
 
   /// Builds a visible app-bar separator.
-  val standard: unit -> Blob
+  val standard: unit -> Container

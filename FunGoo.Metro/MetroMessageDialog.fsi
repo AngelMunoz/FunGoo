@@ -72,8 +72,8 @@ type MetroMessageDialogCell =
     result: MetroMessageDialogResult ->
       unit
 
-/// Stateless builders and stateful animated cell constructors for Metro
-/// message dialogs.
+/// Helpers for Metro message dialogs: an animated cell and a stateless portal.
+/// The stateless portal has no open and close animation.
 [<RequireQualifiedAccess>]
 module MetroMessageDialog =
 
@@ -89,39 +89,55 @@ module MetroMessageDialog =
     title: string voption * message: string * isOpen: bool ->
       MetroMessageDialogProps
 
-  /// Builds the content of the dialog portal for an open dialog. Returns the
-  /// dimmed backdrop and the message band with its commands as two separate
-  /// blobs; the band is not inside the backdrop. The blobs have no animation.
-  /// The caller adds the backdrop first and the band second to its
-  /// <see cref="Portal"/>. Call it inside a build where the Metro theme is
-  /// readable.
-  val buildContent:
-    props: MetroMessageDialogProps *
-    onResult: (MetroMessageDialogResult -> unit) ->
-      struct (Blob * Blob)
 
-  /// Builds a stateless Metro message dialog <see cref="Blob"/>.
-  val build:
+  /// Creates an animated <see cref="MetroMessageDialogCell"/> that gives each
+  /// result to <paramref name="onResult"/> through <c>InvokeInputCallback</c>.
+  /// The cell reads its input at each mount and at each build. A host that
+  /// keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, input, fun () -> cell)</c>.
+  val createCell:
+    onResult: (MetroMessageDialogResult -> unit) -> MetroMessageDialogCell
+
+  /// Builds a portal for a message dialog from <paramref name="props"/> without
+  /// the open and close animation. The dialog gives each result to
+  /// <paramref name="onResult"/>. A closed dialog builds an empty container.
+  val create:
     props: MetroMessageDialogProps *
     onResult: (MetroMessageDialogResult -> unit) ->
       Blob
 
-  /// Creates an animated <see cref="MetroMessageDialogCell"/> delivering
-  /// results to <paramref name="onResult"/> through <c>InvokeInputCallback</c>.
-  val create:
-    onResult: (MetroMessageDialogResult -> unit) -> MetroMessageDialogCell
+/// Static form of the Metro message dialog. `build` makes a portal without the
+/// open and close animation. `mount` mounts an animated
+/// <see cref="MetroMessageDialogCell"/>. Each member takes the data of a common
+/// call as direct arguments and calls the module function. An optional argument
+/// that the host does not supply keeps the value of
+/// <c>MetroMessageDialog.defaults</c>.
+[<Sealed; AbstractClass>]
+type MetroMessageDialog =
+  /// Builds a portal for a message dialog with <paramref name="message"/>
+  /// without the open and close animation. The dialog gives each result to
+  /// <paramref name="onResult"/>.
+  static member inline build:
+    [<InlineIfLambda>] onResult: (MetroMessageDialogResult -> unit) *
+    message: string *
+    isOpen: bool *
+    ?commands: MetroDialogCommand array *
+    [<Struct>] ?dismissible: bool *
+    ?accessibilityName: string *
+    [<Struct>] ?animation: MetroAnimation *
+    ?title: string ->
+      Blob
 
-  /// Creates a reusable cell factory for <see cref="MetroMessageDialogCell"/>.
-  /// Cache the returned factory outside <c>Build</c>.
-  val createFactory:
-    onResult: (MetroMessageDialogResult -> unit) ->
-    unit ->
-      MetroMessageDialogCell
-
-  /// Mounts a <see cref="MetroMessageDialogCell"/> under stable
-  /// <paramref name="key"/> using the cached <paramref name="factory"/>.
-  val mount:
+  /// Mounts an animated message dialog under <paramref name="key"/>. The dialog
+  /// gives each result to <paramref name="onResult"/>.
+  static member inline mount:
     key: string *
-    input: MetroMessageDialogProps *
-    factory: (unit -> MetroMessageDialogCell) ->
+    [<InlineIfLambda>] onResult: (MetroMessageDialogResult -> unit) *
+    message: string *
+    isOpen: bool *
+    ?commands: MetroDialogCommand array *
+    [<Struct>] ?dismissible: bool *
+    ?accessibilityName: string *
+    [<Struct>] ?animation: MetroAnimation *
+    ?title: string ->
       Blob

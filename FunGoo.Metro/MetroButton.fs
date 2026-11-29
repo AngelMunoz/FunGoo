@@ -53,7 +53,7 @@ module MetroButton =
     MinWidth = ValueNone
   }
 
-  let build(props: MetroButtonProps, onClick: unit -> unit) : Blob =
+  let create(props: MetroButtonProps, onClick: unit -> unit) : Button =
     let theme = Metro.read()
     let p = theme.Palette
     let a = theme.Accent
@@ -222,11 +222,16 @@ module MetroButton =
 
     btn.Children(Text(Content = content, TextWrap = TextWrap.NoWrap))
 
-  let inline standard(content: string, onClick: unit -> unit) : Blob =
-    build(defaults content, onClick)
 
-  let inline accent(content: string, onClick: unit -> unit) : Blob =
-    build(
+  let inline standard
+    (content: string, [<InlineIfLambda>] onClick: unit -> unit)
+    : Button =
+    create(defaults content, onClick)
+
+  let inline accent
+    (content: string, [<InlineIfLambda>] onClick: unit -> unit)
+    : Button =
+    create(
       {
         defaults content with
             Variant = MetroButtonVariant.Accent
@@ -234,8 +239,10 @@ module MetroButton =
       onClick
     )
 
-  let inline hyperlink(content: string, onClick: unit -> unit) : Blob =
-    build(
+  let inline hyperlink
+    (content: string, [<InlineIfLambda>] onClick: unit -> unit)
+    : Button =
+    create(
       {
         defaults content with
             Variant = MetroButtonVariant.Hyperlink
@@ -243,11 +250,41 @@ module MetroButton =
       onClick
     )
 
-  let inline subtle(content: string, onClick: unit -> unit) : Blob =
-    build(
+  let inline subtle
+    (content: string, [<InlineIfLambda>] onClick: unit -> unit)
+    : Button =
+    create(
       {
         defaults content with
             Variant = MetroButtonVariant.Subtle
+      },
+      onClick
+    )
+
+
+
+[<Sealed; AbstractClass>]
+type MetroButton =
+
+  static member inline build
+    (
+      [<InlineIfLambda>] onClick: unit -> unit,
+      content: string,
+      [<Struct>] ?variant: MetroButtonVariant,
+      [<Struct>] ?disabled: bool,
+      [<Struct>] ?pressed: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?minWidth: float
+    ) : Button =
+    MetroButton.create(
+      {
+        MetroButton.defaults content with
+            Variant =
+              variant |> ValueOption.defaultValue MetroButtonVariant.Standard
+            Disabled = ValueOption.defaultValue false disabled
+            Pressed = pressed
+            AccessibilityName = accessibilityName |> Option.toValueOption
+            MinWidth = minWidth
       },
       onClick
     )

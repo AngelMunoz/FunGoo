@@ -27,6 +27,9 @@ type MetroConfig = {
   MonoFontFamily: string
   /// Base tile square edge length in logical pixels (defaults to 150 px).
   TileUnit: float
+  /// Per-color replacements for the dark and the light palette. <c>ValueNone</c> keeps the
+  /// built-in palettes. The high contrast palette ignores the replacements.
+  Palette: MetroPaletteOverrides voption
 }
 
 /// Default configuration values for <see cref="MetroConfig"/>.
@@ -37,6 +40,28 @@ module MetroConfig =
   /// Default Metro configuration: system mode, Metro Blue accent, Selawik UI font,
   /// <c>"monospace"</c> mono font, and a 150 px tile unit.
   val defaultConfig: MetroConfig
+
+/// A partial change applied to a <see cref="MetroTheme"/>. A <c>ValueNone</c> field keeps
+/// the current value.
+[<Struct; NoComparison>]
+type MetroThemeChange = {
+  /// Selects the dark or the light palette.
+  Mode: MetroMode voption
+  /// Selects the accent family.
+  Accent: MetroAccentKind voption
+  /// Per-color replacements. They apply on the palette of the current mode,
+  /// so a color that the window replaced stays replaced. A change of the
+  /// <c>Mode</c> starts from the built-in palette of that mode.
+  Palette: MetroPaletteOverrides voption
+}
+
+/// Default values for <see cref="MetroThemeChange"/>.
+[<RequireQualifiedAccess;
+  CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
+module MetroThemeChange =
+
+  /// A change with no effect. All fields are <c>ValueNone</c>.
+  val empty: MetroThemeChange
 
 /// Resolved reactive Metro theme snapshot published through <c>Context&lt;MetroTheme&gt;</c>.
 [<Struct; NoComparison>]
@@ -80,6 +105,13 @@ module MetroTheme =
   val toWidgetTheme:
     theme: MetroTheme * variant: Func<bool, Theme> voption -> Theme
 
+  /// Returns <paramref name="theme"/> with <paramref name="change"/> applied. A <c>ValueNone</c>
+  /// field keeps the current value. A <c>ValueSome</c> mode selects the dark or the light
+  /// palette. <c>MetroMode.System</c> and <c>MetroAccentKind.System</c> use the operating
+  /// system preference of the current window. The high contrast state does not change. The
+  /// palette replacements do not apply in high contrast.
+  val withChange: theme: MetroTheme * change: MetroThemeChange -> MetroTheme
+
 /// Window attachment, runtime updates, reactive reads, and subtree scoping for Metro themes.
 [<RequireQualifiedAccess>]
 module Metro =
@@ -108,6 +140,11 @@ module Metro =
   /// Overrides both <see cref="MetroTheme"/> and <c>Goo.Widgets.Theme</c> for the subtree built
   /// by <paramref name="build"/> without affecting siblings or window colors.
   val scope: theme: MetroTheme * build: (unit -> Blob) -> Blob
+
+  /// Reads the current <see cref="MetroTheme"/> with <c>Metro.read</c>, applies
+  /// <paramref name="change"/> with <c>MetroTheme.withChange</c>, and scopes the subtree
+  /// built by <paramref name="build"/> to the result.
+  val scopeWith: change: MetroThemeChange * build: (unit -> Blob) -> Blob
 
   /// Builds a fresh root canvas <see cref="Style"/> with Metro background, foreground,
   /// font family, body font size, weight, and line height.

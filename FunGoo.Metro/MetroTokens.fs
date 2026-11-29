@@ -25,9 +25,59 @@ type MetroPalette = {
   DangerHover: Color
 }
 
+[<Struct; NoComparison>]
+type MetroPaletteOverrides = {
+  Background: Color voption
+  BackgroundAlt: Color voption
+  Surface: Color voption
+  Foreground: Color voption
+  ForegroundSecondary: Color voption
+  ForegroundDisabled: Color voption
+  Border: Color voption
+  BorderStrong: Color voption
+  Highlight: Color voption
+  Hover: Color voption
+  Active: Color voption
+  Info: Color voption
+  Success: Color voption
+  Warning: Color voption
+  Danger: Color voption
+  DangerFill: Color voption
+  DangerHover: Color voption
+}
+
 [<RequireQualifiedAccess;
   CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
 module MetroPalette =
+
+  let withOverrides
+    (palette: MetroPalette, overrides: MetroPaletteOverrides)
+    : MetroPalette =
+    let pick (pick: MetroPaletteOverrides -> Color voption) (baseColor: Color) =
+      ValueOption.defaultValue baseColor (pick overrides)
+
+    {
+      palette with
+          Background = pick (fun o -> o.Background) palette.Background
+          BackgroundAlt = pick (fun o -> o.BackgroundAlt) palette.BackgroundAlt
+          Surface = pick (fun o -> o.Surface) palette.Surface
+          Foreground = pick (fun o -> o.Foreground) palette.Foreground
+          ForegroundSecondary =
+            pick (fun o -> o.ForegroundSecondary) palette.ForegroundSecondary
+          ForegroundDisabled =
+            pick (fun o -> o.ForegroundDisabled) palette.ForegroundDisabled
+          Border = pick (fun o -> o.Border) palette.Border
+          BorderStrong = pick (fun o -> o.BorderStrong) palette.BorderStrong
+          Highlight = pick (fun o -> o.Highlight) palette.Highlight
+          Hover = pick (fun o -> o.Hover) palette.Hover
+          Active = pick (fun o -> o.Active) palette.Active
+          Info = pick (fun o -> o.Info) palette.Info
+          Success = pick (fun o -> o.Success) palette.Success
+          Warning = pick (fun o -> o.Warning) palette.Warning
+          Danger = pick (fun o -> o.Danger) palette.Danger
+          DangerFill = pick (fun o -> o.DangerFill) palette.DangerFill
+          DangerHover = pick (fun o -> o.DangerHover) palette.DangerHover
+    }
 
   let dark: MetroPalette = {
     Background = Color.Parse "#000000"

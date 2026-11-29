@@ -59,26 +59,21 @@ let ``MetroPivot pans its header strip when off-screen tabs are selected and on 
   =
   use host = createHost(420, 320)
   let mutable selected = "sec-1"
-  let mutable pivotRef: MetroPivotCell voption = ValueNone
-
-  let pivotFactory() =
-    let cell =
-      MetroPivot.create(
-        (fun id -> selected <- id),
-        fun id -> Text(Content = id) :> Blob
-      )
-
-    pivotRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let pivot =
+    MetroPivot.create(
+      (fun id -> selected <- id),
+      (fun id -> Text(Content = id) :> Blob)
+    )
 
   let root =
     CaptureCell.create(fun () ->
       Container(Width = Length.Percent 100.0, Height = Length.Percent 100.0)
         .Children(
-          MetroPivot.mount(
+          Cell.Mount(
             "pan-pivot",
             MetroPivot.defaults(widePivotItems, selected),
-            pivotFactory
+            fun () -> pivot
           )
         ))
 
@@ -86,11 +81,6 @@ let ``MetroPivot pans its header strip when off-screen tabs are selected and on 
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 3)
-
-  let pivot =
-    match pivotRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroPivotCell to mount."
 
   Assert.True(
     pivot.HeaderScrollHandle.ScrollRange.X > 0.0,
@@ -187,22 +177,17 @@ let ``MetroLongListSelectorCell rebuilds host via owner rule``() =
   let mutable jumpOpen = false
   let mutable lastJump = ""
   let mutable selectedIds = [| "ada" |]
-  let mutable cellRef: MetroLongListSelectorCell voption = ValueNone
-
-  let factory() =
-    let cell =
-      MetroLongListSelector.create(function
-        | MetroLongListEvent.SelectionChanged ids -> selectedIds <- ids
-        | MetroLongListEvent.ItemClick _ -> ()
-        | MetroLongListEvent.JumpOpenChanged isOpen -> jumpOpen <- isOpen
-        | MetroLongListEvent.GroupJumped key -> lastJump <- key)
-
-    cellRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let cell =
+    MetroLongListSelector.create(function
+      | MetroLongListEvent.SelectionChanged ids -> selectedIds <- ids
+      | MetroLongListEvent.ItemClick _ -> ()
+      | MetroLongListEvent.JumpOpenChanged isOpen -> jumpOpen <- isOpen
+      | MetroLongListEvent.GroupJumped key -> lastJump <- key)
 
   let root =
     CaptureCell.create(fun () ->
-      MetroLongListSelector.mount(
+      Cell.Mount(
         "lls",
         {
           MetroLongListSelector.defaults sampleGroups with
@@ -210,18 +195,13 @@ let ``MetroLongListSelectorCell rebuilds host via owner rule``() =
               JumpOpen = jumpOpen
               Height = ValueSome(Length.Pixels 240.0)
         },
-        factory
+        fun () -> cell
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let cell =
-    match cellRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroLongListSelectorCell to mount."
 
   let buildsBefore = root.Builds
   cell.Handle(MetroLongListEvent.JumpOpenChanged true)
@@ -273,38 +253,28 @@ let ``MetroListPicker resolves Auto mode by threshold and rebuilds host via owne
   use host = createHost(480, 400)
   let mutable isOpen = false
   let mutable chosen = "i-1"
-  let mutable pickerRef: MetroListPickerCell voption = ValueNone
-
-  let factory() =
-    let cell =
-      MetroListPicker.create(function
-        | MetroListPickerEvent.Selected id -> chosen <- id
-        | MetroListPickerEvent.OpenChanged next -> isOpen <- next)
-
-    pickerRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let picker =
+    MetroListPicker.create(function
+      | MetroListPickerEvent.Selected id -> chosen <- id
+      | MetroListPickerEvent.OpenChanged next -> isOpen <- next)
 
   let root =
     CaptureCell.create(fun () ->
-      MetroListPicker.mount(
+      Cell.Mount(
         "picker",
         {
           MetroListPicker.defaults(threeItems, chosen) with
               Open = isOpen
               Header = ValueSome "CHOOSE"
         },
-        factory
+        fun () -> picker
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let picker =
-    match pickerRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroListPickerCell to mount."
 
   let mutable tree: Blob = null
   root.DuringBuild(host, fun () -> tree <- picker.View)
@@ -326,9 +296,7 @@ let ``MetroListPicker resolves Auto mode by threshold and rebuilds host via owne
   Assert.False(isOpen)
 
 [<Fact>]
-let ``MetroTreeView caches mapped TreeNode arrays and callback delegates with zero churn``
-  ()
-  =
+let ``MetroTreeView raises its events and the owner rule rebuilds the host``() =
   let nodes = [|
     {
       MetroTreeView.branch(
@@ -343,23 +311,27 @@ let ``MetroTreeView caches mapped TreeNode arrays and callback delegates with ze
   let mutable selected: string array = Array.empty
   let mutable expanded: string array = [| "root" |]
 
-  let factory =
-    MetroTreeView.createFactory(function
-      | MetroTreeViewEvent.SelectionChanged ids -> selected <- ids
-      | MetroTreeViewEvent.ExpandedChanged(id, isExp) ->
-        expanded <- MetroTreeView.applyExpanded(expanded, id, isExp))
+  // The host holds the expanded state. The event handler of the host updates
+  // it.
+  let onEvent(event: MetroTreeViewEvent) =
+    match event with
+    | MetroTreeViewEvent.SelectionChanged ids -> selected <- ids
+    | MetroTreeViewEvent.ExpandedChanged(id, isExp) ->
+      expanded <- MetroTreeView.applyExpanded(expanded, id, isExp)
 
-  // The host holds the expanded state, like the gallery: each build reads it,
-  // and the tests below drive it through the widget callback path.
+  let cell = MetroTreeView.create onEvent
+  let treeEvent = Action<MetroTreeViewEvent>(onEvent)
+
   let root =
     CaptureCell.create(fun () ->
-      factory.Mount(
+      Cell.Mount(
         "tree",
         {
           MetroTreeView.defaults nodes with
               SelectedIds = selected
               ExpandedIds = expanded
-        }
+        },
+        fun () -> cell
       ))
 
   use host = createHost(800, 600)
@@ -368,51 +340,20 @@ let ``MetroTreeView caches mapped TreeNode arrays and callback delegates with ze
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
-  let props = {
-    MetroTreeView.defaults nodes with
-        SelectedIds = [| "child-1" |]
-        ExpandedIds = [| "root" |]
-  }
-
-  let input1 = factory.CreateInput props
-  let input2 = factory.CreateInput props
-
-  Assert.True(obj.ReferenceEquals(input1.Nodes, input2.Nodes))
-
-  Assert.True(
-    obj.ReferenceEquals(input1.OnSelectionChange, input2.OnSelectionChange)
-  )
-
-  Assert.True(
-    obj.ReferenceEquals(input1.OnExpandedChange, input2.OnExpandedChange)
-  )
-
-  Assert.True(obj.ReferenceEquals(input1.ConfigureRow, input2.ConfigureRow))
-
-  // Measure allocation of repeated CreateInput with unchanged node array.
-  for _ = 1 to 10 do
-    factory.CreateInput props |> ignore
-
-  let beforeBytes = GC.GetAllocatedBytesForCurrentThread()
-  let _ = factory.CreateInput props
-  let allocated = GC.GetAllocatedBytesForCurrentThread() - beforeBytes
-  Assert.True(allocated <= 64L, $"Expected <= 64 B, allocated {allocated} B.")
-
-  // The mounted widget holds these same delegates, so invoking them is the
-  // widget callback path: the owner rule rebuilds the host with the new
-  // expanded state.
+  // The cell gives each event to the host cell through the host callback,
+  // so the owner rule rebuilds the host with the new state.
   let buildsBefore = root.Builds
-  input1.OnExpandedChange.Invoke("root", false)
+  cell.Raise(treeEvent, MetroTreeViewEvent.ExpandedChanged("root", false))
   pumpFrames(host, 1)
 
   Assert.Empty(expanded)
   Assert.True(root.Builds > buildsBefore)
 
-  input1.OnExpandedChange.Invoke("root", true)
+  cell.Raise(treeEvent, MetroTreeViewEvent.ExpandedChanged("root", true))
   pumpFrames(host, 1)
   Assert.Equal<string array>([| "root" |], expanded)
 
-  input1.OnSelectionChange.Invoke([| "child-1" |])
+  cell.Raise(treeEvent, MetroTreeViewEvent.SelectionChanged [| "child-1" |])
   pumpFrames(host, 1)
   Assert.Equal<string array>([| "child-1" |], selected)
 
@@ -420,26 +361,21 @@ let ``MetroTreeView caches mapped TreeNode arrays and callback delegates with ze
 let ``the pivot header wheel stays clamped at the two ends``() =
   use host = createHost(420, 320)
   let mutable selected = "sec-1"
-  let mutable pivotRef: MetroPivotCell voption = ValueNone
-
-  let pivotFactory() =
-    let cell =
-      MetroPivot.create(
-        (fun id -> selected <- id),
-        fun id -> Text(Content = id) :> Blob
-      )
-
-    pivotRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let pivot =
+    MetroPivot.create(
+      (fun id -> selected <- id),
+      (fun id -> Text(Content = id) :> Blob)
+    )
 
   let root =
     CaptureCell.create(fun () ->
       Container(Width = Length.Percent 100.0, Height = Length.Percent 100.0)
         .Children(
-          MetroPivot.mount(
+          Cell.Mount(
             "pan-pivot",
             MetroPivot.defaults(widePivotItems, selected),
-            pivotFactory
+            fun () -> pivot
           )
         ))
 
@@ -447,11 +383,6 @@ let ``the pivot header wheel stays clamped at the two ends``() =
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 3)
-
-  let pivot =
-    match pivotRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroPivotCell to mount."
 
   Assert.Equal(0.0, pivot.HeaderScrollHandle.ScrollOffset.X, 3)
 

@@ -43,7 +43,8 @@ type MetroTeachingTipProps = {
 }
 
 /// Retained Metro teaching-tip cell with a 3 px top accent border, 250 ms
-/// slide + fade entrance animation, Escape/light-dismiss handling, and optional
+/// slide + fade entrance animation, Escape/light-dismiss handling, and
+/// optional
 /// rich body content.
 [<AbstractClass>]
 type MetroTeachingTipCell =
@@ -54,7 +55,8 @@ type MetroTeachingTipCell =
   /// <c>true</c> while the callout is open or animating closed.
   abstract IsPresented: bool
 
-  /// Current view. Read it only inside a build, where the Metro theme is readable.
+  /// Current view. Read it only inside a build, where the Metro theme is
+  /// readable.
   abstract View: Blob
 
   /// Requests dismissal through the host callback.
@@ -75,35 +77,83 @@ module MetroTeachingTip =
     anchor: ElementHandle * title: string * isOpen: bool ->
       MetroTeachingTipProps
 
-  /// Builds the sharp 3 px top-accented teaching-tip panel surface inside a
-  /// <c>Cell.Build</c> scope without wrapping it in a <see cref="Portal"/>.
-  val buildSurface:
-    props: MetroTeachingTipProps * onEvent: (MetroTeachingTipEvent -> unit) ->
-      Blob
-
-  /// Builds a stateless <see cref="Portal"/> teaching tip inside a
-  /// <c>Cell.Build</c> scope.
-  val build:
-    props: MetroTeachingTipProps * onEvent: (MetroTeachingTipEvent -> unit) ->
-      Blob
-
   /// Creates an animated <see cref="MetroTeachingTipCell"/> using the plain
-  /// text fields in <see cref="MetroTeachingTipProps"/>.
-  val create: onEvent: (MetroTeachingTipEvent -> unit) -> MetroTeachingTipCell
+  /// text fields in <see cref="MetroTeachingTipProps"/>. The cell gives each
+  /// event to the host cell through <c>InvokeInputCallback</c>. A host that
+  /// keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  val createCell:
+    onEvent: (MetroTeachingTipEvent -> unit) -> MetroTeachingTipCell
 
   /// Creates an animated <see cref="MetroTeachingTipCell"/> with an additional
   /// custom <paramref name="renderContent"/> body builder.
-  val createWithContent:
+  val createCellWithContent:
     onEvent: (MetroTeachingTipEvent -> unit) * renderContent: (unit -> Blob) ->
       MetroTeachingTipCell
 
-  /// Creates a reusable mount factory for <see cref="MetroTeachingTipCell"/>.
-  val createFactory:
-    onEvent: (MetroTeachingTipEvent -> unit) -> (unit -> MetroTeachingTipCell)
-
-  /// Mounts a <see cref="MetroTeachingTipCell"/> under <paramref name="key"/>.
-  val mount:
-    key: string *
-    props: MetroTeachingTipProps *
-    factory: (unit -> MetroTeachingTipCell) ->
+  /// Creates the stateless <see cref="Portal"/> teaching tip from the complete
+  /// <paramref name="props"/>. The tip reports its events to
+  /// <paramref name="onEvent"/>.
+  val create:
+    props: MetroTeachingTipProps * onEvent: (MetroTeachingTipEvent -> unit) ->
       Blob
+
+  /// Creates the sharp 3 px top-accented teaching-tip panel surface from the
+  /// complete <paramref name="props"/> without a <see cref="Portal"/>. The
+  /// surface reports its events to <paramref name="onEvent"/>.
+  val createSurface:
+    props: MetroTeachingTipProps * onEvent: (MetroTeachingTipEvent -> unit) ->
+      Container
+
+/// Static builder for a teaching tip. <c>build</c> makes the
+/// <see cref="MetroTeachingTipProps"/> record from its parameters. Then
+/// <c>build</c> calls <c>MetroTeachingTip.create</c>.
+/// Static builder for a teaching tip. <c>build</c> makes the
+/// <see cref="MetroTeachingTipProps"/> record from its parameters. Then
+/// <c>build</c> calls <c>MetroTeachingTip.create</c>.
+[<Sealed; AbstractClass>]
+type MetroTeachingTip =
+  /// Builds a stateless <see cref="Portal"/> teaching tip inside a
+  /// <c>Cell.Build</c> scope. The tip reports its events to
+  /// <paramref name="onEvent"/>. The tip has the properties of
+  /// <c>defaults</c>. Each optional parameter replaces one property.
+  static member inline build:
+    [<InlineIfLambda>] onEvent: (MetroTeachingTipEvent -> unit) *
+    title: string *
+    isOpen: bool *
+    ?anchor: ElementHandle *
+    [<Struct>] ?placement: MetroFlyoutPlacement *
+    ?subtitle: string *
+    ?body: string *
+    ?actionText: string *
+    [<Struct>] ?closable: bool *
+    [<Struct>] ?lightDismiss: bool *
+    ?accessibilityName: string *
+    [<Struct>] ?minWidth: float *
+    [<Struct>] ?maxWidth: float *
+    [<Struct>] ?animation: MetroAnimation ->
+      Blob
+
+  /// Builds the sharp 3 px top-accented teaching-tip panel surface inside a
+  /// <c>Cell.Build</c> scope without a <see cref="Portal"/>. The surface has
+  /// the properties of <c>defaults</c>. <c>buildSurface</c> makes the
+  /// <see cref="MetroTeachingTipProps"/> record from its parameters. Then
+  /// <c>buildSurface</c> calls <c>MetroTeachingTip.createSurface</c>. Each
+  /// optional parameter replaces one
+  /// property.
+  static member inline buildSurface:
+    [<InlineIfLambda>] onEvent: (MetroTeachingTipEvent -> unit) *
+    title: string *
+    isOpen: bool *
+    ?anchor: ElementHandle *
+    [<Struct>] ?placement: MetroFlyoutPlacement *
+    ?subtitle: string *
+    ?body: string *
+    ?actionText: string *
+    [<Struct>] ?closable: bool *
+    [<Struct>] ?lightDismiss: bool *
+    ?accessibilityName: string *
+    [<Struct>] ?minWidth: float *
+    [<Struct>] ?maxWidth: float *
+    [<Struct>] ?animation: MetroAnimation ->
+      Container

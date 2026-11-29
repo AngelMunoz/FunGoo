@@ -58,14 +58,25 @@ module MetroHub =
   /// <c>Build</c>. A callback that <paramref name="renderSection"/> creates
   /// belongs to this cell, so the owner rule rebuilds this cell and not the
   /// caller. Such a callback must rebuild the caller cell when it changes the
-  /// state of the caller cell.
+  /// state of the caller cell. The cell reads its input at each mount and at
+  /// each build. A host that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, input, fun () -> cell)</c>.
   val create: renderSection: (string -> Blob) -> MetroHubCell
 
-  /// Creates a reusable cell factory for <see cref="MetroHubCell"/>. Cache the
-  /// returned factory outside <c>Build</c>.
-  val createFactory: renderSection: (string -> Blob) -> unit -> MetroHubCell
-
-  /// Mounts a <see cref="MetroHubCell"/> under stable <paramref name="key"/>
-  /// using the cached <paramref name="factory"/>.
-  val mount:
-    key: string * input: MetroHubInput * factory: (unit -> MetroHubCell) -> Blob
+/// Static form of the <see cref="MetroHubCell"/>. `mount` takes the data of a
+/// common call as direct arguments and calls `MetroHub.create` in the module.
+[<Sealed; AbstractClass>]
+type MetroHub =
+  /// Mounts a <see cref="MetroHubCell"/> under <paramref name="key"/>. The hub
+  /// renders each section body through <paramref name="renderSection"/>. An
+  /// optional argument that the host does not supply keeps the value of
+  /// <c>MetroHub.defaults</c>.
+  static member inline mount:
+    key: string *
+    [<InlineIfLambda>] renderSection: (string -> Blob) *
+    title: string *
+    sections: MetroHubSection array *
+    [<Struct>] ?parallaxFactor: float *
+    [<Struct>] ?sectionGap: float *
+    ?accessibilityName: string ->
+      Blob

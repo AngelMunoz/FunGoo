@@ -180,7 +180,7 @@ module OverlayInternals =
       )
         .Children(
           backBtn,
-          MetroText.build {
+          MetroText.create {
             MetroText.defaults(title, MetroTextRole.Subtitle) with
                 Tone = MetroTextTone.OnAccent
                 Wrap = TextWrap.NoWrap
@@ -314,12 +314,12 @@ module MetroAppBar =
     AccessibilityName = ValueNone
   }
 
-  let build
+  let create
     (
       props: MetroAppBarProps,
       onCommand: string -> unit,
       onToggleExpanded: unit -> unit
-    ) : Blob =
+    ) : Container =
     let theme = Metro.read()
     let p = theme.Palette
     let primary = if isNull props.Primary then Array.empty else props.Primary
@@ -584,7 +584,26 @@ module MetroAppBar =
 
     root
 
-[<RequireQualifiedAccess>]
+[<Sealed; AbstractClass>]
+type MetroAppBar =
+  static member inline build
+    (
+      [<InlineIfLambda>] onCommand: string -> unit,
+      [<InlineIfLambda>] onToggleExpanded: unit -> unit,
+      primary: MetroAppBarCommand array,
+      ?secondary: MetroAppBarCommand array,
+      [<Struct>] ?expanded: bool,
+      ?accessibilityName: string
+    ) : Container =
+    let props = {
+      MetroAppBar.defaults(primary) with
+          Secondary = Option.defaultValue Array.empty secondary
+          Expanded = ValueOption.defaultValue false expanded
+          AccessibilityName = accessibilityName |> Option.toValueOption
+    }
+
+    MetroAppBar.create(props, onCommand, onToggleExpanded)
+
 module MetroSettingsFlyout =
 
   let defaults(title: string, isOpen: bool) : MetroSettingsFlyoutProps = {
@@ -595,7 +614,7 @@ module MetroSettingsFlyout =
     Animation = MetroAnimation.Default
   }
 
-  let build
+  let create
     (
       props: MetroSettingsFlyoutProps,
       onDismiss: unit -> unit,
@@ -810,7 +829,7 @@ module MetroSettingsFlyout =
 
     view(ctx, theme)
 
-  let create
+  let createCell
     (onDismiss: unit -> unit, renderContent: unit -> Blob)
     : MetroSettingsFlyoutCell =
     let state = initialState()
@@ -867,21 +886,49 @@ module MetroSettingsFlyout =
     self <- ValueSome cell
     cell
 
-  let createFactory
-    (onDismiss: unit -> unit, renderContent: unit -> Blob)
-    : unit -> MetroSettingsFlyoutCell =
-    fun () -> create(onDismiss, renderContent)
+[<Sealed; AbstractClass>]
+type MetroSettingsFlyout =
+  static member inline build
+    (
+      [<InlineIfLambda>] onDismiss: unit -> unit,
+      [<InlineIfLambda>] renderContent: unit -> Blob,
+      title: string,
+      isOpen: bool,
+      [<Struct>] ?width: float,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
+    ) : Blob =
+    let props = {
+      MetroSettingsFlyout.defaults(title, isOpen) with
+          Width = ValueOption.defaultValue 346.0 width
+          AccessibilityName = accessibilityName |> Option.toValueOption
+          Animation = ValueOption.defaultValue MetroAnimation.Default animation
+    }
 
-  let mount
+    MetroSettingsFlyout.create(props, onDismiss, renderContent)
+
+  static member inline mount
     (
       key: string,
-      input: MetroSettingsFlyoutProps,
-      factory: unit -> MetroSettingsFlyoutCell
+      [<InlineIfLambda>] onDismiss: unit -> unit,
+      [<InlineIfLambda>] renderContent: unit -> Blob,
+      title: string,
+      isOpen: bool,
+      [<Struct>] ?width: float,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
     ) : Blob =
-    Cell.Mount<MetroSettingsFlyoutProps, MetroSettingsFlyoutCell>(
+    let props = {
+      MetroSettingsFlyout.defaults(title, isOpen) with
+          Width = ValueOption.defaultValue 346.0 width
+          AccessibilityName = accessibilityName |> Option.toValueOption
+          Animation = ValueOption.defaultValue MetroAnimation.Default animation
+    }
+
+    Cell.Mount(
       key,
-      input,
-      factory
+      props,
+      fun () -> MetroSettingsFlyout.createCell(onDismiss, renderContent)
     )
 
 [<RequireQualifiedAccess>]
@@ -899,9 +946,21 @@ module MetroContentDialog =
 
   let transitionSpec = OverlayInternals.dialogSpec
 
-  let build
-    (props: MetroContentDialogProps, handlers: MetroContentDialogHandlers)
-    : Blob =
+  let create
+    (
+      props: MetroContentDialogProps,
+      onPrimary: unit -> unit,
+      onSecondary: unit -> unit,
+      onDismiss: unit -> unit,
+      renderContent: unit -> Blob
+    ) : Blob =
+    let handlers: MetroContentDialogHandlers = {
+      OnPrimary = onPrimary
+      OnSecondary = onSecondary
+      OnDismiss = onDismiss
+      RenderContent = renderContent
+    }
+
     if not props.Open then
       Container(Display = Display.None)
     else
@@ -1199,7 +1258,7 @@ module MetroContentDialog =
 
     view(ctx, theme)
 
-  let createWithEffect
+  let private createCellWithEffect
     (
       effect: ShaderEffect voption,
       onAction: MetroContentDialogAction -> unit,
@@ -1299,28 +1358,78 @@ module MetroContentDialog =
     self <- ValueSome cell
     cell
 
-  let create
+  let createCell
     (onAction: MetroContentDialogAction -> unit, renderContent: unit -> Blob)
     : MetroContentDialogCell =
-    createWithEffect(
+    createCellWithEffect(
       MetroPerspective.tryCreateDefault(),
       onAction,
       renderContent
     )
 
-  let createFactory
-    (onAction: MetroContentDialogAction -> unit, renderContent: unit -> Blob)
-    : unit -> MetroContentDialogCell =
-    fun () -> create(onAction, renderContent)
+[<Sealed; AbstractClass>]
+type MetroContentDialog =
+  static member inline build
+    (
+      [<InlineIfLambda>] onPrimary: unit -> unit,
+      [<InlineIfLambda>] onSecondary: unit -> unit,
+      [<InlineIfLambda>] onDismiss: unit -> unit,
+      [<InlineIfLambda>] renderContent: unit -> Blob,
+      title: string,
+      isOpen: bool,
+      ?primaryText: string,
+      ?secondaryText: string,
+      [<Struct>] ?dismissible: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
+    ) : Blob =
+    let props = {
+      MetroContentDialog.defaults(title, isOpen) with
+          PrimaryText =
+            primaryText
+            |> Option.map ValueSome
+            |> Option.defaultValue(ValueSome "OK")
+          SecondaryText = secondaryText |> Option.toValueOption
+          Dismissible = ValueOption.defaultValue true dismissible
+          AccessibilityName = accessibilityName |> Option.toValueOption
+          Animation = ValueOption.defaultValue MetroAnimation.Default animation
+    }
 
-  let mount
+    MetroContentDialog.create(
+      props,
+      onPrimary,
+      onSecondary,
+      onDismiss,
+      renderContent
+    )
+
+  static member inline mount
     (
       key: string,
-      input: MetroContentDialogProps,
-      factory: unit -> MetroContentDialogCell
+      [<InlineIfLambda>] onAction: MetroContentDialogAction -> unit,
+      [<InlineIfLambda>] renderContent: unit -> Blob,
+      title: string,
+      isOpen: bool,
+      ?primaryText: string,
+      ?secondaryText: string,
+      [<Struct>] ?dismissible: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
     ) : Blob =
-    Cell.Mount<MetroContentDialogProps, MetroContentDialogCell>(
+    let props = {
+      MetroContentDialog.defaults(title, isOpen) with
+          PrimaryText =
+            primaryText
+            |> Option.map ValueSome
+            |> Option.defaultValue(ValueSome "OK")
+          SecondaryText = secondaryText |> Option.toValueOption
+          Dismissible = ValueOption.defaultValue true dismissible
+          AccessibilityName = accessibilityName |> Option.toValueOption
+          Animation = ValueOption.defaultValue MetroAnimation.Default animation
+    }
+
+    Cell.Mount(
       key,
-      input,
-      factory
+      props,
+      fun () -> MetroContentDialog.createCell(onAction, renderContent)
     )

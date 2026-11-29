@@ -17,18 +17,13 @@ let ``MetroSplitViewCell sizes Compact, Inline, and Overlay panes and flips Star
   let mutable mode = MetroSplitViewMode.Compact
   let mutable placement = MetroSplitViewPlacement.Start
   let mutable rtl = false
-  let mutable splitRef: MetroSplitViewCell voption = ValueNone
-
-  let factory() =
-    let c =
-      MetroSplitView.create(
-        (fun next -> isOpen <- next),
-        (fun () -> MetroText.body "Pane"),
-        fun () -> MetroText.body "Content"
-      )
-
-    splitRef <- ValueSome c
-    c
+  // The host keeps the cell and mounts it with the input of each build.
+  let splitCell: MetroSplitViewCell =
+    MetroSplitView.create(
+      (fun next -> isOpen <- next),
+      (fun () -> MetroText.body "Pane"),
+      fun () -> MetroText.body "Content"
+    )
 
   let root =
     CaptureCell.create(fun () ->
@@ -46,17 +41,14 @@ let ``MetroSplitViewCell sizes Compact, Inline, and Overlay panes and flips Star
         Direction =
           (if rtl then Direction.RightToLeft else Direction.LeftToRight)
       )
-        .Children(MetroSplitView.mount("split", input, factory)))
+        .Children(Cell.Mount("split", input, fun () -> splitCell)))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
-  let split =
-    match splitRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroSplitViewCell."
+  let split = splitCell
 
   // Closed Compact at Start in LTR: 48 px on the left (X = 0).
   Assert.Equal(48.0, split.PaneHandle.BorderBox.Width, 1)
@@ -120,30 +112,25 @@ let private mountOverlay
   (host: EmbeddedWindowHost, isOpen: bool)
   : MetroSplitViewCell * (unit -> int) =
   let mutable paneBuilds = 0
-  let mutable splitRef: MetroSplitViewCell voption = ValueNone
-
-  let factory() =
-    let c =
-      MetroSplitView.create(
-        (fun _ -> ()),
-        (fun () ->
-          paneBuilds <- paneBuilds + 1
-          MetroText.body "Pane"),
-        fun () -> MetroText.body "Content"
-      )
-
-    splitRef <- ValueSome c
-    c
+  // The host keeps the cell and mounts it with the input of each build.
+  let splitCell: MetroSplitViewCell =
+    MetroSplitView.create(
+      (fun _ -> ()),
+      (fun () ->
+        paneBuilds <- paneBuilds + 1
+        MetroText.body "Pane"),
+      fun () -> MetroText.body "Content"
+    )
 
   let root =
     CaptureCell.create(fun () ->
-      MetroSplitView.mount(
+      Cell.Mount(
         "split",
         {
           MetroSplitView.defaults isOpen with
               DisplayMode = MetroSplitViewMode.Overlay
         },
-        factory
+        fun () -> splitCell
       ))
 
   let window = Window(Root = root)
@@ -151,9 +138,7 @@ let private mountOverlay
   window.Attach(host) |> ignore
   pumpFrames(host, 3)
 
-  match splitRef with
-  | ValueSome c -> c, (fun () -> paneBuilds)
-  | ValueNone -> failwith "Expected MetroSplitViewCell."
+  splitCell, (fun () -> paneBuilds)
 
 [<Fact>]
 let ``a split view that starts open in Overlay mode shows the pane at rest``() =
@@ -170,32 +155,24 @@ let ``the overlay becomes visible after open and dismiss reports to the host``
   =
   use host = createHost(600, 400)
   let mutable isOpen = false
-  let mutable splitRef: MetroSplitViewCell voption = ValueNone
-
-  let factory() =
-    let c =
-      MetroSplitView.create(
-        (fun next -> isOpen <- next),
-        (fun () -> MetroText.body "Pane"),
-        fun () -> MetroText.body "Content"
-      )
-
-    splitRef <- ValueSome c
-    c
+  // The host keeps the cell and mounts it with the input of each build.
+  let splitCell: MetroSplitViewCell =
+    MetroSplitView.create(
+      (fun next -> isOpen <- next),
+      (fun () -> MetroText.body "Pane"),
+      fun () -> MetroText.body "Content"
+    )
 
   let root =
     CaptureCell.create(fun () ->
-      MetroSplitView.mount("split", MetroSplitView.defaults isOpen, factory))
+      Cell.Mount("split", MetroSplitView.defaults isOpen, fun () -> splitCell))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 3)
 
-  let split =
-    match splitRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroSplitViewCell."
+  let split = splitCell
 
   // The fresh mount shows the closed state.
   Assert.False split.IsOverlayVisible
@@ -216,30 +193,25 @@ let ``a closed overlay pane does not build its content``() =
   use host = createHost(600, 400)
   let mutable isOpen = false
   let mutable paneBuilds = 0
-  let mutable splitRef: MetroSplitViewCell voption = ValueNone
-
-  let factory() =
-    let c =
-      MetroSplitView.create(
-        (fun next -> isOpen <- next),
-        (fun () ->
-          paneBuilds <- paneBuilds + 1
-          MetroText.body "Pane"),
-        fun () -> MetroText.body "Content"
-      )
-
-    splitRef <- ValueSome c
-    c
+  // The host keeps the cell and mounts it with the input of each build.
+  let splitCell: MetroSplitViewCell =
+    MetroSplitView.create(
+      (fun next -> isOpen <- next),
+      (fun () ->
+        paneBuilds <- paneBuilds + 1
+        MetroText.body "Pane"),
+      fun () -> MetroText.body "Content"
+    )
 
   let root =
     CaptureCell.create(fun () ->
-      MetroSplitView.mount(
+      Cell.Mount(
         "split",
         {
           MetroSplitView.defaults isOpen with
               DisplayMode = MetroSplitViewMode.Overlay
         },
-        factory
+        fun () -> splitCell
       ))
 
   let window = Window(Root = root)
@@ -259,18 +231,13 @@ let ``a closed overlay pane does not build its content``() =
 let ``MetroSplitViewCell opens the overlay under scoped ReducedMotion``() =
   use host = createHost(600, 400)
   let mutable isOpen = false
-  let mutable splitRef: MetroSplitViewCell voption = ValueNone
-
-  let factory() =
-    let c =
-      MetroSplitView.create(
-        (fun next -> isOpen <- next),
-        (fun () -> MetroText.body "Pane"),
-        fun () -> MetroText.body "Content"
-      )
-
-    splitRef <- ValueSome c
-    c
+  // The host keeps the cell and mounts it with the input of each build.
+  let splitCell: MetroSplitViewCell =
+    MetroSplitView.create(
+      (fun next -> isOpen <- next),
+      (fun () -> MetroText.body "Pane"),
+      fun () -> MetroText.body "Content"
+    )
 
   let root =
     CaptureCell.create(fun () ->
@@ -280,13 +247,13 @@ let ``MetroSplitViewCell opens the overlay under scoped ReducedMotion``() =
       Metro.scope(
         scopedTheme,
         fun () ->
-          MetroSplitView.mount(
+          Cell.Mount(
             "split",
             {
               MetroSplitView.defaults isOpen with
                   DisplayMode = MetroSplitViewMode.Overlay
             },
-            factory
+            fun () -> splitCell
           )
       ))
 
@@ -295,10 +262,7 @@ let ``MetroSplitViewCell opens the overlay under scoped ReducedMotion``() =
   window.Attach(host) |> ignore
   pumpFrames(host, 3)
 
-  let split =
-    match splitRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroSplitViewCell."
+  let split = splitCell
 
   // The host window does not ask for reduced motion, the Metro scope does.
   // The open change shows the overlay.
@@ -314,7 +278,6 @@ let ``MetroPanoramaCell scrolls through its handle with zero section rebuilds``
   =
   use host = createHost(500, 360)
   let mutable sectionBuilds = 0
-  let mutable panRef: MetroPanoramaCell voption = ValueNone
 
   let sections = [|
     MetroPanorama.sizedSection("s1", "one", 400.0)
@@ -322,26 +285,23 @@ let ``MetroPanoramaCell scrolls through its handle with zero section rebuilds``
     MetroPanorama.sizedSection("s3", "three", 400.0)
   |]
 
-  let factory() =
-    let c =
-      MetroPanorama.createWithBackground(
-        (fun () ->
-          Container(Width = Length.Pixels 600.0, Height = Length.Pixels 200.0)
-          :> Blob),
-        fun id ->
-          sectionBuilds <- sectionBuilds + 1
-          MetroText.body id
-      )
-
-    panRef <- ValueSome c
-    c
+  // The host keeps the cell and mounts it with the input of each build.
+  let panCell =
+    MetroPanorama.create(
+      ValueSome(fun () ->
+        Container(Width = Length.Pixels 600.0, Height = Length.Pixels 200.0)
+        :> Blob),
+      fun id ->
+        sectionBuilds <- sectionBuilds + 1
+        MetroText.body id
+    )
 
   let root =
     CaptureCell.create(fun () ->
-      MetroPanorama.mount(
+      Cell.Mount(
         "pan",
         MetroPanorama.defaults("panorama", sections),
-        factory
+        fun () -> panCell
       ))
 
   let window = Window(Root = root)
@@ -349,10 +309,7 @@ let ``MetroPanoramaCell scrolls through its handle with zero section rebuilds``
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
-  let pan =
-    match panRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroPanoramaCell."
+  let pan = panCell
 
   let buildsBefore = sectionBuilds
   let jumped = pan.ScrollHandle.JumpTo(x = Nullable 200.0)
@@ -362,69 +319,27 @@ let ``MetroPanoramaCell scrolls through its handle with zero section rebuilds``
   Assert.Equal(buildsBefore, sectionBuilds)
 
 [<Fact>]
-let ``MetroTabView and MetroBreadcrumbBar cache mapped arrays and allocate 0 B in steady state``
+let ``MetroTabView and MetroBreadcrumbBar raise their events to the host callback``
   ()
   =
   let events = ResizeArray<MetroTabViewEvent>()
-  let tabFactory = MetroTabView.createFactory(fun ev -> events.Add ev)
+  let tabCell = MetroTabView.create(events.Add, fun _ -> Container() :> Blob)
+  let tabEvent = Action<MetroTabViewEvent>(events.Add)
 
-  let tabs = [|
-    MetroTabView.pinnedItem("home", "Home")
-    MetroTabView.item("doc1", "Doc 1")
-  |]
-
-  let tabProps = {
-    MetroTabView.defaults(tabs, "home") with
-        ShowAddButton = true
-  }
-
-  let crumbs = [|
-    MetroBreadcrumbBar.item("a", "Root")
-    MetroBreadcrumbBar.item("b", "Leaf")
-  |]
-
-  let mutable selectedCrumb = ""
-
-  let crumbFactory =
-    MetroBreadcrumbBar.createFactory(fun id -> selectedCrumb <- id)
-
-  let crumbProps = MetroBreadcrumbBar.defaults crumbs
-
-  let tInput1 = tabFactory.CreateInput tabProps
-  let tInput2 = tabFactory.CreateInput tabProps
-  Assert.True(Object.ReferenceEquals(tInput1.Items, tInput2.Items))
-  Assert.True(Object.ReferenceEquals(tInput1.OnSelect, tInput2.OnSelect))
-
-  tInput1.OnSelect.Invoke "doc1"
-  tInput1.OnClose.Invoke "doc1"
-  tInput1.OnAdd.Invoke()
+  // The cell gives each event to the host cell through the host callback.
+  tabCell.Raise(tabEvent, MetroTabViewEvent.Selected "doc1")
+  tabCell.Raise(tabEvent, MetroTabViewEvent.Closed "doc1")
+  tabCell.Raise(tabEvent, MetroTabViewEvent.AddRequested)
   Assert.Contains(MetroTabViewEvent.Selected "doc1", events)
   Assert.Contains(MetroTabViewEvent.Closed "doc1", events)
   Assert.Contains(MetroTabViewEvent.AddRequested, events)
 
-  let bInput1 = crumbFactory.CreateInput crumbProps
-  let bInput2 = crumbFactory.CreateInput crumbProps
-  Assert.True(Object.ReferenceEquals(bInput1.Items, bInput2.Items))
-  Assert.True(Object.ReferenceEquals(bInput1.OnSelect, bInput2.OnSelect))
-  bInput1.OnSelect.Invoke "a"
+  let mutable selectedCrumb = ""
+  let crumbCell = MetroBreadcrumbBar.create(fun id -> selectedCrumb <- id)
+  let crumbEvent = Action<string>(fun id -> selectedCrumb <- id)
+
+  crumbCell.Raise(crumbEvent, "a")
   Assert.Equal("a", selectedCrumb)
-
-  for _ = 1 to 32 do
-    tabFactory.CreateInput tabProps |> ignore
-    crumbFactory.CreateInput crumbProps |> ignore
-
-  let before = GC.GetAllocatedBytesForCurrentThread()
-
-  for _ = 1 to 200 do
-    tabFactory.CreateInput tabProps |> ignore
-    crumbFactory.CreateInput crumbProps |> ignore
-
-  let perIter = float(GC.GetAllocatedBytesForCurrentThread() - before) / 200.0
-
-  Assert.True(
-    perIter <= 64.0,
-    $"Expected <= 64 B per cached CreateInput pair, got {perIter:F1} B"
-  )
 
 [<Fact>]
 let ``MetroAppBarButton, MetroAppBarToggleButton, and MetroAppBarSeparator wire click, toggle, and visibility``
@@ -438,22 +353,25 @@ let ``MetroAppBarButton, MetroAppBarToggleButton, and MetroAppBarSeparator wire 
     CaptureCell.create(fun () ->
       let btn =
         MetroAppBarButton.build(
-          MetroAppBarButton.defaults("Play", "play_arrow"),
-          fun () -> clicks <- clicks + 1
+          (fun () -> clicks <- clicks + 1),
+          "Play",
+          "play_arrow"
         )
 
       btn.Key <- "ab-play"
 
       let tog =
         MetroAppBarToggleButton.build(
-          MetroAppBarToggleButton.defaults("Pin", "push_pin", checkedState),
-          fun next -> checkedState <- next
+          (fun next -> checkedState <- next),
+          "Pin",
+          "push_pin",
+          checkedState
         )
 
       tog.Key <- "ab-pin"
 
       Container(FlexDirection = FlexDirection.Row)
-        .Children(btn, MetroAppBarSeparator.build false, tog))
+        .Children(btn, MetroAppBarSeparator.create false, tog))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)

@@ -157,7 +157,7 @@ module MetroFlyout =
     Animation = MetroAnimation.Default
   }
 
-  let build
+  let create
     (
       props: MetroFlyoutProps,
       onDismiss: unit -> unit,
@@ -323,7 +323,7 @@ module MetroFlyout =
     else
       ValueSome(Metro.readWindow(host).ReducedMotion)
 
-  let create
+  let createCell
     (onDismiss: unit -> unit, renderContent: unit -> Blob)
     : MetroFlyoutCell =
     let state = initialState()
@@ -377,12 +377,63 @@ module MetroFlyout =
     self <- ValueSome cell
     cell
 
-  let createFactory
-    (onDismiss: unit -> unit, renderContent: unit -> Blob)
-    : unit -> MetroFlyoutCell =
-    fun () -> create(onDismiss, renderContent)
 
-  let mount
-    (key: string, input: MetroFlyoutProps, factory: unit -> MetroFlyoutCell)
-    : Blob =
-    Cell.Mount<MetroFlyoutProps, MetroFlyoutCell>(key, input, factory)
+
+[<Sealed; AbstractClass>]
+type MetroFlyout =
+  static member inline build
+    (
+      [<InlineIfLambda>] onDismiss: unit -> unit,
+      [<InlineIfLambda>] renderContent: unit -> Blob,
+      anchor: ElementHandle,
+      isOpen: bool,
+      [<Struct>] ?placement: MetroFlyoutPlacement,
+      [<Struct>] ?minWidth: float,
+      [<Struct>] ?maxWidth: float,
+      [<Struct>] ?lightDismiss: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
+    ) : Blob =
+    let props = {
+      MetroFlyout.defaults(anchor, isOpen) with
+          Placement =
+            ValueOption.defaultValue MetroFlyoutPlacement.BottomStart placement
+          MinWidth = ValueOption.defaultValue 200.0 minWidth
+          MaxWidth = maxWidth
+          LightDismiss = ValueOption.defaultValue true lightDismiss
+          AccessibilityName = accessibilityName |> Option.toValueOption
+          Animation = ValueOption.defaultValue MetroAnimation.Default animation
+    }
+
+    MetroFlyout.create(props, onDismiss, renderContent)
+
+  static member inline mount
+    (
+      key: string,
+      [<InlineIfLambda>] onDismiss: unit -> unit,
+      [<InlineIfLambda>] renderContent: unit -> Blob,
+      anchor: ElementHandle,
+      isOpen: bool,
+      [<Struct>] ?placement: MetroFlyoutPlacement,
+      [<Struct>] ?minWidth: float,
+      [<Struct>] ?maxWidth: float,
+      [<Struct>] ?lightDismiss: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
+    ) : Blob =
+    let props = {
+      MetroFlyout.defaults(anchor, isOpen) with
+          Placement =
+            ValueOption.defaultValue MetroFlyoutPlacement.BottomStart placement
+          MinWidth = ValueOption.defaultValue 200.0 minWidth
+          MaxWidth = maxWidth
+          LightDismiss = ValueOption.defaultValue true lightDismiss
+          AccessibilityName = accessibilityName |> Option.toValueOption
+          Animation = ValueOption.defaultValue MetroAnimation.Default animation
+    }
+
+    Cell.Mount(
+      key,
+      props,
+      fun () -> MetroFlyout.createCell(onDismiss, renderContent)
+    )

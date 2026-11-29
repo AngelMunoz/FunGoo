@@ -1,5 +1,6 @@
 module MetroGallery.Pages.DialogsPage
 
+open System
 open Goo
 open Goo.Widgets.Navigation
 open FunGoo.Children
@@ -49,11 +50,17 @@ type DialogsPageCell() =
   /// The mounted tooltip, for the headless check.
   abstract Tooltip: MetroTooltipCell voption
 
-  /// The latest menu flyout input, for the headless check.
-  abstract MenuInput: MenuInput
+  /// The mounted menu flyout cell. The headless check gives events to it.
+  abstract MenuCell: MetroMenuFlyoutCell voption
 
-  /// The latest context menu input, for the headless check.
-  abstract ContextMenuInput: MenuInput
+  /// The delegate of the menu flyout events, for the headless check.
+  abstract MenuHandler: Action<MetroMenuEvent>
+
+  /// The mounted context menu cell. The headless check gives events to it.
+  abstract ContextMenuCell: MetroContextMenuCell voption
+
+  /// The delegate of the context menu events, for the headless check.
+  abstract ContextMenuHandler: Action<MetroMenuEvent>
 
   /// The mounted toast host, for the headless check.
   abstract ToastHost: MetroToastHostCell voption
@@ -93,8 +100,6 @@ type DialogsState = {
   mutable ContextOpen: bool
   mutable ContextPoint: Point
   mutable PinnedTooltip: bool
-  mutable LastMenuInput: MenuInput
-  mutable LastContextInput: MenuInput
   mutable InfoOpenMask: int
   mutable Toasts: MetroToastItem array
   mutable NextToastId: int
@@ -103,16 +108,24 @@ type DialogsState = {
   mutable Builds: int
 }
 
-/// The factories of the cells that the page mounts. The page makes each one
-/// once, so that each mount reuses its factory.
+/// The body builder and the factories of the cells that the page mounts.
+/// Goo disposes a cell when this page unmounts, so each mount makes a fresh
+/// cell. `create` makes each factory once.
 type DialogsFactories = {
-  Flyout: unit -> MetroFlyoutCell
+  /// Builds the body of the quick filter flyout. The body callback changes
+  /// the state of this page, so the page makes it after it exists.
+  FlyoutBody: unit -> Blob
+  /// Makes the message dialog cell. The headless check drives the cell.
   MessageDialog: unit -> MetroMessageDialogCell
-  MenuFlyout: IMetroMenuFlyoutFactory
-  ContextMenu: IMetroContextMenuFactory
   Tooltip: unit -> MetroTooltipCell
+  /// Makes the toast host cell. The headless check drives the cell.
   ToastHost: unit -> MetroToastHostCell
+  /// Makes the teaching tip cell. The headless check drives the cell.
   TeachingTip: unit -> MetroTeachingTipCell
+  /// Makes the menu flyout cell. The headless check drives the cell.
+  MenuFlyout: unit -> MetroMenuFlyoutCell
+  /// Makes the context menu cell. The headless check drives the cell.
+  ContextMenu: unit -> MetroContextMenuCell
 }
 
 /// The shell surfaces that stay mounted in the shell: the content dialog
@@ -226,13 +239,6 @@ let surfaces
 
   menuTrigger.Handle <- state.MenuAnchor
 
-  let flyoutProps = {
-    MetroFlyout.defaults(state.FlyoutAnchor, state.FlyoutOpen) with
-        MinWidth = 260.0
-        MaxWidth = ValueSome 320.0
-        AccessibilityName = ValueSome "Quick filter flyout"
-  }
-
   let msgProps = {
     MetroMessageDialog.defaults(
       ValueSome "Unsaved Metro Layout",
@@ -241,23 +247,6 @@ let surfaces
     ) with
         Commands = Content.dialogCommands
   }
-
-  let menuProps =
-    MetroMenuFlyout.defaults(
-      state.MenuAnchor,
-      Content.menuItems,
-      state.MenuOpen
-    )
-
-  let ctxProps =
-    MetroContextMenu.defaults(
-      state.ContextPoint,
-      Content.contextItems,
-      state.ContextOpen
-    )
-
-  state.LastMenuInput <- factories.MenuFlyout.CreateInput menuProps
-  state.LastContextInput <- factories.ContextMenu.CreateInput ctxProps
 
   let contextSurface =
     MetroContextMenu.target(
@@ -279,24 +268,18 @@ let surfaces
         state.LastAction <- $"Context menu at ({int pt.X}, {int pt.Y})"
     )
 
-  let tooltipInput = {
-    MetroTooltip.defaults(
-      MetroButton.subtle(
-        "Hover or Pin Tooltip Target",
-        fun () ->
-          state.PinnedTooltip <- not state.PinnedTooltip
+  let tooltipTarget =
+    MetroButton.subtle(
+      "Hover or Pin Tooltip Target",
+      fun () ->
+        state.PinnedTooltip <- not state.PinnedTooltip
 
-          state.LastAction <-
-            (if state.PinnedTooltip then
-               "Tooltip pinned"
-             else
-               "Tooltip auto")
-      ),
-      "Sharp 0 px Metro tooltip with 2 px border"
-    ) with
-        Placement = MetroFlyoutPlacement.Right
-        Open = (if state.PinnedTooltip then ValueSome true else ValueNone)
-  }
+        state.LastAction <-
+          (if state.PinnedTooltip then
+             "Tooltip pinned"
+           else
+             "Tooltip auto")
+    )
 
   let dialogsCol =
     column(
@@ -322,14 +305,39 @@ let surfaces
             Padding = Edges(Length.Pixels 8.0, Length.Pixels 0.0)
           )
             .Children(
-              MetroTooltip.mountWith(
+              // The headless check reads the tooltip cell, so the mount
+              // gives the cell of the current mount to Goo.
+              Cell.Mount(
                 "gallery-tooltip",
-                tooltipInput,
+                {
+                  MetroTooltip.defaults(
+                    tooltipTarget,
+                    "Sharp 0 px Metro tooltip with 2 px border"
+                  ) with
+                      Placement = MetroFlyoutPlacement.Right
+                      Open =
+                        (if state.PinnedTooltip then
+                           ValueSome true
+                         else
+                           ValueNone)
+                },
                 factories.Tooltip
               )
             ),
-          MetroFlyout.mount("gallery-flyout", flyoutProps, factories.Flyout),
-          MetroMessageDialog.mount(
+          MetroFlyout.mount(
+            "gallery-flyout",
+            (fun () ->
+              state.FlyoutOpen <- false
+              state.LastAction <- "Flyout dismissed"),
+            factories.FlyoutBody,
+            state.FlyoutAnchor,
+            state.FlyoutOpen,
+            minWidth = 260.0,
+            maxWidth = 320.0,
+            accessibilityName = "Quick filter flyout"
+          ),
+          // The headless check drives the message dialog cell.
+          Cell.Mount(
             "gallery-message-dialog",
             msgProps,
             factories.MessageDialog
@@ -344,8 +352,25 @@ let surfaces
         .Children(
           Container(FlexDirection = FlexDirection.Row).Children(menuTrigger),
           contextSurface,
-          factories.MenuFlyout.Mount("gallery-menu-flyout", menuProps),
-          factories.ContextMenu.Mount("gallery-context-menu", ctxProps)
+          // The headless check gives events to the two menu cells.
+          Cell.Mount(
+            "gallery-menu-flyout",
+            MetroMenuFlyout.defaults(
+              state.MenuAnchor,
+              Content.menuItems,
+              state.MenuOpen
+            ),
+            factories.MenuFlyout
+          ),
+          Cell.Mount(
+            "gallery-context-menu",
+            MetroContextMenu.defaults(
+              state.ContextPoint,
+              Content.contextItems,
+              state.ContextOpen
+            ),
+            factories.ContextMenu
+          )
         )
     )
 
@@ -380,54 +405,42 @@ let notices(state: DialogsState, factories: DialogsFactories) : Blob =
       Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 10.0)
         .Children(
           MetroInfoBar.build(
-            {
-              MetroInfoBar.informational(
-                "Cloud Tile Sync",
-                "Start layout preferences are ready to synchronize across devices."
-              ) with
-                  ActionText = ValueSome "Sync Now"
-                  Open = isBarOpen(state.InfoOpenMask, 0)
-            },
-            function
+            (function
             | MetroInfoBarEvent.ActionInvoked ->
               state.LastAction <- "InfoBar action: Sync Now"
-            | MetroInfoBarEvent.Closed -> closeBar(state, 0, "informational")
+            | MetroInfoBarEvent.Closed -> closeBar(state, 0, "informational")),
+            "Start layout preferences are ready to synchronize across devices.",
+            severity = MetroInfoBarSeverity.Informational,
+            title = "Cloud Tile Sync",
+            actionText = "Sync Now",
+            isOpen = isBarOpen(state.InfoOpenMask, 0)
           ),
           MetroInfoBar.build(
-            {
-              MetroInfoBar.success(
-                "Package Verified",
-                "All 21 Metro accents and typography ramps passed validation."
-              ) with
-                  Open = isBarOpen(state.InfoOpenMask, 1)
-            },
-            function
+            (function
             | MetroInfoBarEvent.Closed -> closeBar(state, 1, "success")
-            | MetroInfoBarEvent.ActionInvoked -> ()
+            | MetroInfoBarEvent.ActionInvoked -> ()),
+            "All 21 Metro accents and typography ramps passed validation.",
+            severity = MetroInfoBarSeverity.Success,
+            title = "Package Verified",
+            isOpen = isBarOpen(state.InfoOpenMask, 1)
           ),
           MetroInfoBar.build(
-            {
-              MetroInfoBar.warning(
-                "Metered Connection",
-                "Live tile background refresh is throttled on cellular data."
-              ) with
-                  Open = isBarOpen(state.InfoOpenMask, 2)
-            },
-            function
+            (function
             | MetroInfoBarEvent.Closed -> closeBar(state, 2, "warning")
-            | MetroInfoBarEvent.ActionInvoked -> ()
+            | MetroInfoBarEvent.ActionInvoked -> ()),
+            "Live tile background refresh is throttled on cellular data.",
+            severity = MetroInfoBarSeverity.Warning,
+            title = "Metered Connection",
+            isOpen = isBarOpen(state.InfoOpenMask, 2)
           ),
           MetroInfoBar.build(
-            {
-              MetroInfoBar.error(
-                "Shader Cache Offline",
-                "Falling back to 2D Metro motion primitives."
-              ) with
-                  Open = isBarOpen(state.InfoOpenMask, 3)
-            },
-            function
+            (function
             | MetroInfoBarEvent.Closed -> closeBar(state, 3, "error")
-            | MetroInfoBarEvent.ActionInvoked -> ()
+            | MetroInfoBarEvent.ActionInvoked -> ()),
+            "Falling back to 2D Metro motion primitives.",
+            severity = MetroInfoBarSeverity.Error,
+            title = "Shader Cache Offline",
+            isOpen = isBarOpen(state.InfoOpenMask, 3)
           ),
           Container(FlexDirection = FlexDirection.Row)
             .Children(
@@ -467,14 +480,7 @@ let notices(state: DialogsState, factories: DialogsFactories) : Blob =
         DurationMs = ValueNone
   }
 
-  let previewTipProps = {
-    MetroTeachingTip.defaults("Swipe Between Sections", true) with
-        Subtitle = ValueSome "Gesture & keyboard navigation"
-        Body =
-          ValueSome
-            "Use Left and Right arrow keys or horizontal drag to move across Pivot and Panorama sections."
-        ActionText = ValueSome "Got It"
-  }
+
 
   let anchoredTipProps = {
     MetroTeachingTip.anchored(
@@ -518,7 +524,7 @@ let notices(state: DialogsState, factories: DialogsFactories) : Blob =
               tipBtn
             ),
           toastCaption,
-          MetroToast.buildCard(
+          MetroToast.create(
             previewToast,
             function
             | MetroToastEvent.ActionInvoked _ ->
@@ -528,19 +534,26 @@ let notices(state: DialogsState, factories: DialogsFactories) : Blob =
           ),
           tipCaption,
           MetroTeachingTip.buildSurface(
-            previewTipProps,
-            function
+            (function
             | MetroTeachingTipEvent.ActionInvoked ->
               state.LastAction <- "Preview tip action: Got It"
             | MetroTeachingTipEvent.Closed ->
-              state.LastAction <- "Preview tip close clicked"
+              state.LastAction <- "Preview tip close clicked"),
+            "Swipe Between Sections",
+            true,
+            subtitle = "Gesture & keyboard navigation",
+            body =
+              "Use Left and Right arrow keys or horizontal drag to move across Pivot and Panorama sections.",
+            actionText = "Got It"
           ),
-          MetroToast.mountHost(
+          // The headless check drives the toast host and the teaching tip,
+          // so each mount gives its cell to Goo.
+          Cell.Mount(
             "gallery-toast-host",
             MetroToast.hostDefaults state.Toasts,
             factories.ToastHost
           ),
-          MetroTeachingTip.mount(
+          Cell.Mount(
             "gallery-teaching-tip",
             anchoredTipProps,
             factories.TeachingTip
@@ -599,7 +612,8 @@ let view
 /// the tip state. Callbacks of mounted cells write the state, and the owner
 /// rule rebuilds the page; callbacks made before the page exists rebuild it
 /// through the slot. The shell launch row reaches the shell through
-/// <paramref name="cb"/>; the page keeps no shell state.
+/// <paramref name="cb"/>; the page keeps no shell state. `create` makes each
+/// factory once, so that every Build gives Goo the same factory.
 let create(cb: ShellCallbacks) : DialogsPageCell =
   let state: DialogsState = {
     FlyoutAnchor = ElementHandle()
@@ -611,8 +625,6 @@ let create(cb: ShellCallbacks) : DialogsPageCell =
     ContextOpen = false
     ContextPoint = Point(X = 240.0, Y = 220.0)
     PinnedTooltip = true
-    LastMenuInput = Unchecked.defaultof<MenuInput>
-    LastContextInput = Unchecked.defaultof<MenuInput>
     InfoOpenMask = 0b1111
     Toasts = Array.empty
     NextToastId = 1
@@ -626,6 +638,24 @@ let create(cb: ShellCallbacks) : DialogsPageCell =
   let mutable tooltipRef: MetroTooltipCell voption = ValueNone
   let mutable toastHostRef: MetroToastHostCell voption = ValueNone
   let mutable tipRef: MetroTeachingTipCell voption = ValueNone
+  let mutable menuRef: MetroMenuFlyoutCell voption = ValueNone
+  let mutable contextRef: MetroContextMenuCell voption = ValueNone
+
+  // The cell and the headless check give each event through the same
+  // delegate.
+  let menuHandler =
+    Action<MetroMenuEvent> (function
+      | MetroMenuEvent.ItemClicked id ->
+        state.MenuOpen <- false
+        state.LastAction <- $"Menu item: {id}"
+      | MetroMenuEvent.OpenChanged isOpen -> state.MenuOpen <- isOpen)
+
+  let contextHandler =
+    Action<MetroMenuEvent> (function
+      | MetroMenuEvent.ItemClicked id ->
+        state.ContextOpen <- false
+        state.LastAction <- $"Context item: {id}"
+      | MetroMenuEvent.OpenChanged isOpen -> state.ContextOpen <- isOpen)
 
   // Flyout renderContent callbacks belong to MetroFlyoutCell, so mutating
   // host state from inside flyoutBody rebuilds this page through `self`.
@@ -634,19 +664,14 @@ let create(cb: ShellCallbacks) : DialogsPageCell =
     state.LastAction <- "Applied flyout filter"
     self |> ValueOption.iter(fun page -> page.Rebuild())
 
+  // Each factory makes a fresh cell at each mount and keeps it for the
+  // headless check.
   let factories: DialogsFactories = {
-    Flyout =
-      fun () ->
-        MetroFlyout.create(
-          (fun () ->
-            state.FlyoutOpen <- false
-            state.LastAction <- "Flyout dismissed"),
-          fun () -> flyoutBody onQuickApply
-        )
+    FlyoutBody = fun () -> flyoutBody onQuickApply
     MessageDialog =
       fun () ->
         let c =
-          MetroMessageDialog.create(function
+          MetroMessageDialog.createCell(function
             | MetroMessageDialogResult.CommandInvoked id ->
               state.MessageOpen <- false
               state.LastAction <- $"Message command: {id}"
@@ -656,18 +681,6 @@ let create(cb: ShellCallbacks) : DialogsPageCell =
 
         msgRef <- ValueSome c
         c
-    MenuFlyout =
-      MetroMenuFlyout.createFactory(function
-        | MetroMenuEvent.ItemClicked id ->
-          state.MenuOpen <- false
-          state.LastAction <- $"Menu item: {id}"
-        | MetroMenuEvent.OpenChanged isOpen -> state.MenuOpen <- isOpen)
-    ContextMenu =
-      MetroContextMenu.createFactory(function
-        | MetroMenuEvent.ItemClicked id ->
-          state.ContextOpen <- false
-          state.LastAction <- $"Context item: {id}"
-        | MetroMenuEvent.OpenChanged isOpen -> state.ContextOpen <- isOpen)
     Tooltip =
       fun () ->
         let c = MetroTooltip.create()
@@ -689,7 +702,7 @@ let create(cb: ShellCallbacks) : DialogsPageCell =
     TeachingTip =
       fun () ->
         let c =
-          MetroTeachingTip.create(function
+          MetroTeachingTip.createCell(function
             | MetroTeachingTipEvent.Closed ->
               state.TipOpen <- false
               state.LastAction <- "Teaching tip dismissed"
@@ -699,16 +712,28 @@ let create(cb: ShellCallbacks) : DialogsPageCell =
 
         tipRef <- ValueSome c
         c
+    MenuFlyout =
+      fun () ->
+        let c = MetroMenuFlyout.create menuHandler.Invoke
+        menuRef <- ValueSome c
+        c
+    ContextMenu =
+      fun () ->
+        let c = MetroContextMenu.create contextHandler.Invoke
+        contextRef <- ValueSome c
+        c
   }
 
   let page = {
     new DialogsPageCell() with
       override _.MessageDialog = msgRef
       override _.Tooltip = tooltipRef
-      override _.MenuInput = state.LastMenuInput
-      override _.ContextMenuInput = state.LastContextInput
       override _.ToastHost = toastHostRef
       override _.TeachingTip = tipRef
+      override _.MenuCell = menuRef
+      override _.MenuHandler = menuHandler
+      override _.ContextMenuCell = contextRef
+      override _.ContextMenuHandler = contextHandler
       override _.InfoOpenMask = state.InfoOpenMask
       override _.ToastCount = state.Toasts.Length
       override _.TipOpen = state.TipOpen

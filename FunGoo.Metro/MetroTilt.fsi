@@ -100,8 +100,7 @@ module internal TiltEngine =
   /// 3D shader of <paramref name="engine"/> to <paramref name="blob"/>.
   val applyToBlob: engine: TiltEngine * blob: Blob -> unit
 
-/// Tactile Metro press-tilt math, animation presets, and wrapper cell
-/// constructors.
+/// Tactile Metro press-tilt math, animation presets, and the tilt cell helpers.
 [<RequireQualifiedAccess>]
 module MetroTilt =
 
@@ -132,26 +131,28 @@ module MetroTilt =
   /// <paramref name="ny"/>.
   val fallbackOffset: nx: float * ny: float * maxOffsetPx: float -> Point
 
-  /// Creates a <see cref="MetroTiltCell"/> that selects 3D perspective when
-  /// the compiled shader is embedded, or 2D fallback automatically.
+  /// Creates a <see cref="MetroTiltCell"/>. The cell uses the embedded 3D
+  /// perspective shader when it is available, or the 2D fallback path. The
+  /// cell reads its input at each mount and at each build. A host that keeps
+  /// the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, input, fun () -> cell)</c>.
   val create: unit -> MetroTiltCell
 
-  /// Creates a <see cref="MetroTiltCell"/> with an explicit optional
-  /// <see cref="ShaderEffect"/>. Use it to select the 3D path or the 2D
-  /// fallback path.
-  val createWithEffect: effect: ShaderEffect voption -> MetroTiltCell
-
-  /// Mounts a <see cref="MetroTiltCell"/> under stable <paramref name="key"/>
-  /// wrapping <paramref name="child"/> with <see cref="defaultConfig"/>.
-  val mount: key: string * child: Blob -> Blob
-
-  /// Mounts a <see cref="MetroTiltCell"/> under stable <paramref name="key"/>
-  /// with explicit <paramref name="input"/>.
-  val mountInput: key: string * input: MetroTiltInput -> Blob
-
-  /// Mounts a <see cref="MetroTiltCell"/> created by <paramref name="factory"/>
-  /// under stable <paramref name="key"/>. Pass a factory to keep a reference
-  /// to the cell.
-  val mountWith:
-    key: string * input: MetroTiltInput * factory: (unit -> MetroTiltCell) ->
+/// Static form of the Metro tilt. `mount` takes the data of a common call
+/// as direct arguments.
+[<Sealed; AbstractClass>]
+type MetroTilt =
+  /// Mounts a tilt cell under <paramref name="key"/> around
+  /// <paramref name="child"/>. Each optional parameter sets one field of the
+  /// tilt configuration. An omitted parameter keeps the value of
+  /// <c>MetroTilt.defaultConfig</c>.
+  static member inline mount:
+    key: string *
+    child: Blob *
+    [<Struct>] ?maxDegrees: float *
+    [<Struct>] ?pressScale3D: float *
+    [<Struct>] ?fallbackScale: float *
+    [<Struct>] ?fallbackOffsetPx: float *
+    [<Struct>] ?disabled: bool *
+    [<Struct>] ?animation: MetroAnimation ->
       Blob

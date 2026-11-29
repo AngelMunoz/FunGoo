@@ -31,7 +31,7 @@ type MetroCalendarProps = {
   AccessibilityName: string voption
 }
 
-/// User interaction emitted by <see cref="IMetroCalendarFactory"/>.
+/// User interaction emitted by a calendar.
 [<Struct; NoComparison>]
 type MetroCalendarEvent =
   /// The user selected <c>date</c>.
@@ -39,19 +39,26 @@ type MetroCalendarEvent =
   /// The visible month navigated to <c>firstOfMonth</c>.
   | MonthChanged of firstOfMonth: DateOnly
 
-/// Factory for Metro month-grid calendars backed by
-/// <see cref="Goo.Widgets.Inputs.Calendar"/>. Create one factory per calendar,
-/// outside <c>Build</c>, so callback delegates stay cached across builds.
-type IMetroCalendarFactory =
+/// Stateful Metro calendar cell. <c>MetroCalendar.create</c> makes the cell.
+/// The type
+/// holds the surface that hosts use.
+[<AbstractClass>]
+type MetroCalendarCell =
+  inherit Cell<MetroCalendarProps>
 
-  /// Returns the <see cref="CalendarInput"/> for <paramref name="props"/> with
-  /// cached callbacks and sharp Metro day-cell styling.
-  abstract CreateInput: props: MetroCalendarProps -> CalendarInput
+  /// The tree of the current input: the mounted
+  /// <see cref="Goo.Widgets.Inputs.Calendar"/>. Read it only inside a build,
+  /// where
+  /// the Metro theme is readable.
+  abstract View: Blob
 
-  /// Mounts a Metro calendar under stable <paramref name="key"/>.
-  abstract Mount: key: string * props: MetroCalendarProps -> Blob
+  /// Gives one event to the host cell, as a Goo.Widgets control does. The
+  /// owner rule then rebuilds the host cell, so a host does not call
+  /// <c>Rebuild</c> on itself in the event callback.
+  member Raise:
+    callback: Action<MetroCalendarEvent> * value: MetroCalendarEvent -> unit
 
-/// Pure mappers and factory constructors for Metro calendars.
+/// Pure mappers and the cell constructor for Metro calendars.
 [<RequireQualifiedAccess>]
 module MetroCalendar =
 
@@ -66,12 +73,39 @@ module MetroCalendar =
   /// fields without callbacks.
   val toData: props: MetroCalendarProps -> CalendarInput
 
-  /// Creates an <see cref="IMetroCalendarFactory"/> delivering events to
-  /// <paramref name="onEvent"/>. Because <see cref="Calendar"/> invokes its
-  /// callbacks through <c>InvokeInputCallback</c>, the owner rule rebuilds the
-  /// host cell automatically.
-  val createFactory:
-    onEvent: (MetroCalendarEvent -> unit) -> IMetroCalendarFactory
+  /// Creates a <see cref="MetroCalendarCell"/> that raises its events to
+  /// <paramref name="onEvent"/>. The cell gives each event to the host cell
+  /// through <c>InvokeInputCallback</c>, so the owner rule rebuilds the host
+  /// cell. A host that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  val create: onEvent: (MetroCalendarEvent -> unit) -> MetroCalendarCell
+
+/// Static builder for a calendar. <c>mount</c> makes the
+/// <see cref="MetroCalendarProps"/> record from its parameters. Then
+/// <c>mount</c>
+/// calls <c>Cell.Mount</c> with <c>MetroCalendar.create</c>.
+[<Sealed; AbstractClass>]
+type MetroCalendar =
+  /// Mounts a calendar under <paramref name="key"/>. The calendar raises
+  /// its events to <paramref name="onEvent"/>.
+  /// The host owns the selected date and the visible month, so update the
+  /// data after each event and rebuild the owner cell.
+  /// A parameter that the host does not set keeps the value of
+  /// <c>MetroCalendar.defaults</c>.
+  static member inline mount:
+    key: string *
+    [<InlineIfLambda>] onEvent: (MetroCalendarEvent -> unit) *
+    [<Struct>] ?value: (DateOnly) *
+    [<Struct>] ?month: (DateOnly) *
+    [<Struct>] ?width: (Length) *
+    [<Struct>] ?dayHeight: (float) *
+    [<Struct>] ?disabled: (bool) *
+    ?accessibilityName: (string) *
+    [<Struct>] ?minimum: (DateOnly) *
+    [<Struct>] ?maximum: (DateOnly) *
+    [<Struct>] ?today: (DateOnly) *
+    [<Struct>] ?firstDayOfWeek: (DayOfWeek) ->
+      Blob
 
 /// Data-only properties for mounting an editable Metro calendar date picker
 /// with an anchored dropdown calendar popup.
@@ -92,7 +126,8 @@ type MetroCalendarDatePickerProps = {
   Today: DateOnly voption
   /// Optional first day of the week column override.
   FirstDayOfWeek: DayOfWeek voption
-  /// Optional placeholder text shown when <see cref="Value"/> is <c>ValueNone</c>.
+  /// Optional placeholder text shown when <see cref="Value"/> is
+  /// <c>ValueNone</c>.
   Placeholder: string voption
   /// Optional explicit field width (defaults to <c>280 px</c>; fixed pixel
   /// widths must exceed <c>40 px</c>).
@@ -108,7 +143,7 @@ type MetroCalendarDatePickerProps = {
   AccessibilityName: string voption
 }
 
-/// User interaction emitted by <see cref="IMetroCalendarDatePickerFactory"/>.
+/// User interaction emitted by a calendar date picker.
 [<Struct; NoComparison>]
 type MetroCalendarDatePickerEvent =
   /// The committed date changed (<c>ValueNone</c> when cleared).
@@ -118,19 +153,28 @@ type MetroCalendarDatePickerEvent =
   /// An unparseable text draft was submitted.
   | InvalidInput of rawText: string
 
-/// Factory for Metro calendar date pickers backed by
-/// <see cref="Goo.Widgets.Inputs.DatePicker"/>. Create one factory per control,
-/// outside <c>Build</c>, so callback delegates stay cached across builds.
-type IMetroCalendarDatePickerFactory =
+/// Stateful Metro calendar date picker cell.
+/// <c>MetroCalendarDatePicker.create</c> makes the cell. The type
+/// holds the surface that hosts use.
+[<AbstractClass>]
+type MetroCalendarDatePickerCell =
+  inherit Cell<MetroCalendarDatePickerProps>
 
-  /// Returns the <see cref="DatePickerInput"/> for <paramref name="props"/>
-  /// with cached callbacks and sharp Metro popup and calendar styling.
-  abstract CreateInput: props: MetroCalendarDatePickerProps -> DatePickerInput
+  /// The tree of the current input: the mounted
+  /// <see cref="Goo.Widgets.Inputs.DatePicker"/>. Read it only inside a build,
+  /// where
+  /// the Metro theme is readable.
+  abstract View: Blob
 
-  /// Mounts a Metro calendar date picker under stable <paramref name="key"/>.
-  abstract Mount: key: string * props: MetroCalendarDatePickerProps -> Blob
+  /// Gives one event to the host cell, as a Goo.Widgets control does. The
+  /// owner rule then rebuilds the host cell, so a host does not call
+  /// <c>Rebuild</c> on itself in the event callback.
+  member Raise:
+    callback: Action<MetroCalendarDatePickerEvent> *
+    value: MetroCalendarDatePickerEvent ->
+      unit
 
-/// Pure mappers and factory constructors for Metro calendar date pickers.
+/// Pure mappers and the cell constructor for Metro calendar date pickers.
 [<RequireQualifiedAccess>]
 module MetroCalendarDatePicker =
 
@@ -141,14 +185,47 @@ module MetroCalendarDatePicker =
   /// <paramref name="value"/>.
   val defaults: value: DateOnly voption -> MetroCalendarDatePickerProps
 
-  /// Purely maps <paramref name="props"/> to <see cref="DatePickerInput"/> data
+  /// Purely maps <paramref name="props"/> to <see cref="DatePickerInput"/>
+  /// data
   /// fields without callbacks.
   val toData: props: MetroCalendarDatePickerProps -> DatePickerInput
 
-  /// Creates an <see cref="IMetroCalendarDatePickerFactory"/> delivering events
-  /// to <paramref name="onEvent"/>. Because <see cref="DatePicker"/> invokes
-  /// its callbacks through <c>InvokeInputCallback</c>, the owner rule rebuilds
-  /// the host cell automatically.
-  val createFactory:
+  /// Creates a <see cref="MetroCalendarDatePickerCell"/> that raises its
+  /// events to <paramref name="onEvent"/>. The cell gives each event to the
+  /// host cell
+  /// through <c>InvokeInputCallback</c>, so the owner rule rebuilds the host
+  /// cell. A host that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  val create:
     onEvent: (MetroCalendarDatePickerEvent -> unit) ->
-      IMetroCalendarDatePickerFactory
+      MetroCalendarDatePickerCell
+
+/// Static builder for a calendar date picker. <c>mount</c> makes the
+/// <see cref="MetroCalendarDatePickerProps"/> record from its parameters.
+/// Then <c>mount</c> calls <c>Cell.Mount</c> with
+/// <c>MetroCalendarDatePicker.create</c>.
+[<Sealed; AbstractClass>]
+type MetroCalendarDatePicker =
+  /// Mounts a calendar date picker under <paramref name="key"/>. The picker
+  /// raises its events to <paramref name="onEvent"/>.
+  /// The host owns the value and the open state, so update the data after
+  /// each event and rebuild the owner cell.
+  /// A parameter that the host does not set keeps the value of
+  /// <c>MetroCalendarDatePicker.defaults</c>.
+  static member inline mount:
+    key: string *
+    [<InlineIfLambda>] onEvent: (MetroCalendarDatePickerEvent -> unit) *
+    [<Struct>] ?value: (DateOnly) *
+    [<Struct>] ?isOpen: (bool) *
+    [<Struct>] ?allowEmpty: (bool) *
+    ?placeholder: (string) *
+    [<Struct>] ?width: (Length) *
+    [<Struct>] ?disabled: (bool) *
+    [<Struct>] ?readOnly: (bool) *
+    ?accessibilityName: (string) *
+    [<Struct>] ?minimum: (DateOnly) *
+    [<Struct>] ?maximum: (DateOnly) *
+    [<Struct>] ?today: (DateOnly) *
+    [<Struct>] ?firstDayOfWeek: (DayOfWeek) *
+    [<Struct>] ?popupWidth: (float) ->
+      Blob

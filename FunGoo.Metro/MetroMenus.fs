@@ -38,11 +38,17 @@ type MetroMenuFlyoutProps = {
   AccessibilityName: string voption
 }
 
-type IMetroMenuFlyoutFactory =
+[<AbstractClass>]
+type MetroMenuFlyoutCell() =
+  inherit Cell<MetroMenuFlyoutProps>()
 
-  abstract CreateInput: props: MetroMenuFlyoutProps -> MenuInput
+  abstract View: Blob
+
+  member this.Raise(callback: Action<MetroMenuEvent>, value: MetroMenuEvent) =
+    this.InvokeInputCallback(callback, value)
 
   abstract Mount: key: string * props: MetroMenuFlyoutProps -> Blob
+
 
 [<Struct; NoComparison>]
 type MetroContextMenuProps = {
@@ -53,11 +59,17 @@ type MetroContextMenuProps = {
   AccessibilityName: string voption
 }
 
-type IMetroContextMenuFactory =
+[<AbstractClass>]
+type MetroContextMenuCell() =
+  inherit Cell<MetroContextMenuProps>()
 
-  abstract CreateInput: props: MetroContextMenuProps -> MenuInput
+  abstract View: Blob
+
+  member this.Raise(callback: Action<MetroMenuEvent>, value: MetroMenuEvent) =
+    this.InvokeInputCallback(callback, value)
 
   abstract Mount: key: string * props: MetroContextMenuProps -> Blob
+
 
 module MenuInternals =
 
@@ -280,16 +292,51 @@ module MetroMenuFlyout =
       ConfigureRoot = state.ConfigureRoot
     )
 
-  let createFactory(onEvent: MetroMenuEvent -> unit) : IMetroMenuFlyoutFactory =
+  let create(onEvent: MetroMenuEvent -> unit) : MetroMenuFlyoutCell =
     let state = MenuInternals.createState onEvent
 
-    {
-      new IMetroMenuFlyoutFactory with
-        member _.CreateInput(props) = createInput(state, props)
+    let mountWidget(key: string, props: MetroMenuFlyoutProps) : Blob =
+      Cell.Mount<MenuInput, Menu>(key, createInput(state, props))
 
-        member _.Mount(key, props) =
-          Cell.Mount<MenuInput, Menu>(key, createInput(state, props))
+    let mutable lastView: Blob = Unchecked.defaultof<Blob>
+
+    {
+      new MetroMenuFlyoutCell() with
+        override _.View = lastView
+
+        override _.Build(props: MetroMenuFlyoutProps) : Blob =
+          let view = mountWidget("menu", props)
+          lastView <- view
+          view
+
+        override _.Mount(key: string, props: MetroMenuFlyoutProps) : Blob =
+          mountWidget(key, props)
     }
+
+
+
+[<Sealed; AbstractClass>]
+type MetroMenuFlyout =
+  static member inline mount
+    (
+      key: string,
+      [<InlineIfLambda>] onEvent: MetroMenuEvent -> unit,
+      anchor: ElementHandle,
+      items: MetroMenuEntry array,
+      isOpen: bool,
+      [<Struct>] ?placement: PopoverPlacement,
+      [<Struct>] ?width: Length,
+      ?accessibilityName: string
+    ) : Blob =
+    let props = {
+      MetroMenuFlyout.defaults(anchor, items, isOpen) with
+          Placement =
+            ValueOption.defaultValue PopoverPlacement.BottomStart placement
+          Width = width
+          AccessibilityName = accessibilityName |> Option.toValueOption
+    }
+
+    Cell.Mount(key, props, fun () -> MetroMenuFlyout.create(onEvent))
 
 [<RequireQualifiedAccess>]
 module MetroContextMenu =
@@ -338,15 +385,48 @@ module MetroContextMenu =
       ConfigureRoot = state.ConfigureRoot
     )
 
-  let createFactory
-    (onEvent: MetroMenuEvent -> unit)
-    : IMetroContextMenuFactory =
+  let create(onEvent: MetroMenuEvent -> unit) : MetroContextMenuCell =
     let state = MenuInternals.createState onEvent
 
-    {
-      new IMetroContextMenuFactory with
-        member _.CreateInput(props) = createInput(state, props)
+    let mountWidget(key: string, props: MetroContextMenuProps) : Blob =
+      Cell.Mount<MenuInput, Menu>(key, createInput(state, props))
 
-        member _.Mount(key, props) =
-          Cell.Mount<MenuInput, Menu>(key, createInput(state, props))
+    let mutable lastView: Blob = Unchecked.defaultof<Blob>
+
+    {
+      new MetroContextMenuCell() with
+        override _.View = lastView
+
+        override _.Build(props: MetroContextMenuProps) : Blob =
+          let view = mountWidget("menu", props)
+          lastView <- view
+          view
+
+        override _.Mount(key: string, props: MetroContextMenuProps) : Blob =
+          mountWidget(key, props)
     }
+
+
+
+[<Sealed; AbstractClass>]
+type MetroContextMenu =
+  static member inline mount
+    (
+      key: string,
+      [<InlineIfLambda>] onEvent: MetroMenuEvent -> unit,
+      position: Point,
+      items: MetroMenuEntry array,
+      isOpen: bool,
+      [<Struct>] ?width: Length,
+      ?accessibilityName: string
+    ) : Blob =
+    let props = {
+      MetroContextMenu.defaults(position, items, isOpen) with
+          Width = width
+          AccessibilityName =
+            accessibilityName
+            |> Option.map ValueSome
+            |> Option.defaultValue(ValueSome "Context menu")
+    }
+
+    Cell.Mount(key, props, fun () -> MetroContextMenu.create(onEvent))

@@ -1,24 +1,49 @@
 namespace FunGoo.Metro
 
+open System
 open Goo
 
 /// Bordered Metro list box for a small set of choices. The box holds a
-/// <see cref="IMetroListViewFactory"/> list, so the host owns the selection in
-/// the same way.
+/// <see cref="MetroListView"/> list, so the host owns the selection in the
+/// same
+/// way.
 [<RequireQualifiedAccess>]
 module MetroListBox =
 
   /// Border width in logical pixels of a list box.
   val borderWidthPx: float
 
-  /// Builds a sharp 2 px bordered box that holds the Metro list of
-  /// <paramref name="factory"/> under <paramref name="key"/> with
-  /// <paramref name="props"/>.
-  val build:
-    key: string * props: MetroListViewProps * factory: IMetroListViewFactory ->
-      Blob
+  /// Creates a sharp 2 px bordered box that holds the Metro list under
+  /// <paramref name="key"/>. The list has the properties of
+  /// <paramref name="props"/>. It raises its events to
+  /// <paramref name="onEvent"/>.
+  val create:
+    key: string * props: MetroListViewProps * onEvent: (MetroListEvent -> unit) ->
+      Container
 
-/// One tile of a <see cref="IMetroGridViewFactory"/> grid.
+/// Static builder for a list box. <c>build</c> makes the
+/// <see cref="MetroListViewProps"/> record from its parameters. Then
+/// <c>build</c> calls <c>MetroListBox.create</c>.
+[<Sealed; AbstractClass>]
+type MetroListBox =
+  /// Builds a list box under <paramref name="key"/>. The list raises its
+  /// events to <paramref name="onEvent"/>. The host owns the selection, so
+  /// update the data after each event and rebuild the owner cell.
+  /// A parameter that the host does not set keeps the value of
+  /// <c>MetroListView.defaults</c>.
+  static member inline build:
+    [<InlineIfLambda>] onEvent: (MetroListEvent -> unit) *
+    key: string *
+    items: (MetroListItem array) *
+    ?selectedIds: (string array) *
+    [<Struct>] ?mode: (MetroListSelectionMode) *
+    [<Struct>] ?rowHeight: (float) *
+    [<Struct>] ?height: (Length) *
+    ?accessibilityName: (string) *
+    ?groupKey: (MetroListItem -> string) ->
+      Container
+
+/// One tile of a grid view.
 [<Struct; NoComparison>]
 type MetroGridViewItem = {
   /// Stable unique identifier of the tile.
@@ -48,28 +73,22 @@ type MetroGridViewProps = {
   AccessibilityName: string voption
 }
 
-/// Factory for Metro grid views: a virtual wrapped grid of square tiles. Each
-/// tile is a sharp button. A selected tile shows a 2 px accent border and an
-/// accent tint. The host owns the selection. Create one factory per owner cell,
-/// outside <c>Build</c>, so that the virtual collection keeps its key and
-/// builder delegates. Per-item entry motion is not applied: the factory has no
-/// owner cell to host paint-bound animation slots, so there is no per-tile
-/// surface to animate.
-type IMetroGridViewFactory =
+/// Stateful Metro grid view cell. <c>MetroGridView.create</c> makes the
+/// cell. The type holds the surface that hosts use.
+[<AbstractClass>]
+type MetroGridViewCell =
+  inherit Cell<MetroGridViewProps>
 
-  /// Builds one tile of edge length <paramref name="tileSize"/>. The latest
-  /// <see cref="Build"/> of this factory supplies the selection behavior for
-  /// the activation of the tile.
-  abstract BuildItem:
-    item: MetroGridViewItem * selected: bool * tileSize: float -> Blob
+  /// The tree of the current input: the mounted virtual grid. Read it only
+  /// inside a build, where the Metro theme is readable.
+  abstract View: Blob
 
-  /// Builds the grid for <paramref name="props"/>. The grid scrolls vertically
-  /// and mounts only the tiles near the viewport. Call it inside a
-  /// <c>Cell.Build</c>, because it reads the active Metro theme.
-  abstract Build: props: MetroGridViewProps -> Blob
+  /// Gives one grid event to the host cell, as a Goo.Widgets control does.
+  /// The owner rule then rebuilds the host cell, so a host does not call
+  /// <c>Rebuild</c> on itself in the event callback.
+  member Raise: callback: Action<MetroListEvent> * value: MetroListEvent -> unit
 
-/// Tile edge length and gap defaults of the Metro grid view, and the factory
-/// of a grid.
+/// Tile edge length and gap defaults of the Metro grid view.
 [<RequireQualifiedAccess>]
 module MetroGridView =
 
@@ -79,10 +98,35 @@ module MetroGridView =
   /// Gap between tiles in logical pixels.
   val gapPx: float
 
-  /// Creates <see cref="MetroGridViewProps"/> for <paramref name="items"/> with
+  /// Creates <see cref="MetroGridViewProps"/> for <paramref name="items"/>
+  /// with
   /// multiple selection, no selection, and the default tile size.
   val defaults: items: MetroGridViewItem array -> MetroGridViewProps
 
-  /// Creates a factory that raises <paramref name="onEvent"/> for selection
-  /// changes and tile activation.
-  val createFactory: onEvent: (MetroListEvent -> unit) -> IMetroGridViewFactory
+  /// Creates a <see cref="MetroGridViewCell"/> that raises its events to
+  /// <paramref name="onEvent"/>. The cell gives each event to the host cell
+  /// through <c>InvokeInputCallback</c>, so the owner rule rebuilds the host
+  /// cell. A host that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  val create: onEvent: (MetroListEvent -> unit) -> MetroGridViewCell
+
+/// Static builder for a grid view. <c>mount</c> makes the
+/// <see cref="MetroGridViewProps"/> record from its parameters. Then
+/// <c>mount</c> calls <c>Cell.Mount</c> with <c>MetroGridView.create</c>.
+[<Sealed; AbstractClass>]
+type MetroGridView =
+  /// Mounts a grid view under <paramref name="key"/>. The grid raises its
+  /// events to <paramref name="onEvent"/>. The host owns the selection, so
+  /// update the data after each event and rebuild the owner cell.
+  /// A parameter that the host does not set keeps the value of
+  /// <c>MetroGridView.defaults</c>.
+  static member inline mount:
+    [<InlineIfLambda>] onEvent: (MetroListEvent -> unit) *
+    key: string *
+    items: (MetroGridViewItem array) *
+    ?selectedIds: (string array) *
+    [<Struct>] ?mode: (MetroListSelectionMode) *
+    [<Struct>] ?tileSize: (float) *
+    [<Struct>] ?height: (Length) *
+    ?accessibilityName: (string) ->
+      Blob

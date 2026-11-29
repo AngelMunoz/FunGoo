@@ -17,7 +17,8 @@ type MetroLongListItem = {
   Disabled: bool
 }
 
-/// Descriptor for one section group in a <see cref="MetroLongListSelectorCell"/>.
+/// Descriptor for one section group in a <see
+/// cref="MetroLongListSelectorCell"/>.
 [<Struct; NoComparison>]
 type MetroLongListGroup = {
   /// Stable unique group key used for jump navigation and scroll targets.
@@ -81,7 +82,8 @@ type MetroLongListEvent =
   | GroupJumped of groupKey: string
 
 /// Stateful Metro grouped virtual list with an interactive group jump grid.
-/// Owns its <see cref="Virtual"/> scroll viewport and <see cref="ElementHandle"/>
+/// Owns its <see cref="Virtual"/> scroll viewport and <see
+/// cref="ElementHandle"/>
 /// so selecting a group tile scrolls directly to that group header.
 /// <c>MetroLongListSelector.create</c> makes the cell.
 [<AbstractClass>]
@@ -122,7 +124,8 @@ module MetroLongListSelector =
   /// header and item virtual rows.
   val flattenRows: input: MetroLongListInput -> MetroLongListRow array
 
-  /// Builds the group jump grid <see cref="Blob"/> for <paramref name="input"/>,
+  /// Builds the group jump grid <see cref="Blob"/> for <paramref
+  /// name="input"/>,
   /// invoking <paramref name="onSelectGroup"/> when an active group tile is
   /// clicked and <paramref name="onCancel"/> on Escape. Call inside a build
   /// where the Metro theme is readable.
@@ -136,15 +139,27 @@ module MetroLongListSelector =
   /// <paramref name="onEvent"/> through <c>InvokeInputCallback</c>.
   val create: onEvent: (MetroLongListEvent -> unit) -> MetroLongListSelectorCell
 
-  /// Creates a reusable cell factory for <see cref="MetroLongListSelectorCell"/>.
-  /// Cache the returned factory outside <c>Build</c>.
-  val createFactory:
-    onEvent: (MetroLongListEvent -> unit) -> (unit -> MetroLongListSelectorCell)
-
-  /// Mounts a <see cref="MetroLongListSelectorCell"/> under stable
-  /// <paramref name="key"/> using the cached <paramref name="factory"/>.
-  val mount:
+/// Static builder for a long list selector. <c>mount</c> makes the
+/// <see cref="MetroLongListInput"/> record from its parameters. Then
+/// <c>mount</c> calls
+/// <c>Cell.Mount</c> with <c>MetroLongListSelector.create</c>.
+[<Sealed; AbstractClass>]
+type MetroLongListSelector =
+  /// Mounts a long list selector under <paramref name="key"/>.
+  /// The host owns the selection, so update the data after each event and
+  /// rebuild the owner cell.
+  /// A parameter that the host does not set keeps the value of
+  /// <c>MetroLongListSelector.defaults</c>.
+  static member inline mount:
     key: string *
-    input: MetroLongListInput *
-    factory: (unit -> MetroLongListSelectorCell) ->
+    [<InlineIfLambda>] onEvent: (MetroLongListEvent -> unit) *
+    groups: (MetroLongListGroup array) *
+    ?selectedIds: (string array) *
+    [<Struct>] ?mode: (MetroListSelectionMode) *
+    [<Struct>] ?jumpOpen: (bool) *
+    [<Struct>] ?showJumpGrid: (bool) *
+    [<Struct>] ?rowHeight: (float) *
+    [<Struct>] ?height: (Length) *
+    ?accessibilityName: (string) *
+    [<Struct>] ?animation: (MetroAnimation) ->
       Blob

@@ -1,5 +1,6 @@
 namespace FunGoo.Metro
 
+open System
 open Goo
 open Goo.Widgets.Navigation
 
@@ -19,7 +20,7 @@ type MetroTabItem = {
   Disabled: bool
 }
 
-/// Event emitted by a <see cref="IMetroTabViewFactory"/>.
+/// Event emitted by a Metro tab view.
 [<Struct; NoComparison>]
 type MetroTabViewEvent =
   | Selected of id: string
@@ -39,23 +40,28 @@ type MetroTabViewProps = {
   AccessibilityName: string voption
 }
 
-/// Service factory wrapping <see cref="TabBar"/> with flat Metro <c>0 px</c>
-/// styling, cached <see cref="NavigationItem"/> arrays, and cached callback
-/// delegates. Create once outside <c>Build</c> per tab strip.
-type IMetroTabViewFactory =
-  /// Builds a <see cref="TabBarInput"/> snapshot with cached items and
-  /// callbacks. While <c>Items</c> is the same array instance, the mapped items
-  /// are the same instance also.
-  abstract CreateInput: props: MetroTabViewProps -> TabBarInput
+/// Stateful Metro tab view cell. `MetroTabView.create` makes the cell. The
+/// cell keeps the mapped items and the callback delegates. The same items
+/// array gives the same mapped items.
+[<AbstractClass>]
+type MetroTabViewCell =
+  inherit Cell<MetroTabViewProps>
 
-  /// Mounts the Metro tab strip under <paramref name="key"/> and pairs it with
-  /// the active tab panel built by <paramref name="renderPanel"/>.
-  abstract Build:
-    key: string * props: MetroTabViewProps * renderPanel: (string -> Blob) ->
-      Blob
+  /// The tree of the current input. Read it only inside a build, where the
+  /// Metro theme is readable.
+  abstract View: Blob
 
-/// Flat Metro <c>TabView</c> builders and <see cref="IMetroTabViewFactory"/>
-/// constructors.
+  /// Gives one tab view event of this cell to the host cell, as a Goo.Widgets
+  /// control does. The owner rule then rebuilds the host cell, so a host
+  /// does not call <c>Rebuild</c> on itself in the event callback.
+  member Raise:
+    callback: Action<MetroTabViewEvent> * value: MetroTabViewEvent -> unit
+
+  /// Mounts the tab strip widget under <paramref name="key"/> with
+  /// <paramref name="props"/>.
+  abstract Mount: key: string * props: MetroTabViewProps -> Blob
+
+/// Helpers for the flat Metro tab view.
 [<RequireQualifiedAccess>]
 module MetroTabView =
 
@@ -73,6 +79,33 @@ module MetroTabView =
   val defaults:
     items: MetroTabItem array * selectedId: string -> MetroTabViewProps
 
-  /// Creates a reusable <see cref="IMetroTabViewFactory"/>.
-  val createFactory:
-    onEvent: (MetroTabViewEvent -> unit) -> IMetroTabViewFactory
+  /// Creates a <see cref="MetroTabViewCell"/> that reports each event to
+  /// <paramref name="onEvent"/> and renders the active panel through
+  /// <paramref name="renderPanel"/>. A Blob callback that
+  /// <paramref name="renderPanel"/> creates belongs to this cell, so the
+  /// owner rule rebuilds this cell and not the host. When such a callback
+  /// changes the state of the host, it must also rebuild the host. The cell
+  /// reads its properties at each mount and at each build. A host that keeps
+  /// the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  val create:
+    onEvent: (MetroTabViewEvent -> unit) * renderPanel: (string -> Blob) ->
+      MetroTabViewCell
+
+/// Static form of the Metro tab view. `mount` takes the data of a common call
+/// as direct arguments and calls `MetroTabView.create` in the module.
+[<Sealed; AbstractClass>]
+type MetroTabView =
+  /// Mounts a tab view under <paramref name="key"/>. The tab view reports
+  /// each event to <paramref name="onEvent"/> and renders the active panel
+  /// through <paramref name="renderPanel"/>. An optional argument that the
+  /// host does not supply keeps the value of <c>MetroTabView.defaults</c>.
+  static member inline mount:
+    key: string *
+    [<InlineIfLambda>] onEvent: (MetroTabViewEvent -> unit) *
+    [<InlineIfLambda>] renderPanel: (string -> Blob) *
+    items: MetroTabItem array *
+    selectedId: string *
+    [<Struct>] ?showAddButton: bool *
+    ?accessibilityName: string ->
+      Blob

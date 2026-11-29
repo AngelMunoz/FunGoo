@@ -42,7 +42,7 @@ type MetroPanoramaCell =
   /// Handle attached to the horizontal scroll viewport.
   abstract ScrollHandle: ElementHandle
 
-/// Metro multi-layer parallax panorama builders and retained cell factories.
+/// Metro multi-layer parallax panorama helpers.
 [<RequireQualifiedAccess>]
 module MetroPanorama =
 
@@ -58,37 +58,37 @@ module MetroPanorama =
   val defaults:
     title: string * sections: MetroPanoramaSection array -> MetroPanoramaInput
 
-  /// Creates a <see cref="MetroPanoramaCell"/> without a custom background
-  /// layer. The cell calls <paramref name="renderSection"/> inside its own
-  /// <c>Build</c>. A Blob callback that <paramref name="renderSection"/>
-  /// creates belongs to this cell, so the owner rule rebuilds this cell and
-  /// not the host. When such a callback changes the state of the host, it must
-  /// also rebuild the host.
-  val create: renderSection: (string -> Blob) -> MetroPanoramaCell
-
-  /// Creates a <see cref="MetroPanoramaCell"/> with a custom parallax
-  /// <paramref name="renderBackground"/> layer behind the title and sections.
-  /// The cell calls <paramref name="renderBackground"/> and
-  /// <paramref name="renderSection"/> inside its own <c>Build</c>. A Blob
-  /// callback that either function creates belongs to this cell, so the owner
-  /// rule rebuilds this cell and not the host. When such a callback changes
-  /// the state of the host, it must also rebuild the host.
-  val createWithBackground:
-    renderBackground: (unit -> Blob) * renderSection: (string -> Blob) ->
+  /// Creates a <see cref="MetroPanoramaCell"/>. The cell calls
+  /// <paramref name="renderSection"/> inside its own <c>Build</c>. The cell
+  /// calls <paramref name="renderBackground"/> at <c>ValueSome</c> behind the
+  /// title and the sections. A Blob callback that either function creates
+  /// belongs to this cell, so the owner rule rebuilds this cell and not the
+  /// host. When such a callback changes the state of the host, it must also
+  /// rebuild the host. The cell reads its input at each mount and at each
+  /// build. A host that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, input, fun () -> cell)</c>.
+  val create:
+    renderBackground: (unit -> Blob) voption * renderSection: (string -> Blob) ->
       MetroPanoramaCell
 
-  /// Creates a reusable mount factory for <see cref="MetroPanoramaCell"/>.
-  /// The cell calls <paramref name="renderSection"/> inside its own
-  /// <c>Build</c>. A Blob callback that <paramref name="renderSection"/>
-  /// creates belongs to this cell, so the owner rule rebuilds this cell and
-  /// not the host. When such a callback changes the state of the host, it must
-  /// also rebuild the host.
-  val createFactory:
-    renderSection: (string -> Blob) -> (unit -> MetroPanoramaCell)
-
+/// Static form of the <see cref="MetroPanoramaCell"/>. `mount` takes the data
+/// of a common call as direct arguments and calls `MetroPanorama.create` in
+/// the module.
+[<Sealed; AbstractClass>]
+type MetroPanorama =
   /// Mounts a <see cref="MetroPanoramaCell"/> under <paramref name="key"/>.
-  val mount:
+  /// The cell renders each section body through <paramref name="renderSection"/>.
+  /// The cell renders <paramref name="renderBackground"/> behind the title and
+  /// the sections. An optional argument that the host does not supply keeps
+  /// the value of <c>MetroPanorama.defaults</c>.
+  static member inline mount:
     key: string *
-    input: MetroPanoramaInput *
-    factory: (unit -> MetroPanoramaCell) ->
+    [<InlineIfLambda>] renderSection: (string -> Blob) *
+    title: string *
+    sections: MetroPanoramaSection array *
+    [<Struct>] ?backgroundParallax: float *
+    [<Struct>] ?titleParallax: float *
+    [<Struct>] ?sectionGap: float *
+    ?accessibilityName: string *
+    ?renderBackground: (unit -> Blob) ->
       Blob

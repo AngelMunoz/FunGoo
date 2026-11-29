@@ -9,9 +9,7 @@ open FunGoo.Metro.Tests.TestHost
 open FunGoo.Metro.Tests.TestSupport
 
 [<Fact>]
-let ``MetroCalendar toData maps bounds and factory caches delegates with zero churn``
-  ()
-  =
+let ``MetroCalendar toData maps bounds and the cell raises its events``() =
   let props = {
     MetroCalendar.defaults(ValueSome(DateOnly(2026, 11, 24))) with
         Month = ValueSome(DateOnly(2026, 11, 1))
@@ -31,46 +29,44 @@ let ``MetroCalendar toData maps bounds and factory caches delegates with zero ch
   let mutable selected: DateOnly voption = ValueNone
   let mutable visibleMonth: DateOnly voption = ValueNone
 
-  let factory =
-    MetroCalendar.createFactory(function
-      | MetroCalendarEvent.DateSelected d -> selected <- ValueSome d
-      | MetroCalendarEvent.MonthChanged m -> visibleMonth <- ValueSome m)
+  let onEvent(event: MetroCalendarEvent) =
+    match event with
+    | MetroCalendarEvent.DateSelected d -> selected <- ValueSome d
+    | MetroCalendarEvent.MonthChanged m -> visibleMonth <- ValueSome m
 
-  let input1 = factory.CreateInput props
-  let input2 = factory.CreateInput props
+  let cell = MetroCalendar.create onEvent
+  let calendarEvent = Action<MetroCalendarEvent>(onEvent)
 
-  Assert.True(obj.ReferenceEquals(input1.OnChange, input2.OnChange))
-  Assert.True(obj.ReferenceEquals(input1.OnMonthChange, input2.OnMonthChange))
-  Assert.True(obj.ReferenceEquals(input1.ConfigureDay, input2.ConfigureDay))
+  // The cell gives each event to the host cell through the host callback.
+  cell.Raise(
+    calendarEvent,
+    MetroCalendarEvent.DateSelected(DateOnly(2026, 11, 28))
+  )
 
-  for _ = 1 to 10 do
-    factory.CreateInput props |> ignore
+  cell.Raise(
+    calendarEvent,
+    MetroCalendarEvent.MonthChanged(DateOnly(2026, 12, 1))
+  )
 
-  let beforeBytes = GC.GetAllocatedBytesForCurrentThread()
-  let _ = factory.CreateInput props
-  let allocated = GC.GetAllocatedBytesForCurrentThread() - beforeBytes
-  Assert.Equal(0L, allocated)
-
-  input1.OnChange.Invoke(DateOnly(2026, 11, 28))
-  input1.OnMonthChange.Invoke(DateOnly(2026, 12, 1))
   Assert.Equal(ValueSome(DateOnly(2026, 11, 28)), selected)
   Assert.Equal(ValueSome(DateOnly(2026, 12, 1)), visibleMonth)
 
 [<Fact>]
-let ``MetroCalendarDatePicker caches delegates, handles clear and invalid events, and mounts``
-  ()
-  =
+let ``MetroCalendarDatePicker raises its events and both controls mount``() =
   let mutable picked: DateOnly voption = ValueSome(DateOnly(2026, 11, 24))
   let mutable isOpen = false
   let mutable invalidRaw = ""
 
-  let calFactory = MetroCalendar.createFactory ignore
+  let calCell = MetroCalendar.create ignore
 
-  let dpFactory =
-    MetroCalendarDatePicker.createFactory(function
-      | MetroCalendarDatePickerEvent.ValueChanged d -> picked <- d
-      | MetroCalendarDatePickerEvent.OpenChanged o -> isOpen <- o
-      | MetroCalendarDatePickerEvent.InvalidInput raw -> invalidRaw <- raw)
+  let onEvent(event: MetroCalendarDatePickerEvent) =
+    match event with
+    | MetroCalendarDatePickerEvent.ValueChanged d -> picked <- d
+    | MetroCalendarDatePickerEvent.OpenChanged o -> isOpen <- o
+    | MetroCalendarDatePickerEvent.InvalidInput raw -> invalidRaw <- raw
+
+  let dpCell = MetroCalendarDatePicker.create onEvent
+  let dpEvent = Action<MetroCalendarDatePickerEvent>(onEvent)
 
   let props = {
     MetroCalendarDatePicker.defaults picked with
@@ -79,46 +75,36 @@ let ``MetroCalendarDatePicker caches delegates, handles clear and invalid events
         Today = ValueSome(DateOnly(2026, 11, 24))
   }
 
-  let in1 = dpFactory.CreateInput props
-  let in2 = dpFactory.CreateInput props
-
-  Assert.True(obj.ReferenceEquals(in1.OnChange, in2.OnChange))
-  Assert.True(obj.ReferenceEquals(in1.OnOpenChange, in2.OnOpenChange))
-  Assert.True(obj.ReferenceEquals(in1.CreateCalendar, in2.CreateCalendar))
-  Assert.True(obj.ReferenceEquals(in1.ConfigurePopup, in2.ConfigurePopup))
-
-  for _ = 1 to 10 do
-    dpFactory.CreateInput props |> ignore
-
-  let beforeBytes = GC.GetAllocatedBytesForCurrentThread()
-  let _ = dpFactory.CreateInput props
-  let allocated = GC.GetAllocatedBytesForCurrentThread() - beforeBytes
-  Assert.Equal(0L, allocated)
-
-  in1.OnChange.Invoke(Nullable())
+  // The cell gives each event to the host cell through the host callback.
+  dpCell.Raise(dpEvent, MetroCalendarDatePickerEvent.ValueChanged ValueNone)
   Assert.True(picked.IsNone)
 
-  in1.OnChange.Invoke(Nullable(DateOnly(2027, 1, 15)))
+  dpCell.Raise(
+    dpEvent,
+    MetroCalendarDatePickerEvent.ValueChanged(ValueSome(DateOnly(2027, 1, 15)))
+  )
+
   Assert.Equal(ValueSome(DateOnly(2027, 1, 15)), picked)
 
-  in1.OnOpenChange.Invoke(true)
+  dpCell.Raise(dpEvent, MetroCalendarDatePickerEvent.OpenChanged true)
   Assert.True(isOpen)
 
-  in1.OnInvalid.Invoke("not-a-date")
+  dpCell.Raise(dpEvent, MetroCalendarDatePickerEvent.InvalidInput "not-a-date")
   Assert.Equal("not-a-date", invalidRaw)
 
-  // Verify both controls mount cleanly in a headless window under Metro theme.
+  // Both controls mount in a headless window under the Metro theme.
   use host = createHost(800, 500)
 
   let root =
     CaptureCell.create(fun () ->
       Container(FlexDirection = FlexDirection.Row, Gap = Length.Pixels 16.0)
         .Children(
-          calFactory.Mount(
+          Cell.Mount(
             "cal",
-            MetroCalendar.defaults(ValueSome(DateOnly(2026, 11, 24)))
+            MetroCalendar.defaults(ValueSome(DateOnly(2026, 11, 24))),
+            fun () -> calCell
           ),
-          dpFactory.Mount("cal-dp", props)
+          Cell.Mount("cal-dp", props, fun () -> dpCell)
         ))
 
   let window = Window(Root = root)
@@ -128,12 +114,8 @@ let ``MetroCalendarDatePicker caches delegates, handles clear and invalid events
   Assert.True(root.Builds >= 1)
 
 [<Fact>]
-let ``the calendar date picker builds its open popup``() =
-  let dpFactory =
-    MetroCalendarDatePicker.createFactory(function
-      | MetroCalendarDatePickerEvent.ValueChanged _ -> ()
-      | MetroCalendarDatePickerEvent.OpenChanged _ -> ()
-      | MetroCalendarDatePickerEvent.InvalidInput _ -> ())
+let ``the calendar date picker mounts an open popup``() =
+  let dpCell = MetroCalendarDatePicker.create ignore
 
   let props = {
     MetroCalendarDatePicker.defaults(ValueSome(DateOnly(2026, 11, 24))) with
@@ -141,23 +123,17 @@ let ``the calendar date picker builds its open popup``() =
         Today = ValueSome(DateOnly(2026, 11, 24))
   }
 
-  // The mounted cell reports the controlled open state through its input.
-  let input = dpFactory.CreateInput props
-  Assert.Equal(Nullable true, input.Open)
-
-  // The open popup is the only path that builds the nested calendar and runs
-  // ConfigurePopup and CreateCalendar. Mount open and pump frames: any build
-  // exception fails the test.
+  // The open popup builds the nested calendar. Mount open and pump frames:
+  // a build exception fails the test.
   use host = createHost(800, 500)
 
   let root =
     CaptureCell.create(fun () ->
-      Container().Children(dpFactory.Mount("cal-dp-open", props)))
+      Container().Children(Cell.Mount("cal-dp-open", props, fun () -> dpCell)))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 4)
 
-  Assert.Equal(Nullable true, input.Open)
   Assert.True(root.Builds >= 1)

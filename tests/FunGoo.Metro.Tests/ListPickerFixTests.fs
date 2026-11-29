@@ -52,26 +52,16 @@ let mountPicker
     input: MetroListPickerInput,
     onEvent: MetroListPickerEvent -> unit
   ) : CaptureCell * MetroListPickerCell =
-  let mutable pickerRef: MetroListPickerCell voption = ValueNone
-
-  let factory() =
-    let cell = MetroListPicker.create onEvent
-    pickerRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it.
+  let picker = MetroListPicker.create onEvent
 
   let root =
-    CaptureCell.create(fun () ->
-      MetroListPicker.mount("picker", input, factory))
+    CaptureCell.create(fun () -> Cell.Mount("picker", input, fun () -> picker))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 4)
-
-  let picker =
-    match pickerRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroListPickerCell to mount."
 
   (root, picker)
 
@@ -268,34 +258,25 @@ let ``changing SelectedId while the overlay is open updates the trigger label``
   use host = createHost(600, 400)
   let items = pickerItems 10
   let mutable selectedId = "i-1"
-  let mutable pickerRef: MetroListPickerCell voption = ValueNone
-
-  let factory() =
-    let cell = MetroListPicker.create(fun _ -> ())
-    pickerRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it.
+  let cell = MetroListPicker.create(fun _ -> ())
 
   let root =
     CaptureCell.create(fun () ->
-      MetroListPicker.mount(
+      Cell.Mount(
         "picker",
         {
           MetroListPicker.defaults(items, selectedId) with
               Mode = MetroListPickerMode.Overlay
               Open = true
         },
-        factory
+        fun () -> cell
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 4)
-
-  let cell =
-    match pickerRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroListPickerCell to mount."
 
   // The trigger shows the label of the selected item.
   let triggerLabel() =

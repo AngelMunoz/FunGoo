@@ -49,7 +49,8 @@ type MetroDatePickerRollerCell =
   /// Mounted year roller cell, or <c>ValueNone</c> before it mounts.
   abstract YearRoller: MetroLoopingSelectorCell voption
 
-  /// Gives one date change to the host cell through <c>InvokeInputCallback</c>,
+  /// Gives one date change to the host cell through
+  /// <c>InvokeInputCallback</c>,
   /// so the owner rule rebuilds the host cell.
   member Raise: callback: Action<DateOnly> * value: DateOnly -> unit
 
@@ -62,7 +63,8 @@ module MetroDatePickerRoller =
   /// <paramref name="value"/> spanning years <c>1950..2050</c>.
   val defaults: value: DateOnly -> MetroDatePickerRollerInput
 
-  /// Clamps <paramref name="year"/> to <c>1..9999</c>, <paramref name="month"/>
+  /// Clamps <paramref name="year"/> to <c>1..9999</c>, <paramref
+  /// name="month"/>
   /// to <c>1..12</c>, and <paramref name="day"/> to the last day of
   /// <paramref name="month"/>.
   val clampDate: year: int * month: int * day: int -> DateOnly
@@ -71,25 +73,13 @@ module MetroDatePickerRoller =
   /// to <paramref name="onChange"/> through <c>InvokeInputCallback</c>.
   val create: onChange: (DateOnly -> unit) -> MetroDatePickerRollerCell
 
-  /// Creates a reusable cell factory for <see cref="MetroDatePickerRollerCell"/>.
-  /// Cache the returned factory outside <c>Build</c>.
-  val createFactory:
-    onChange: (DateOnly -> unit) -> (unit -> MetroDatePickerRollerCell)
-
-  /// Mounts a <see cref="MetroDatePickerRollerCell"/> under stable
-  /// <paramref name="key"/> using the cached <paramref name="factory"/>.
-  val mount:
-    key: string *
-    input: MetroDatePickerRollerInput *
-    factory: (unit -> MetroDatePickerRollerCell) ->
-      Blob
-
 /// Data-only input snapshot for <see cref="MetroTimePickerRollerCell"/>.
 [<Struct; NoComparison>]
 type MetroTimePickerRollerInput = {
   /// Selected time of day.
   Value: TimeOnly
-  /// 12-hour or 24-hour presentation (<see cref="MetroClockFormat.TwentyFourHour"/>
+  /// 12-hour or 24-hour presentation (<see
+  /// cref="MetroClockFormat.TwentyFourHour"/>
   /// by default).
   Format: MetroClockFormat
   /// Step between selectable minutes (<c>1..30</c>; defaults to <c>1</c>).
@@ -122,7 +112,8 @@ type MetroTimePickerRollerCell =
   /// in 24-hour mode and before it mounts.
   abstract PeriodRoller: MetroLoopingSelectorCell voption
 
-  /// Gives one time change to the host cell through <c>InvokeInputCallback</c>,
+  /// Gives one time change to the host cell through
+  /// <c>InvokeInputCallback</c>,
   /// so the owner rule rebuilds the host cell.
   member Raise: callback: Action<TimeOnly> * value: TimeOnly -> unit
 
@@ -143,19 +134,6 @@ module MetroTimePickerRoller =
   /// to <paramref name="onChange"/> through <c>InvokeInputCallback</c>.
   val create: onChange: (TimeOnly -> unit) -> MetroTimePickerRollerCell
 
-  /// Creates a reusable cell factory for <see cref="MetroTimePickerRollerCell"/>.
-  /// Cache the returned factory outside <c>Build</c>.
-  val createFactory:
-    onChange: (TimeOnly -> unit) -> (unit -> MetroTimePickerRollerCell)
-
-  /// Mounts a <see cref="MetroTimePickerRollerCell"/> under stable
-  /// <paramref name="key"/> using the cached <paramref name="factory"/>.
-  val mount:
-    key: string *
-    input: MetroTimePickerRollerInput *
-    factory: (unit -> MetroTimePickerRollerCell) ->
-      Blob
-
 /// Data-only input snapshot for <see cref="MetroDatePickerCell"/>.
 [<Struct; NoComparison>]
 type MetroDatePickerInput = {
@@ -172,7 +150,8 @@ type MetroDatePickerInput = {
   MaxYear: int
   /// Optional field label rendered above the trigger button.
   Label: string voption
-  /// Optional placeholder text shown when <see cref="Value"/> is <c>ValueNone</c>.
+  /// Optional placeholder text shown when <see cref="Value"/> is
+  /// <c>ValueNone</c>.
   Placeholder: string voption
   /// Disables opening the picker when <c>true</c>.
   Disabled: bool
@@ -217,7 +196,8 @@ type MetroDatePickerCell =
   member Raise:
     callback: Action<MetroDatePickerEvent> * value: MetroDatePickerEvent -> unit
 
-/// Formatting helpers and cell constructors for <see cref="MetroDatePickerCell"/>.
+/// Formatting helpers and cell constructors for <see
+/// cref="MetroDatePickerCell"/>.
 [<RequireQualifiedAccess>]
 module MetroDatePicker =
 
@@ -231,19 +211,6 @@ module MetroDatePicker =
   /// Creates a <see cref="MetroDatePickerCell"/> delivering events to
   /// <paramref name="onEvent"/> through <c>InvokeInputCallback</c>.
   val create: onEvent: (MetroDatePickerEvent -> unit) -> MetroDatePickerCell
-
-  /// Creates a reusable cell factory for <see cref="MetroDatePickerCell"/>.
-  /// Cache the returned factory outside <c>Build</c>.
-  val createFactory:
-    onEvent: (MetroDatePickerEvent -> unit) -> (unit -> MetroDatePickerCell)
-
-  /// Mounts a <see cref="MetroDatePickerCell"/> under stable
-  /// <paramref name="key"/> using the cached <paramref name="factory"/>.
-  val mount:
-    key: string *
-    input: MetroDatePickerInput *
-    factory: (unit -> MetroDatePickerCell) ->
-      Blob
 
 /// Data-only input snapshot for <see cref="MetroTimePickerCell"/>.
 [<Struct; NoComparison>]
@@ -261,7 +228,8 @@ type MetroTimePickerInput = {
   MinuteIncrement: int
   /// Optional field label rendered above the trigger button.
   Label: string voption
-  /// Optional placeholder text shown when <see cref="Value"/> is <c>ValueNone</c>.
+  /// Optional placeholder text shown when <see cref="Value"/> is
+  /// <c>ValueNone</c>.
   Placeholder: string voption
   /// Disables opening the picker when <c>true</c>.
   Disabled: bool
@@ -306,6 +274,34 @@ type MetroTimePickerCell =
   member Raise:
     callback: Action<MetroTimePickerEvent> * value: MetroTimePickerEvent -> unit
 
+/// Static builder for a time picker. <c>mount</c> makes the
+/// <see cref="MetroTimePickerInput"/> record from its parameters. Then
+/// <c>mount</c>
+/// calls <c>Cell.Mount</c> with <c>MetroTimePicker.create</c>.
+[<Sealed; AbstractClass>]
+type MetroTimePicker =
+  /// Mounts a time picker under <paramref name="key"/>.
+  /// The picker gives each event to <paramref name="onEvent"/>. The host owns
+  /// the value and the open state, so update the data after each event and
+  /// rebuild the owner cell. A parameter <paramref name="value"/> that is not
+  /// set shows an empty picker.
+  /// A parameter that the host does not set keeps the value of
+  /// <c>MetroTimePicker.defaults</c>.
+  static member inline mount:
+    key: string *
+    [<InlineIfLambda>] onEvent: (MetroTimePickerEvent -> unit) *
+    [<Struct>] ?value: (TimeOnly) *
+    [<Struct>] ?isOpen: (bool) *
+    [<Struct>] ?fallbackTime: (TimeOnly) *
+    ?label: (string) *
+    ?placeholder: (string) *
+    [<Struct>] ?disabled: (bool) *
+    [<Struct>] ?width: (Length) *
+    ?accessibilityName: (string) *
+    [<Struct>] ?format: (MetroClockFormat) *
+    [<Struct>] ?minuteIncrement: (int) ->
+      Blob
+
 /// Cell constructors for <see cref="MetroTimePickerCell"/>.
 [<RequireQualifiedAccess>]
 module MetroTimePicker =
@@ -318,15 +314,76 @@ module MetroTimePicker =
   /// <paramref name="onEvent"/> through <c>InvokeInputCallback</c>.
   val create: onEvent: (MetroTimePickerEvent -> unit) -> MetroTimePickerCell
 
-  /// Creates a reusable cell factory for <see cref="MetroTimePickerCell"/>.
-  /// Cache the returned factory outside <c>Build</c>.
-  val createFactory:
-    onEvent: (MetroTimePickerEvent -> unit) -> (unit -> MetroTimePickerCell)
-
-  /// Mounts a <see cref="MetroTimePickerCell"/> under stable
-  /// <paramref name="key"/> using the cached <paramref name="factory"/>.
-  val mount:
+/// Static builder for a date roller. <c>mount</c> makes the
+/// <see cref="MetroDatePickerRollerInput"/> record from its parameters. Then
+/// <c>mount</c> calls
+/// <c>Cell.Mount</c> with <c>MetroDatePickerRoller.create</c>.
+[<Sealed; AbstractClass>]
+type MetroDatePickerRoller =
+  /// Mounts a date roller under <paramref name="key"/>.
+  /// The roller gives each date change to <paramref name="onChange"/>. The
+  /// host owns the value, so update the data after each change and rebuild the
+  /// owner cell.
+  /// A parameter that the host does not set keeps the value of
+  /// <c>MetroDatePickerRoller.defaults</c>.
+  static member inline mount:
     key: string *
-    input: MetroTimePickerInput *
-    factory: (unit -> MetroTimePickerCell) ->
+    [<InlineIfLambda>] onChange: (DateOnly -> unit) *
+    value: (DateOnly) *
+    [<Struct>] ?minYear: (int) *
+    [<Struct>] ?maxYear: (int) *
+    ?label: (string) *
+    [<Struct>] ?disabled: (bool) *
+    ?accessibilityName: (string) ->
+      Blob
+
+/// Static builder for a time roller. <c>mount</c> makes the
+/// <see cref="MetroTimePickerRollerInput"/> record from its parameters. Then
+/// <c>mount</c> calls
+/// <c>Cell.Mount</c> with <c>MetroTimePickerRoller.create</c>.
+[<Sealed; AbstractClass>]
+type MetroTimePickerRoller =
+  /// Mounts a time roller under <paramref name="key"/>.
+  /// The roller gives each time change to <paramref name="onChange"/>. The
+  /// host owns the value, so update the data after each change and rebuild the
+  /// owner cell.
+  /// A parameter that the host does not set keeps the value of
+  /// <c>MetroTimePickerRoller.defaults</c>.
+  static member inline mount:
+    key: string *
+    [<InlineIfLambda>] onChange: (TimeOnly -> unit) *
+    value: (TimeOnly) *
+    [<Struct>] ?format: (MetroClockFormat) *
+    [<Struct>] ?minuteIncrement: (int) *
+    ?label: (string) *
+    [<Struct>] ?disabled: (bool) *
+    ?accessibilityName: (string) ->
+      Blob
+
+/// Static builder for a date picker. <c>mount</c> makes the
+/// <see cref="MetroDatePickerInput"/> record from its parameters. Then
+/// <c>mount</c> calls
+/// <c>Cell.Mount</c> with <c>MetroDatePicker.create</c>.
+[<Sealed; AbstractClass>]
+type MetroDatePicker =
+  /// Mounts a date picker under <paramref name="key"/>.
+  /// The picker gives each event to <paramref name="onEvent"/>. The host owns
+  /// the value and the open state, so update the data after each event and
+  /// rebuild the owner cell. A parameter <paramref name="value"/> that is not
+  /// set shows an empty picker.
+  /// A parameter that the host does not set keeps the value of
+  /// <c>MetroDatePicker.defaults</c>.
+  static member inline mount:
+    key: string *
+    [<InlineIfLambda>] onEvent: (MetroDatePickerEvent -> unit) *
+    [<Struct>] ?value: (DateOnly) *
+    [<Struct>] ?isOpen: (bool) *
+    [<Struct>] ?fallbackDate: (DateOnly) *
+    ?label: (string) *
+    ?placeholder: (string) *
+    [<Struct>] ?disabled: (bool) *
+    [<Struct>] ?width: (Length) *
+    ?accessibilityName: (string) *
+    [<Struct>] ?minYear: (int) *
+    [<Struct>] ?maxYear: (int) ->
       Blob

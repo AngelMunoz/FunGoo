@@ -46,7 +46,7 @@ module AppBarPartInternals =
 
   let buildCircleButton
     (args: CircleButtonArgs, onActivate: unit -> unit)
-    : Blob =
+    : Button =
     let theme = Metro.read()
     let p = theme.Palette
     let labelText = if isNull args.Label then "" else args.Label
@@ -194,7 +194,8 @@ module AppBarPartInternals =
         )
       )
 
-    btn :> Blob
+    btn
+
 
 [<RequireQualifiedAccess>]
 module MetroAppBarButton =
@@ -213,7 +214,7 @@ module MetroAppBarButton =
         Compact = true
   }
 
-  let build(props: MetroAppBarButtonProps, onClick: unit -> unit) : Blob =
+  let create(props: MetroAppBarButtonProps, onClick: unit -> unit) : Button =
     AppBarPartInternals.buildCircleButton(
       {
         Label = props.Label
@@ -223,6 +224,30 @@ module MetroAppBarButton =
         MenuItem = props.MenuItem
         Disabled = props.Disabled
         AccessibilityName = props.AccessibilityName
+      },
+      onClick
+    )
+
+
+[<Sealed; AbstractClass>]
+type MetroAppBarButton =
+  static member inline build
+    (
+      [<InlineIfLambda>] onClick: unit -> unit,
+      label: string,
+      iconName: string,
+      [<Struct>] ?compact: bool,
+      [<Struct>] ?menuItem: bool,
+      [<Struct>] ?disabled: bool,
+      ?accessibilityName: string
+    ) : Button =
+    MetroAppBarButton.create(
+      {
+        MetroAppBarButton.defaults(label, iconName) with
+            Compact = ValueOption.defaultValue false compact
+            MenuItem = ValueOption.defaultValue false menuItem
+            Disabled = ValueOption.defaultValue false disabled
+            AccessibilityName = accessibilityName |> Option.toValueOption
       },
       onClick
     )
@@ -242,7 +267,7 @@ module MetroAppBarToggleButton =
     AccessibilityName = ValueNone
   }
 
-  let build(props: MetroAppBarToggleProps, onChange: bool -> unit) : Blob =
+  let create(props: MetroAppBarToggleProps, onChange: bool -> unit) : Button =
     let nextState = not props.Checked
 
     AppBarPartInternals.buildCircleButton(
@@ -258,10 +283,35 @@ module MetroAppBarToggleButton =
       fun () -> onChange nextState
     )
 
+
+[<Sealed; AbstractClass>]
+type MetroAppBarToggleButton =
+  static member inline build
+    (
+      [<InlineIfLambda>] onChange: bool -> unit,
+      label: string,
+      iconName: string,
+      isChecked: bool,
+      [<Struct>] ?compact: bool,
+      [<Struct>] ?menuItem: bool,
+      [<Struct>] ?disabled: bool,
+      ?accessibilityName: string
+    ) : Button =
+    MetroAppBarToggleButton.create(
+      {
+        MetroAppBarToggleButton.defaults(label, iconName, isChecked) with
+            Compact = ValueOption.defaultValue false compact
+            MenuItem = ValueOption.defaultValue false menuItem
+            Disabled = ValueOption.defaultValue false disabled
+            AccessibilityName = accessibilityName |> Option.toValueOption
+      },
+      onChange
+    )
+
 [<RequireQualifiedAccess>]
 module MetroAppBarSeparator =
 
-  let build(visible: bool) : Blob =
+  let create(visible: bool) : Container =
     let theme = Metro.read()
     let p = theme.Palette
 
@@ -282,6 +332,5 @@ module MetroAppBarSeparator =
           BackgroundColor = p.Border
         )
       )
-    :> Blob
 
-  let standard() : Blob = build true
+  let standard() : Container = create true

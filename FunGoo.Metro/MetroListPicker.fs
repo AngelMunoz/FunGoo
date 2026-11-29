@@ -931,15 +931,38 @@ module MetroListPicker =
     self <- ValueSome cell
     cell
 
-  let createFactory
-    (onEvent: MetroListPickerEvent -> unit)
-    : unit -> MetroListPickerCell =
-    fun () -> create onEvent
-
-  let mount
+[<Sealed; AbstractClass>]
+type MetroListPicker =
+  static member inline mount
     (
       key: string,
-      input: MetroListPickerInput,
-      factory: unit -> MetroListPickerCell
+      [<InlineIfLambda>] onEvent: (MetroListPickerEvent -> unit),
+      items: MetroListPickerItem array,
+      ?selectedId: string,
+      [<Struct>] ?isOpen: bool,
+      [<Struct>] ?mode: MetroListPickerMode,
+      ?header: string,
+      ?title: string,
+      ?placeholder: string,
+      [<Struct>] ?disabled: bool,
+      [<Struct>] ?width: Length,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
     ) : Blob =
-    Cell.Mount<MetroListPickerInput, MetroListPickerCell>(key, input, factory)
+    Cell.Mount<MetroListPickerInput, MetroListPickerCell>(
+      key,
+      {
+        MetroListPicker.defaults(items, Option.defaultValue "" selectedId) with
+            Open = ValueOption.defaultValue false isOpen
+            Mode = ValueOption.defaultValue MetroListPickerMode.Auto mode
+            Header = header |> Option.toValueOption
+            Title = title |> Option.toValueOption
+            Placeholder = placeholder |> Option.toValueOption
+            Disabled = ValueOption.defaultValue false disabled
+            Width = width
+            AccessibilityName = accessibilityName |> Option.toValueOption
+            Animation =
+              ValueOption.defaultValue MetroAnimation.Default animation
+      },
+      fun () -> MetroListPicker.create onEvent
+    )

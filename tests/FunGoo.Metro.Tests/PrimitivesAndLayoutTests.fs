@@ -209,26 +209,27 @@ let ``MetroPrimitives build Icon, Border, Expander, Image fallback, PersonPictur
     CaptureCell.create(fun () ->
       let exp =
         MetroExpander.build(
-          MetroExpander.defaults("Details", expanded),
+          MetroText.body "Hidden body",
           (fun next -> expanded <- next),
-          MetroText.body "Hidden body"
+          "Details",
+          expanded
         )
 
       let rich =
-        MetroRichTextBlock.build {
-          MetroRichTextBlock.defaults [|
+        MetroRichTextBlock.build(
+          [|
             MetroRichTextBlock.bold "Bold "
             MetroRichTextBlock.italic "Italic "
             MetroRichTextBlock.accent "Link "
             MetroRichTextBlock.code "let x = 1"
-          |] with
-              Selectable = true
-              MaxLines = ValueSome 2
-              TrimEllipsis = true
-        }
+          |],
+          selectable = true,
+          maxLines = 2,
+          trimEllipsis = true
+        )
 
       let fallbackImg =
-        MetroImage.buildWithFallback(
+        MetroImage.create(
           {
             MetroImage.defaults ValueNone with
                 Width = ValueSome(Length.Pixels 48.0)
@@ -243,17 +244,16 @@ let ``MetroPrimitives build Icon, Border, Expander, Image fallback, PersonPictur
         )
 
       MetroBorder.build(
-        MetroBorder.defaults(),
         Container(
           FlexDirection = FlexDirection.Column,
           Gap = Length.Pixels 8.0
         )
           .Children(
-            MetroIcon.sized("bolt", MetroIconSize.Large) |> MetroIcon.build,
-            MetroPersonPicture.build {
-              MetroPersonPicture.defaults "Ada Lovelace" with
-                  Presence = MetroPresence.Available
-            },
+            MetroIcon.build("bolt", size = MetroIconSize.Large),
+            MetroPersonPicture.build(
+              "Ada Lovelace",
+              presence = MetroPresence.Available
+            ),
             rich,
             fallbackImg,
             exp
@@ -289,20 +289,18 @@ let ``MetroVariableSizedWrapGrid packs multi-span cells in Horizontal and Vertic
 
   let root =
     CaptureCell.create(fun () ->
-      let args = {
-        MetroVariableSizedWrapGrid.defaults(50.0, 40.0, spans) with
-            Orientation = orientation
-            Gap = 10.0
-            MaximumRowsOrColumns = ValueSome 4
-      }
-
       MetroVariableSizedWrapGrid.build(
-        args,
         [|
           Container(Handle = h0) :> Blob
           Container(Handle = h1) :> Blob
           Container(Handle = h2) :> Blob
-        |]
+        |],
+        50.0,
+        40.0,
+        spans,
+        orientation = orientation,
+        gap = 10.0,
+        maximumRowsOrColumns = 4
       ))
 
   let window = Window(Root = root)
@@ -380,34 +378,24 @@ let ``MetroViewbox computeScale honors Stretch and StretchDirection modes and Me
   Assert.Equal(1.0, dy, 3)
 
   use host = createHost(300, 150)
-  let mutable vbRef: MetroViewboxCell voption = ValueNone
-
-  let factory() =
-    let c =
-      MetroViewbox.create(fun () ->
-        Container(Width = Length.Pixels 100.0, Height = Length.Pixels 50.0)
-        :> Blob)
-
-    vbRef <- ValueSome c
-    c
+  // The host keeps the cell.
+  let vb =
+    MetroViewbox.createCell(fun () ->
+      Container(Width = Length.Pixels 100.0, Height = Length.Pixels 50.0)
+      :> Blob)
 
   let root =
     CaptureCell.create(fun () ->
-      MetroViewbox.mount(
+      Cell.Mount(
         "vb",
         MetroViewbox.inputDefaults(LayoutSize(100.0, 50.0)),
-        factory
+        fun () -> vb
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 4)
-
-  let vb =
-    match vbRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroViewboxCell."
 
   Assert.Equal(3.0, vb.ScaleX, 2)
   Assert.Equal(3.0, vb.ScaleY, 2)
@@ -647,20 +635,16 @@ let ``a rich text block with the Badge role has the badge transform and a header
   let root =
     CaptureCell.create(fun () ->
       badge <-
-        MetroRichTextBlock.build {
-          MetroRichTextBlock.defaults [|
-            MetroRichTextBlock.plain "badge text"
-          |] with
-              Role = MetroTextRole.Badge
-        }
+        MetroRichTextBlock.build(
+          [| MetroRichTextBlock.plain "badge text" |],
+          role = MetroTextRole.Badge
+        )
 
       header <-
-        MetroRichTextBlock.build {
-          MetroRichTextBlock.defaults [|
-            MetroRichTextBlock.plain "Section title"
-          |] with
-              Role = MetroTextRole.Header
-        }
+        MetroRichTextBlock.build(
+          [| MetroRichTextBlock.plain "Section title" |],
+          role = MetroTextRole.Header
+        )
 
       Container().Children(badge, header) :> Blob)
 
@@ -703,25 +687,21 @@ let ``a NaN fallback and a very small content give a finite scale``() =
   // A mounted responsive viewbox renders with a NaN fallback size and with a
   // very small fallback size, and each build throws no exception. The child
   // has no size, so the fallback content size stays in use.
-  let mountWith(fallbackW: float, fallbackH: float) : MetroViewboxCell =
+  let mountResponsive(fallbackW: float, fallbackH: float) : MetroViewboxCell =
     use host = createHost(300, 150)
-    let mutable vbRef: MetroViewboxCell voption = ValueNone
-
-    let factory() =
-      let c = MetroViewbox.create(fun () -> Container() :> Blob)
-      vbRef <- ValueSome c
-      c
+    // The host keeps the cell.
+    let vb = MetroViewbox.createCell(fun () -> Container() :> Blob)
 
     let root =
       CaptureCell.create(fun () ->
-        MetroViewbox.mount(
+        Cell.Mount(
           "vb",
           {
             MetroViewbox.inputDefaults(LayoutSize(100.0, 50.0)) with
                 FallbackContentWidth = fallbackW
                 FallbackContentHeight = fallbackH
           },
-          factory
+          fun () -> vb
         ))
 
     let window = Window(Root = root)
@@ -729,11 +709,9 @@ let ``a NaN fallback and a very small content give a finite scale``() =
     window.Attach(host) |> ignore
     pumpFrames(host, 4)
 
-    match vbRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroViewboxCell."
+    vb
 
-  let nanBox = mountWith(Double.NaN, Double.NaN)
+  let nanBox = mountResponsive(Double.NaN, Double.NaN)
 
   Assert.True(
     Double.IsFinite nanBox.ScaleX,
@@ -745,7 +723,7 @@ let ``a NaN fallback and a very small content give a finite scale``() =
     $"Expected a finite scale, got {nanBox.ScaleY}."
   )
 
-  let tinyBox = mountWith(1.0e-40, 1.0e-40)
+  let tinyBox = mountResponsive(1.0e-40, 1.0e-40)
   Assert.Equal(1.0, tinyBox.ScaleX, 3)
   Assert.Equal(1.0, tinyBox.ScaleY, 3)
 
@@ -877,10 +855,10 @@ let ``a person picture with an image and a name builds no initials``() =
 
   let root =
     CaptureCell.create(fun () ->
-      MetroPersonPicture.build {
-        MetroPersonPicture.defaults "Ada Lovelace" with
-            Source = ValueSome(source :> ImageSourceProvider)
-      })
+      MetroPersonPicture.build(
+        "Ada Lovelace",
+        source = (source :> ImageSourceProvider)
+      ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
@@ -906,39 +884,30 @@ let ``a huge content size gives a finite result``() =
   Assert.True(Double.IsFinite sy, $"Expected a finite scale, got {sy}.")
 
   // The stateless build accepts the size without an exception.
-  MetroViewbox.build(props, Container() :> Blob) |> ignore
+  MetroViewbox.create(props, Container() :> Blob) |> ignore
 
   // The mounted responsive viewbox builds with a huge fallback content size
   // and gives finite metrics.
   use host = createHost(100, 100)
-  let mutable vbRef: MetroViewboxCell voption = ValueNone
-
-  let factory() =
-    let c = MetroViewbox.create(fun () -> Container() :> Blob)
-    vbRef <- ValueSome c
-    c
+  // The host keeps the cell.
+  let vb = MetroViewbox.createCell(fun () -> Container() :> Blob)
 
   let root =
     CaptureCell.create(fun () ->
-      MetroViewbox.mount(
+      Cell.Mount(
         "vb",
         {
           MetroViewbox.inputDefaults(LayoutSize(100.0, 100.0)) with
               FallbackContentWidth = 1.0e300
               FallbackContentHeight = 1.0e300
         },
-        factory
+        fun () -> vb
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 4)
-
-  let vb =
-    match vbRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroViewboxCell."
 
   Assert.True(
     Double.IsFinite vb.ScaleX,
@@ -961,10 +930,10 @@ let ``a person picture with a presence states it in the accessible name``() =
 
   let root =
     CaptureCell.create(fun () ->
-      MetroPersonPicture.build {
-        MetroPersonPicture.defaults "Ada Lovelace" with
-            Presence = MetroPresence.Available
-      })
+      MetroPersonPicture.build(
+        "Ada Lovelace",
+        presence = MetroPresence.Available
+      ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
@@ -980,12 +949,12 @@ let ``a person picture with a presence states it in the accessible name``() =
 
 [<Fact>]
 let ``build skips a null item``() =
-  let args = MetroVariableSizedWrapGrid.defaults(50.0, 40.0, [||])
-
   let tree =
     MetroVariableSizedWrapGrid.build(
-      args,
-      [| Container() :> Blob; null; Container() :> Blob |]
+      [| Container() :> Blob; null; Container() :> Blob |],
+      50.0,
+      40.0,
+      [||]
     )
 
   Assert.Equal(2, childCount tree)
@@ -994,37 +963,28 @@ let ``build skips a null item``() =
 let ``a child with a percentage size has no size in the responsive viewbox``() =
   use host = createHost(300, 150)
   let h = ElementHandle()
-  let mutable vbRef: MetroViewboxCell voption = ValueNone
-
-  let factory() =
-    let c =
-      MetroViewbox.create(fun () ->
-        Container(
-          Handle = h,
-          Width = Length.Percent 50.0,
-          Height = Length.Percent 50.0
-        )
-        :> Blob)
-
-    vbRef <- ValueSome c
-    c
+  // The host keeps the cell.
+  let vb =
+    MetroViewbox.createCell(fun () ->
+      Container(
+        Handle = h,
+        Width = Length.Percent 50.0,
+        Height = Length.Percent 50.0
+      )
+      :> Blob)
 
   let root =
     CaptureCell.create(fun () ->
-      MetroViewbox.mount(
+      Cell.Mount(
         "vb",
         MetroViewbox.inputDefaults(LayoutSize(100.0, 50.0)),
-        factory
+        fun () -> vb
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 4)
-
-  match vbRef with
-  | ValueSome _ -> ()
-  | ValueNone -> failwith "Expected MetroViewboxCell."
 
   // The percentage child has no natural size: the limit that the
   // MetroLayout signature states.
@@ -1052,25 +1012,20 @@ let ``MetroImage renders Placeholder for no source and keeps present sources``
     CaptureCell.create(fun () ->
       Container()
         .Children(
-          MetroImage.build {
-            MetroImage.defaults ValueNone with
-                Placeholder = ValueSome(Container(Key = "img-ph") :> Blob)
-                Fallback = ValueSome(Container(Key = "img-fb") :> Blob)
-          },
-          MetroImage.build {
-            MetroImage.defaults ValueNone with
-                Fallback = ValueSome(Container(Key = "img-fb-only") :> Blob)
-          },
-          MetroImage.build {
-            MetroImage.defaults(ValueSome(source :> ImageSourceProvider)) with
-                Placeholder = ValueSome(Container(Key = "img-src-ph") :> Blob)
-                Fallback = ValueSome(Container(Key = "img-src-fb") :> Blob)
-          },
-          MetroImage.build {
-            MetroImage.defaults ValueNone with
-                Width = ValueSome(Length.Pixels 48.0)
-                Height = ValueSome(Length.Pixels 48.0)
-          }
+          MetroImage.build(
+            placeholder = Container(Key = "img-ph"),
+            fallback = Container(Key = "img-fb")
+          ),
+          MetroImage.build(fallback = Container(Key = "img-fb-only")),
+          MetroImage.build(
+            source :> ImageSourceProvider,
+            placeholder = Container(Key = "img-src-ph"),
+            fallback = Container(Key = "img-src-fb")
+          ),
+          MetroImage.build(
+            width = Length.Pixels 48.0,
+            height = Length.Pixels 48.0
+          )
         ))
 
   let window = Window(Root = root)

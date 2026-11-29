@@ -54,12 +54,6 @@ type MetroTreeViewCell() =
     =
     this.InvokeInputCallback(callback, value)
 
-type IMetroTreeViewFactory =
-
-  abstract CreateInput: props: MetroTreeViewProps -> TreeViewInput
-
-  abstract Mount: key: string * props: MetroTreeViewProps -> Blob
-
 [<RequireQualifiedAccess>]
 module MetroTreeView =
 
@@ -617,8 +611,6 @@ module MetroTreeView =
     let cell = {
       new MetroTreeViewCell() with
 
-
-
         override _.View = viewOf ctx
 
         override this.Build(input) : Blob =
@@ -634,25 +626,46 @@ module MetroTreeView =
     state.Owner <- ValueSome cell
     cell
 
-  let mountCell
-    (shared: FactoryState, key: string, props: MetroTreeViewProps)
-    : Blob =
-    Cell.Mount<MetroTreeViewProps, MetroTreeViewCell>(
-      key,
-      props,
-      fun () -> createWith shared
-    )
-
   let create(onEvent: MetroTreeViewEvent -> unit) : MetroTreeViewCell =
     createWith(freshShared onEvent)
 
-  let createFactory
-    (onEvent: MetroTreeViewEvent -> unit)
-    : IMetroTreeViewFactory =
-    let shared = freshShared onEvent
-
-    {
-      new IMetroTreeViewFactory with
-        member _.CreateInput(props) = createInput(shared, props)
-        member _.Mount(key, props) = mountCell(shared, key, props)
-    }
+[<Sealed; AbstractClass>]
+type MetroTreeView =
+  static member inline mount
+    (
+      [<InlineIfLambda>] onEvent: MetroTreeViewEvent -> unit,
+      key: string,
+      nodes: MetroTreeNode array,
+      ?selectedIds: string array,
+      ?expandedIds: string array,
+      [<Struct>] ?mode: MetroTreeSelectionMode,
+      [<Struct>] ?rowHeight: float,
+      [<Struct>] ?width: Length,
+      [<Struct>] ?height: Length,
+      [<Struct>] ?disabled: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?indent: float,
+      [<Struct>] ?animation: MetroAnimation
+    ) : Blob =
+    Cell.Mount<MetroTreeViewProps, MetroTreeViewCell>(
+      key,
+      {
+        MetroTreeView.defaults(nodes) with
+            SelectedIds = Option.defaultValue Array.empty selectedIds
+            ExpandedIds = Option.defaultValue Array.empty expandedIds
+            Mode = ValueOption.defaultValue MetroTreeSelectionMode.Single mode
+            RowHeight =
+              ValueOption.defaultValue
+                MetroTreeView.defaultRowHeightPx
+                rowHeight
+            Width = width
+            Height = height
+            Disabled = ValueOption.defaultValue false disabled
+            AccessibilityName = accessibilityName |> Option.toValueOption
+            Indent =
+              ValueOption.defaultValue MetroTreeView.defaultIndentPx indent
+            Animation =
+              ValueOption.defaultValue MetroAnimation.Default animation
+      },
+      fun () -> MetroTreeView.create onEvent
+    )

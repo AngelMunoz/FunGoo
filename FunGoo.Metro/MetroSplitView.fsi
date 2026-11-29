@@ -68,7 +68,7 @@ type MetroSplitViewCell =
   /// Dismisses an open overlay pane through the host callback.
   abstract DismissOverlay: unit -> unit
 
-/// Metro split-view builder and retained cell factory.
+/// Helpers for the Metro split view.
 [<RequireQualifiedAccess>]
 module MetroSplitView =
 
@@ -82,28 +82,36 @@ module MetroSplitView =
   /// its own <c>Build</c>. A Blob callback that either function creates
   /// belongs to this cell, so the owner rule rebuilds this cell and not the
   /// host. When such a callback changes the state of the host, it must also
-  /// rebuild the host.
+  /// rebuild the host. The cell reads its input at each mount and at each
+  /// build. A host that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, input, fun () -> cell)</c>.
   val create:
     onOpenChange: (bool -> unit) *
     renderPane: (unit -> Blob) *
     renderContent: (unit -> Blob) ->
       MetroSplitViewCell
 
-  /// Creates a reusable mount factory for <see cref="MetroSplitViewCell"/>.
-  /// The cell calls <paramref name="renderPane"/> and
-  /// <paramref name="renderContent"/> inside its own <c>Build</c>. A Blob
-  /// callback that either function creates belongs to this cell, so the owner
-  /// rule rebuilds this cell and not the host. When such a callback changes
-  /// the state of the host, it must also rebuild the host.
-  val createFactory:
-    onOpenChange: (bool -> unit) *
-    renderPane: (unit -> Blob) *
-    renderContent: (unit -> Blob) ->
-      (unit -> MetroSplitViewCell)
-
+/// Static form of the <see cref="MetroSplitViewCell"/>. `mount` takes the
+/// data of a common call as direct arguments and calls `MetroSplitView.create`
+/// in the module.
+[<Sealed; AbstractClass>]
+type MetroSplitView =
   /// Mounts a <see cref="MetroSplitViewCell"/> under <paramref name="key"/>.
-  val mount:
+  /// The cell calls <paramref name="renderPane"/> and
+  /// <paramref name="renderContent"/> inside its own <c>Build</c>. An
+  /// optional argument that the host does not supply keeps the value of
+  /// <c>MetroSplitView.defaults</c>.
+  static member inline mount:
     key: string *
-    input: MetroSplitViewInput *
-    factory: (unit -> MetroSplitViewCell) ->
+    [<InlineIfLambda>] onOpenChange: (bool -> unit) *
+    [<InlineIfLambda>] renderPane: (unit -> Blob) *
+    [<InlineIfLambda>] renderContent: (unit -> Blob) *
+    isOpen: bool *
+    [<Struct>] ?displayMode: MetroSplitViewMode *
+    [<Struct>] ?panePlacement: MetroSplitViewPlacement *
+    [<Struct>] ?openPaneLength: float *
+    [<Struct>] ?compactPaneLength: float *
+    [<Struct>] ?lightDismissOverlay: bool *
+    ?accessibilityName: string *
+    [<Struct>] ?animation: MetroAnimation ->
       Blob

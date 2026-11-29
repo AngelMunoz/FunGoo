@@ -68,7 +68,7 @@ module MetroText =
     HeadingLevel = ValueNone
   }
 
-  let build(props: MetroTextProps) : Text =
+  let create(props: MetroTextProps) : Text =
     props.HeadingLevel
     |> ValueOption.iter(fun level ->
       if level < 1 || level > 6 then
@@ -119,32 +119,59 @@ module MetroText =
       Accessibility = accessibility
     )
 
+
   let inline hero(content: string) : Text =
-    build(defaults(content, MetroTextRole.Hero))
+    create(defaults(content, MetroTextRole.Hero))
 
   let inline title(content: string) : Text =
-    build(defaults(content, MetroTextRole.Title))
+    create(defaults(content, MetroTextRole.Title))
 
   let inline header(content: string) : Text =
-    build(defaults(content, MetroTextRole.Header))
+    create(defaults(content, MetroTextRole.Header))
 
   let inline subheader(content: string) : Text =
-    build(defaults(content, MetroTextRole.Subheader))
+    create(defaults(content, MetroTextRole.Subheader))
 
   let inline subtitle(content: string) : Text =
-    build(defaults(content, MetroTextRole.Subtitle))
+    create(defaults(content, MetroTextRole.Subtitle))
 
   let inline body(content: string) : Text =
-    build(defaults(content, MetroTextRole.Body))
+    create(defaults(content, MetroTextRole.Body))
 
   let inline secondary(content: string) : Text =
-    build {
+    create {
       defaults(content, MetroTextRole.Body) with
           Tone = MetroTextTone.Secondary
     }
 
   let inline caption(content: string) : Text =
-    build(defaults(content, MetroTextRole.Caption))
+    create(defaults(content, MetroTextRole.Caption))
 
   let inline badge(content: string) : Text =
-    build(defaults(content, MetroTextRole.Badge))
+    create(defaults(content, MetroTextRole.Badge))
+
+
+
+[<Sealed; AbstractClass>]
+type MetroText =
+
+  static member inline build
+    (
+      content: string,
+      role: MetroTextRole,
+      [<Struct>] ?tone: MetroTextTone,
+      [<Struct>] ?maxLines: int,
+      [<Struct>] ?wrap: TextWrap,
+      [<Struct>] ?trimming: TextTrimming,
+      [<Struct>] ?headingLevel: int
+    ) : Text =
+    MetroText.create(
+      {
+        MetroText.defaults(content, role) with
+            Tone = tone |> ValueOption.defaultValue MetroTextTone.Primary
+            MaxLines = ValueOption.defaultValue 0 maxLines
+            Wrap = ValueOption.defaultValue TextWrap.Wrap wrap
+            Trimming = ValueOption.defaultValue TextTrimming.None trimming
+            HeadingLevel = headingLevel
+      }
+    )

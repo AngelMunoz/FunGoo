@@ -24,12 +24,6 @@ type HubCallbacks = {
   MailOpened: unit -> unit
 }
 
-/// The factories of the cycling tiles of the start section.
-type TileFactories =
-  (unit -> MetroLiveTileCell) *
-  (unit -> MetroCycleTileCell) *
-  (unit -> MetroFlipTileCell)
-
 let hubSections = [|
   {
     Id = "start"
@@ -139,101 +133,87 @@ let tapCycleTile(cb: HubCallbacks) : unit = cb.TileOpened "cycle"
 let tapFlipTile(cb: HubCallbacks) : unit = cb.TileOpened "flip"
 
 /// The start section of the hub: the live tile and six iconic tiles.
-let startTiles
-  (
-    data: HubData,
-    cb: HubCallbacks,
-    liveFactory: unit -> MetroLiveTileCell,
-    cycleFactory: unit -> MetroCycleTileCell,
-    flipFactory: unit -> MetroFlipTileCell
-  ) : Blob =
+let startTiles(data: HubData, cb: HubCallbacks) : Blob =
   Container(Layout = tileGrid)
     .Children(
       MetroLiveTile.mount(
         "gallery-live-tile",
-        MetroLiveTile.defaults liveFaces,
-        liveFactory
+        (fun () -> tapLiveTile cb),
+        liveFaces
       ),
       MetroCycleTile.mount(
         "gallery-cycle-tile",
         // The secondary cycler runs calmer than the telemetry live tile, so
         // the two cycling tiles do not fight on the start section. It stays
         // medium: a second wide tile pushes the small tiles out of the frame.
-        {
-          MetroCycleTile.defaults cycleFaces with
-              IntervalMs = 6000.0
-        },
-        cycleFactory
+        (fun () -> tapCycleTile cb),
+        cycleFaces,
+        intervalMs = 6000.0
       ),
       MetroFlipTile.mount(
         "gallery-flip-tile",
-        MetroFlipTile.defaults(flipFront, flipBack),
-        flipFactory
+        (fun () -> tapFlipTile cb),
+        flipFront,
+        flipBack
       ),
       MetroTilt.mount(
         "tile-mail",
         MetroIconicTile.build(
-          {
-            MetroIconicTile.defaults("Mail", "mail") with
-                Count = ValueSome data.MailCount
-                Size = MetroTileSize.Medium
-          },
-          fun () -> openMailTile cb
+          (fun () -> openMailTile cb),
+          "Mail",
+          "mail",
+          count = data.MailCount,
+          size = MetroTileSize.Medium
         )
       ),
       MetroTilt.mount(
         "tile-calendar",
         MetroIconicTile.build(
-          {
-            MetroIconicTile.defaults("Calendar", "calendar_today") with
-                Size = MetroTileSize.Small
-                AccentOverride = ValueSome(Color.Rgb(0, 163, 0))
-          },
-          fun () -> openTile(cb, "Calendar")
+          (fun () -> openTile(cb, "Calendar")),
+          "Calendar",
+          "calendar_today",
+          size = MetroTileSize.Small,
+          accentOverride = Color.Rgb(0, 163, 0)
         )
       ),
       MetroTilt.mount(
         "tile-music",
         MetroIconicTile.build(
-          {
-            MetroIconicTile.defaults("Music", "music_note") with
-                Size = MetroTileSize.Small
-                AccentOverride = ValueSome(Color.Rgb(250, 104, 0))
-          },
-          fun () -> openTile(cb, "Music")
+          (fun () -> openTile(cb, "Music")),
+          "Music",
+          "music_note",
+          size = MetroTileSize.Small,
+          accentOverride = Color.Rgb(250, 104, 0)
         )
       ),
       MetroTilt.mount(
         "tile-photos",
         MetroIconicTile.build(
-          {
-            MetroIconicTile.defaults("Photos", "photo") with
-                Size = MetroTileSize.Small
-                AccentOverride = ValueSome(Color.Rgb(162, 0, 255))
-          },
-          fun () -> openTile(cb, "Photos")
+          (fun () -> openTile(cb, "Photos")),
+          "Photos",
+          "photo",
+          size = MetroTileSize.Small,
+          accentOverride = Color.Rgb(162, 0, 255)
         )
       ),
       MetroTilt.mount(
         "tile-settings",
         MetroIconicTile.build(
-          {
-            MetroIconicTile.defaults("Settings", "settings") with
-                Size = MetroTileSize.Small
-                AccentOverride = ValueSome(Color.Rgb(100, 118, 135))
-          },
-          fun () -> cb.OpenSettings()
+          (fun () -> cb.OpenSettings()),
+          "Settings",
+          "settings",
+          size = MetroTileSize.Small,
+          accentOverride = Color.Rgb(100, 118, 135)
         )
       ),
       MetroTilt.mount(
         "tile-controls",
         MetroIconicTile.build(
-          {
-            MetroIconicTile.defaults("Explore Input", "tune") with
-                Size = MetroTileSize.Wide
-                AccentOverride = ValueSome(Color.Rgb(0, 80, 239))
-          },
-          fun () -> cb.OpenTab "input"
+          (fun () -> cb.OpenTab "input"),
+          "Explore Input",
+          "tune",
+          size = MetroTileSize.Wide,
+          accentOverride = Color.Rgb(0, 80, 239)
         )
       )
     )
@@ -249,10 +229,7 @@ let statusSection(data: HubData, cb: HubCallbacks) : Blob =
       MetroText.caption "LIVE PROGRESS",
       Container()
         .Children(
-          MetroProgressBar.build(
-            "hub-det-bar",
-            MetroProgressBar.determinate(data.SliderValue / 100.0)
-          )
+          MetroProgressBar.build("hub-det-bar", data.SliderValue / 100.0)
         ),
       Container(
         FlexDirection = FlexDirection.Row,
@@ -290,31 +267,24 @@ let principlesSection() : Blob =
 /// Builds one section of the hub. The Hub cell calls this function inside its
 /// own `Build`, so it owns the callbacks of the section.
 let hubSection
-  (
-    getData: unit -> HubData,
-    cb: HubCallbacks,
-    tileFactories: TileFactories,
-    sectionId: string
-  ) : Blob =
+  (getData: unit -> HubData, cb: HubCallbacks, sectionId: string)
+  : Blob =
   match sectionId with
-  | "start" ->
-    let liveFactory, cycleFactory, flipFactory = tileFactories
-    startTiles(getData(), cb, liveFactory, cycleFactory, flipFactory)
+  | "start" -> startTiles(getData(), cb)
   | "status" -> statusSection(getData(), cb)
   | _ -> principlesSection()
 
 /// Creates the hub cell of the gallery. The cell renders each section through
 /// `hubSection`. The data getter reads the shell model on each build, so a
 /// mirrored slider commit shows on the hub after one hub rebuild.
-let createHub
-  (getData: unit -> HubData, cb: HubCallbacks, tileFactories: TileFactories)
-  : MetroHubCell =
-  MetroHub.create(fun sectionId ->
-    hubSection(getData, cb, tileFactories, sectionId))
+let createHub(getData: unit -> HubData, cb: HubCallbacks) : MetroHubCell =
+  MetroHub.create(fun sectionId -> hubSection(getData, cb, sectionId))
 
-/// Mounts the hub of the gallery: the full-bleed `MetroHub` itself.
+/// Mounts the hub of the gallery: the full-bleed `MetroHub` itself. Goo
+/// disposes the hub when the tab changes, so each mount makes a fresh cell.
+/// The shell keeps that cell for a rebuild of its sections.
 let mountHub(hubFactory: unit -> MetroHubCell) : Blob =
-  MetroHub.mount(
+  Cell.Mount(
     "gallery-hub",
     MetroHub.defaults("metro gallery", hubSections),
     hubFactory

@@ -45,7 +45,7 @@ type MetroTooltipCell =
   /// is readable.
   abstract View: Blob
 
-/// Builders and mounting helpers for <see cref="MetroTooltipCell"/>.
+/// Helpers for the Metro tooltip.
 [<RequireQualifiedAccess>]
 module MetroTooltip =
 
@@ -57,19 +57,26 @@ module MetroTooltip =
   /// target.
   val defaults: target: Blob * text: string -> MetroTooltipInput
 
-  /// Creates a new <see cref="MetroTooltipCell"/>.
+  /// Creates a new <see cref="MetroTooltipCell"/>. The cell reads its input at
+  /// each mount and at each build. A host that keeps the cell mounts it with
+  /// the Goo call <c>Cell.Mount(key, input, fun () -> cell)</c>.
   val create: unit -> MetroTooltipCell
 
-  /// Mounts a <see cref="MetroTooltipCell"/> under stable <paramref name="key"/>
-  /// for <paramref name="input"/>.
-  val mountInput: key: string * input: MetroTooltipInput -> Blob
-
-  /// Mounts a <see cref="MetroTooltipCell"/> under stable <paramref name="key"/>
-  /// wrapping <paramref name="target"/> with <paramref name="text"/>.
-  val mount: key: string * target: Blob * text: string -> Blob
-
-  /// Mounts a <see cref="MetroTooltipCell"/> using an explicit cached
-  /// <paramref name="factory"/>.
-  val mountWith:
-    key: string * input: MetroTooltipInput * factory: (unit -> MetroTooltipCell) ->
+/// Static form of the Metro tooltip. `mount` takes the data of a common
+/// call as direct arguments and calls `MetroTooltip.create` in the module.
+[<Sealed; AbstractClass>]
+type MetroTooltip =
+  /// Mounts a tooltip under <paramref name="key"/> for <paramref name="target"/>
+  /// with <paramref name="text"/>. Each optional parameter sets one field of
+  /// the tooltip input. An omitted parameter keeps the value of
+  /// <c>MetroTooltip.defaults</c>.
+  static member inline mount:
+    key: string *
+    target: Blob *
+    text: string *
+    [<Struct>] ?placement: MetroFlyoutPlacement *
+    [<Struct>] ?isOpen: bool *
+    [<Struct>] ?delayMs: float *
+    [<Struct>] ?disabled: bool *
+    [<Struct>] ?animation: MetroAnimation ->
       Blob

@@ -46,24 +46,10 @@ let ``Cycling tiles rebuild at most once per timer advance under pumped time``
     }
   |]
 
-  let mutable liveRef: MetroLiveTileCell voption = ValueNone
-  let mutable cycleRef: MetroCycleTileCell voption = ValueNone
-  let mutable flipRef: MetroFlipTileCell voption = ValueNone
-
-  let liveFactory() =
-    let cell = MetroLiveTile.create(ignore)
-    liveRef <- ValueSome cell
-    cell
-
-  let cycleFactory() =
-    let cell = MetroCycleTile.create(ignore)
-    cycleRef <- ValueSome cell
-    cell
-
-  let flipFactory() =
-    let cell = MetroFlipTile.create(ignore)
-    flipRef <- ValueSome cell
-    cell
+  // The host keeps the three cells.
+  let liveCell = MetroLiveTile.create ignore
+  let cycleCell = MetroCycleTile.create ignore
+  let flipCell = MetroFlipTile.create ignore
 
   use host = createHost(800, 600)
 
@@ -71,26 +57,26 @@ let ``Cycling tiles rebuild at most once per timer advance under pumped time``
     CaptureCell.create(fun () ->
       Container()
         .Children(
-          MetroLiveTile.mount(
+          Cell.Mount(
             "live",
             {
               MetroLiveTile.defaults faces with
                   IntervalMs = 300.0
             },
-            liveFactory
+            fun () -> liveCell
           ),
-          MetroCycleTile.mount(
+          Cell.Mount(
             "cycle",
             {
               MetroCycleTile.defaults faces with
                   IntervalMs = 500.0
             },
-            cycleFactory
+            fun () -> cycleCell
           ),
-          MetroFlipTile.mount(
+          Cell.Mount(
             "flip",
             MetroFlipTile.defaults(faces[0], faces[1]),
-            flipFactory
+            fun () -> flipCell
           )
         ))
 
@@ -99,9 +85,6 @@ let ``Cycling tiles rebuild at most once per timer advance under pumped time``
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
-  let liveCell = liveRef |> ValueOption.get
-  let cycleCell = cycleRef |> ValueOption.get
-  let flipCell = flipRef |> ValueOption.get
   Assert.True(liveCell.IsTimerActive)
   Assert.True(cycleCell.IsTimerActive)
 

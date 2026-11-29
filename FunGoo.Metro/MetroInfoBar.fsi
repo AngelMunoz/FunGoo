@@ -66,6 +66,29 @@ module MetroInfoBar =
   /// <paramref name="message"/>.
   val error: title: string * message: string -> MetroInfoBarProps
 
+  /// Creates the inline notification banner from the complete
+  /// <paramref name="props"/>. The banner reports its events to
+  /// <paramref name="onEvent"/>.
+  val create:
+    props: MetroInfoBarProps * onEvent: (MetroInfoBarEvent -> unit) -> Container
+
+/// Static builder for an info bar. <c>build</c> makes the
+/// <see cref="MetroInfoBarProps"/> record from its parameters. Then
+/// <c>build</c>
+/// calls <c>MetroInfoBar.create</c>.
+[<Sealed; AbstractClass>]
+type MetroInfoBar =
   /// Builds the inline notification banner inside a <c>Cell.Build</c> scope.
-  val build:
-    props: MetroInfoBarProps * onEvent: (MetroInfoBarEvent -> unit) -> Blob
+  /// The banner shows <paramref name="message"/> and reports its events to
+  /// <paramref name="onEvent"/>. The banner has the properties of
+  /// <c>defaults</c>. Each optional parameter replaces one property.
+  static member inline build:
+    [<InlineIfLambda>] onEvent: (MetroInfoBarEvent -> unit) *
+    message: string *
+    [<Struct>] ?severity: MetroInfoBarSeverity *
+    ?title: string *
+    ?actionText: string *
+    [<Struct>] ?closable: bool *
+    [<Struct>] ?isOpen: bool *
+    ?accessibilityName: string ->
+      Container

@@ -50,7 +50,7 @@ module MetroScrollViewer =
     Handle = ValueNone
   }
 
-  let build(props: MetroScrollViewerProps, content: Blob) : Blob =
+  let create(props: MetroScrollViewerProps, content: Blob) : Container =
     let ox, sbx = toOverflow props.HorizontalMode
     let oy, sby = toOverflow props.VerticalMode
 
@@ -71,7 +71,32 @@ module MetroScrollViewer =
     if not(isNull content) then
       box.Add(content)
 
-    box :> Blob
+    box
+
+[<Sealed; AbstractClass>]
+type MetroScrollViewer =
+
+  static member inline build
+    (
+      content: Blob,
+      [<Struct>] ?horizontalMode: MetroScrollMode,
+      [<Struct>] ?verticalMode: MetroScrollMode,
+      [<Struct>] ?padding: Edges,
+      ?handle: ElementHandle
+    ) : Container =
+    let d = MetroScrollViewer.both()
+
+    MetroScrollViewer.create(
+      {
+        d with
+            HorizontalMode =
+              ValueOption.defaultValue d.HorizontalMode horizontalMode
+            VerticalMode = ValueOption.defaultValue d.VerticalMode verticalMode
+            Padding = ValueOption.defaultValue d.Padding padding
+            Handle = Option.toValueOption handle |> ValueOption.orElse d.Handle
+      },
+      content
+    )
 
 [<Struct>]
 type MetroWrapOrientation =
@@ -102,7 +127,7 @@ module MetroWrapPanel =
     ColumnGap = gap
   }
 
-  let build(props: MetroWrapPanelProps, items: Blob array) : Blob =
+  let create(props: MetroWrapPanelProps, items: Blob array) : Container =
     let rGap =
       if Double.IsFinite props.RowGap && props.RowGap >= 0.0 then
         props.RowGap
@@ -133,7 +158,30 @@ module MetroWrapPanel =
         if not(isNull child) then
           panel.Add(child)
 
-    panel :> Blob
+    panel
+
+[<Sealed; AbstractClass>]
+type MetroWrapPanel =
+
+  static member inline build
+    (
+      items: Blob array,
+      [<Struct>] ?wrapOrientation: MetroWrapOrientation,
+      [<Struct>] ?rowGap: float,
+      [<Struct>] ?columnGap: float
+    ) : Container =
+    let d = MetroWrapPanel.defaults()
+
+    MetroWrapPanel.create(
+      {
+        d with
+            WrapOrientation =
+              ValueOption.defaultValue d.WrapOrientation wrapOrientation
+            RowGap = ValueOption.defaultValue d.RowGap rowGap
+            ColumnGap = ValueOption.defaultValue d.ColumnGap columnGap
+      },
+      items
+    )
 
 [<Struct; NoComparison>]
 type MetroGridSpan = { ColSpan: int; RowSpan: int }
@@ -533,7 +581,7 @@ module MetroVariableSizedWrapGrid =
               )
     }
 
-  let build(args: MetroVariableGridArgs, items: Blob array) : Blob =
+  let buildWith(args: MetroVariableGridArgs, items: Blob array) : Blob =
     let spans = if isNull args.Spans then Array.empty else args.Spans
     let hasItems = not(isNull items)
     let mutable keptCount = 0
@@ -680,7 +728,7 @@ module MetroViewbox =
     ContentHeight = contentSize.Height
   }
 
-  let build(props: MetroViewboxProps, content: Blob) : Blob =
+  let create(props: MetroViewboxProps, content: Blob) : Container =
     let vw = acceptSize(props.ViewportWidth, 0.0, 0.0)
     let vh = acceptSize(props.ViewportHeight, 0.0, 0.0)
     let cw = acceptSize(props.ContentWidth, 0.0, 1.0)
@@ -729,7 +777,6 @@ module MetroViewbox =
       Overflow = Overflow.Hidden
     )
       .Children(inner)
-    :> Blob
 
   let inputDefaults(fallbackContentSize: LayoutSize) : MetroViewboxInput = {
     Stretch = MetroStretch.Uniform
@@ -752,7 +799,7 @@ module MetroViewbox =
     mutable ScaleY: float
   }
 
-  let create(renderContent: unit -> Blob) : MetroViewboxCell =
+  let createCell(renderContent: unit -> Blob) : MetroViewboxCell =
     let state: ViewboxState = {
       ViewportHandle = ElementHandle()
       ContentHandle = ElementHandle()
@@ -891,7 +938,53 @@ module MetroViewbox =
     self <- ValueSome cell
     cell
 
-  let mount
-    (key: string, input: MetroViewboxInput, factory: unit -> MetroViewboxCell)
-    : Blob =
-    Cell.Mount<MetroViewboxInput, MetroViewboxCell>(key, input, factory)
+[<Sealed; AbstractClass>]
+type MetroViewbox =
+  static member inline build
+    (
+      content: Blob,
+      [<Struct>] viewportSize: LayoutSize,
+      [<Struct>] contentSize: LayoutSize,
+      [<Struct>] ?stretch: MetroStretch,
+      [<Struct>] ?stretchDirection: MetroStretchDirection
+    ) : Container =
+    let d = MetroViewbox.defaults(viewportSize, contentSize)
+
+    MetroViewbox.create(
+      {
+        d with
+            Stretch = ValueOption.defaultValue d.Stretch stretch
+            StretchDirection =
+              ValueOption.defaultValue d.StretchDirection stretchDirection
+      },
+      content
+    )
+
+/// Static builders for the Metro variable-sized wrap grid. `build` takes the
+/// data of a common call as direct arguments. The module function
+/// <c>buildWith</c> takes a complete <see cref="MetroVariableGridArgs"/> record.
+[<Sealed; AbstractClass>]
+type MetroVariableSizedWrapGrid =
+
+  static member inline build
+    (
+      items: Blob array,
+      itemWidth: float,
+      itemHeight: float,
+      spans: MetroGridSpan array,
+      [<Struct>] ?orientation: MetroWrapOrientation,
+      [<Struct>] ?gap: float,
+      [<Struct>] ?maximumRowsOrColumns: int
+    ) : Blob =
+    MetroVariableSizedWrapGrid.buildWith(
+      {
+        MetroVariableSizedWrapGrid.defaults(itemWidth, itemHeight, spans) with
+            Orientation =
+              ValueOption.defaultValue
+                MetroWrapOrientation.Horizontal
+                orientation
+            Gap = ValueOption.defaultValue 8.0 gap
+            MaximumRowsOrColumns = maximumRowsOrColumns
+      },
+      items
+    )

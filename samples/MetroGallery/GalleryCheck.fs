@@ -344,7 +344,8 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
     failwith $"Expected 'Selected city in maps', got '{zoomPage.ZoomAction}'."
 
   // 8. Enter section: the size combo box and the city auto-suggest box keep
-  // separate values in the section model.
+  // separate values in the section model. Each cell gives each event to the
+  // section through the delegate of the section.
   gallery.SelectTab "input"
   pump 2
 
@@ -354,9 +355,13 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
       gallery.EnterSection
     )
 
-  enter.CityInput.OnQueryChange.Invoke("por")
+  let sizeBox = requireSome("Expected the size combo box cell.", enter.SizeCell)
+
+  let cityBox = requireSome("Expected the city combo box cell.", enter.CityCell)
+
+  cityBox.Raise(enter.CityHandler, MetroComboBoxEvent.QueryChanged "por")
   pump 2
-  enter.CityInput.OnSelect.Invoke("Porto")
+  cityBox.Raise(enter.CityHandler, MetroComboBoxEvent.Selected "Porto")
   pump 2
 
   if enter.SizeSelected <> "medium" then
@@ -365,14 +370,14 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
   if enter.CitySelected <> "Porto" then
     failwith $"Expected the city 'Porto', got '{enter.CitySelected}'."
 
-  enter.SizeInput.OnSelect.Invoke("large")
+  sizeBox.Raise(enter.SizeHandler, MetroComboBoxEvent.Selected "large")
   pump 2
 
   if enter.SizeSelected <> "large" || enter.CitySelected <> "Porto" then
     failwith "Expected the size and the city to change independently."
 
   // A new query starts a new search and clears the city selection.
-  enter.CityInput.OnQueryChange.Invoke("l")
+  cityBox.Raise(enter.CityHandler, MetroComboBoxEvent.QueryChanged "l")
   pump 2
 
   if enter.CitySelected <> "" || enter.CityQuery <> "l" then
@@ -459,7 +464,8 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
       $"Expected 'Ringtone: pulse' and closed picker, got '{pick.LastAction}'."
 
   // The tree view of the retired selection tab mounts on the collections
-  // page now.
+  // page now. The cell gives each event to the page through the delegate of
+  // the page.
   gallery.SelectTab "collections"
   pump 2
 
@@ -469,9 +475,20 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
       gallery.CollectionsPage
     )
 
-  treePage.TreeInput.OnExpandedChange.Invoke("samples", true)
+  let treeCell = requireSome("Expected the tree view cell.", treePage.TreeCell)
+
+  treeCell.Raise(
+    treePage.TreeHandler,
+    MetroTreeViewEvent.ExpandedChanged("samples", true)
+  )
+
   pump 2
-  treePage.TreeInput.OnSelectionChange.Invoke([| "gallery" |])
+
+  treeCell.Raise(
+    treePage.TreeHandler,
+    MetroTreeViewEvent.SelectionChanged [| "gallery" |]
+  )
+
   pump 2
 
   if
@@ -521,14 +538,30 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
   if datePicker.IsOpen || pickDt.SelectedDate <> DateOnly(2027, 3, 15) then
     failwith "Expected committed date 2027-03-15 and closed modal."
 
-  pickDt.CalendarInput.OnChange.Invoke(DateOnly(2026, 11, 30))
+  // The calendar cell and the calendar date picker cell give each event to
+  // the section through the delegate of the section.
+  let calendarCell =
+    requireSome("Expected month calendar.", pickDt.CalendarCell)
+
+  calendarCell.Raise(
+    pickDt.CalendarHandler,
+    MetroCalendarEvent.DateSelected(DateOnly(2026, 11, 30))
+  )
+
   pump 2
 
   if pickDt.SelectedDate <> DateOnly(2026, 11, 30) then
     failwith "Expected Calendar selection to update to 2026-11-30."
 
+  let dropdownCell =
+    requireSome("Expected calendar date picker.", pickDt.CalendarDatePickerCell)
+
   // A cleared entry keeps the shared date and notes the clear.
-  pickDt.CalendarDatePickerInput.OnChange.Invoke(Nullable())
+  dropdownCell.Raise(
+    pickDt.CalendarDatePickerHandler,
+    MetroCalendarDatePickerEvent.ValueChanged ValueNone
+  )
+
   pump 2
 
   if
@@ -537,8 +570,9 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
   then
     failwith "Expected CalendarDatePicker clear to keep 2026-11-30."
 
-  pickDt.CalendarDatePickerInput.OnChange.Invoke(
-    Nullable(DateOnly(2026, 12, 1))
+  dropdownCell.Raise(
+    pickDt.CalendarDatePickerHandler,
+    MetroCalendarDatePickerEvent.ValueChanged(ValueSome(DateOnly(2026, 12, 1)))
   )
 
   pump 2
@@ -547,7 +581,8 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
     failwith "Expected CalendarDatePicker selection 2026-12-01."
 
   // 12. Dialogs page, surfaces: Flyout, MessageDialog, MenuFlyout,
-  // ContextMenu, and Tooltip mount and route callbacks cleanly.
+  // ContextMenu, and Tooltip mount and route callbacks cleanly. Each menu
+  // cell gives each event to the page through the delegate of the page.
   gallery.SelectTab "dialogs"
   pump 2
 
@@ -558,13 +593,22 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
   if not tooltip.IsVisible then
     failwith "Expected pinned showcase tooltip to be visible."
 
-  ovTab.MenuInput.OnClick.Invoke("pin")
+  let menuCell = requireSome("Expected menu flyout cell.", ovTab.MenuCell)
+
+  menuCell.Raise(ovTab.MenuHandler, MetroMenuEvent.ItemClicked "pin")
   pump 2
 
   if ovTab.LastAction <> "Menu item: pin" then
     failwith $"Expected 'Menu item: pin', got '{ovTab.LastAction}'."
 
-  ovTab.ContextMenuInput.OnClick.Invoke("inspect")
+  let contextCell =
+    requireSome("Expected context menu cell.", ovTab.ContextMenuCell)
+
+  contextCell.Raise(
+    ovTab.ContextMenuHandler,
+    MetroMenuEvent.ItemClicked "inspect"
+  )
+
   pump 2
 
   if ovTab.LastAction <> "Context item: inspect" then
@@ -630,26 +674,32 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
 
   // 14. Navigate page, move section: Pivot, SplitView, TabView,
   // BreadcrumbBar, AppBar parts, and Panorama mount and deliver callbacks
-  // cleanly.
+  // cleanly. Each cell gives each event to the page through the delegate of
+  // the page.
   gallery.SelectTab "navigate"
   pump 2
 
   let navTab = requireSome("Expected navigate page.", gallery.NavigatePage)
 
-  navTab.TabBarInput.OnAdd.Invoke()
+  let tabCell = requireSome("Expected tab view cell.", navTab.TabCell)
+
+  tabCell.Raise(navTab.TabHandler, MetroTabViewEvent.AddRequested)
   pump 2
 
   if navTab.TabCount <> 4 || navTab.ActiveSubTab <> "tab-4" then
     failwith
       $"Expected 4 tabs and active 'tab-4', got {navTab.TabCount} and '{navTab.ActiveSubTab}'."
 
-  navTab.TabBarInput.OnClose.Invoke "tab-4"
+  tabCell.Raise(navTab.TabHandler, MetroTabViewEvent.Closed "tab-4")
   pump 2
 
   if navTab.TabCount <> 3 then
     failwith $"Expected 3 tabs after close, got {navTab.TabCount}."
 
-  navTab.BreadcrumbInput.OnSelect.Invoke "apps"
+  let crumbCell =
+    requireSome("Expected breadcrumb cell.", navTab.BreadcrumbCell)
+
+  crumbCell.Raise(navTab.BreadcrumbHandler, "apps")
   pump 2
 
   if navTab.LastAction <> "Breadcrumb: apps" then

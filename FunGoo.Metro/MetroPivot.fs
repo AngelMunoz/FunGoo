@@ -111,7 +111,7 @@ module MetroPivot =
     // True while the content panel carries the 3D effect. The cell detaches
     // the effect when the turnstile settles.
     mutable ShaderAttached: bool
-    // Slots for the animation values. `createWithEffect` fills them after the
+    // Slots for the animation values. `create` fills them after the
     // cell exists.
     mutable Translate: Anim<Point>
     mutable Opacity: Anim<float>
@@ -584,7 +584,7 @@ module MetroPivot =
     |> ValueOption.iter(fun title ->
       if not(String.IsNullOrWhiteSpace title) then
         root.Add(
-          MetroText.build {
+          MetroText.create {
             MetroText.defaults(title, MetroTextRole.Badge) with
                 Tone = MetroTextTone.Secondary
           }
@@ -623,7 +623,7 @@ module MetroPivot =
     else
       ValueSome(Metro.readWindow(host).ReducedMotion)
 
-  let createWithEffect
+  let private createWithEffect
     (
       effect: ShaderEffect voption,
       onSelect: string -> unit,
@@ -714,12 +714,27 @@ module MetroPivot =
       renderContent
     )
 
-  let createFactory
-    (onSelect: string -> unit, renderContent: string -> Blob)
-    : unit -> MetroPivotCell =
-    fun () -> create(onSelect, renderContent)
 
-  let mount
-    (key: string, input: MetroPivotInput, factory: unit -> MetroPivotCell)
-    : Blob =
-    Cell.Mount<MetroPivotInput, MetroPivotCell>(key, input, factory)
+[<Sealed; AbstractClass>]
+type MetroPivot =
+  static member inline mount
+    (
+      key: string,
+      [<InlineIfLambda>] onSelect: string -> unit,
+      [<InlineIfLambda>] renderContent: string -> Blob,
+      items: MetroPivotItem array,
+      selectedId: string,
+      ?title: string,
+      [<Struct>] ?loop: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
+    ) : Blob =
+    let props = {
+      MetroPivot.defaults(items, selectedId) with
+          Title = title |> Option.toValueOption
+          Loop = ValueOption.defaultValue true loop
+          AccessibilityName = accessibilityName |> Option.toValueOption
+          Animation = ValueOption.defaultValue MetroAnimation.Default animation
+    }
+
+    Cell.Mount(key, props, fun () -> MetroPivot.create(onSelect, renderContent))

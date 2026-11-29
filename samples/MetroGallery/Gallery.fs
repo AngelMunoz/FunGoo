@@ -155,11 +155,6 @@ type GalleryFactories = {
   PickSection: unit -> Cell
   ContinuumDemo: unit -> Cell
   StaggerDemo: unit -> Cell
-  LiveTile: unit -> MetroLiveTileCell
-  CycleTile: unit -> MetroCycleTileCell
-  FlipTile: unit -> MetroFlipTileCell
-  SettingsFlyout: unit -> MetroSettingsFlyoutCell
-  ContentDialog: unit -> MetroContentDialogCell
 }
 
 /// The environment of the Elmish program of the shell: the values that
@@ -173,10 +168,15 @@ type ShellEnv = {
   RequestHubRebuild: unit -> unit
   /// The factories of the cells that the gallery mounts.
   Factories: GalleryFactories
-  /// Makes the hub cell.
+  /// Makes the hub cell. Goo disposes the hub when the tab changes, so each
+  /// mount makes a fresh cell.
   Hub: unit -> MetroHubCell
-  /// Makes the Pivot cell.
-  Pivot: unit -> MetroPivotCell
+  /// The Pivot cell. The shell mounts it under its key.
+  Pivot: MetroPivotCell
+  /// The settings flyout cell. The shell mounts it under its key.
+  SettingsFlyout: MetroSettingsFlyoutCell
+  /// The content dialog cell. The shell mounts it under its key.
+  ContentDialog: MetroContentDialogCell
   /// Makes the temporary input page.
   InputPage: unit -> Cell
   /// Makes the temporary collections page.
@@ -460,31 +460,25 @@ let settingsContent(model: GalleryModel, dispatch: GalleryMsg -> unit) : Blob =
               MetroTilt.mount(
                 "settings-mode-dark",
                 MetroButton.build(
-                  {
-                    MetroButton.defaults "Dark" with
-                        Pressed = ValueSome(model.Mode = MetroMode.Dark)
-                  },
-                  fun () -> dispatch(ModeChanged MetroMode.Dark)
+                  (fun () -> dispatch(ModeChanged MetroMode.Dark)),
+                  "Dark",
+                  pressed = (model.Mode = MetroMode.Dark)
                 )
               ),
               MetroTilt.mount(
                 "settings-mode-light",
                 MetroButton.build(
-                  {
-                    MetroButton.defaults "Light" with
-                        Pressed = ValueSome(model.Mode = MetroMode.Light)
-                  },
-                  fun () -> dispatch(ModeChanged MetroMode.Light)
+                  (fun () -> dispatch(ModeChanged MetroMode.Light)),
+                  "Light",
+                  pressed = (model.Mode = MetroMode.Light)
                 )
               ),
               MetroTilt.mount(
                 "settings-mode-system",
                 MetroButton.build(
-                  {
-                    MetroButton.defaults "System" with
-                        Pressed = ValueSome(model.Mode = MetroMode.System)
-                  },
-                  fun () -> dispatch(ModeChanged MetroMode.System)
+                  (fun () -> dispatch(ModeChanged MetroMode.System)),
+                  "System",
+                  pressed = (model.Mode = MetroMode.System)
                 )
               )
             )
@@ -499,13 +493,11 @@ let settingsContent(model: GalleryModel, dispatch: GalleryMsg -> unit) : Blob =
 /// The app bar of the gallery.
 let appBar(model: GalleryModel, dispatch: GalleryMsg -> unit) : Blob =
   MetroAppBar.build(
-    {
-      MetroAppBar.defaults primaryCommands with
-          Secondary = secondaryCommands
-          Expanded = model.AppBarExpanded
-    },
     (fun id -> dispatch(CommandInvoked id)),
-    fun () -> dispatch(AppBarExpandedChanged(not model.AppBarExpanded))
+    (fun () -> dispatch(AppBarExpandedChanged(not model.AppBarExpanded))),
+    primaryCommands,
+    secondary = secondaryCommands,
+    expanded = model.AppBarExpanded
   )
 
 /// The gallery page: the workspace with the Pivot, then the app bar, the
@@ -515,6 +507,9 @@ let page
   : Blob =
   let theme = Metro.read()
 
+  // The headless check reads the cells of the Pivot, the flyout, and the
+  // dialog. `create` makes each cell once, and each mount gives that cell to
+  // Goo.
   let workspace =
     Container(
       Key = "gallery-workspace",
@@ -530,28 +525,30 @@ let page
         ),
       Overflow = Overflow.Hidden
     )
-      .Children(MetroPivot.mount("gallery-pivot", pivotInput model, env.Pivot))
+      .Children(
+        Cell.Mount("gallery-pivot", pivotInput model, fun () -> env.Pivot)
+      )
 
   let bar =
     Container(Key = "gallery-bar", FlexShrink = 0.0)
       .Children(appBar(model, dispatch))
 
   let flyout =
-    MetroSettingsFlyout.mount(
+    Cell.Mount(
       "gallery-settings-flyout",
       MetroSettingsFlyout.defaults("Settings", model.SettingsOpen),
-      env.Factories.SettingsFlyout
+      fun () -> env.SettingsFlyout
     )
 
   let dialog =
-    MetroContentDialog.mount(
+    Cell.Mount(
       "gallery-content-dialog",
       {
         MetroContentDialog.defaults("Metro Content Dialog", model.DialogOpen) with
             PrimaryText = ValueSome "Confirm"
             SecondaryText = ValueSome "Cancel"
       },
-      env.Factories.ContentDialog
+      fun () -> env.ContentDialog
     )
 
   Container(
@@ -590,8 +587,6 @@ let create
   (getWindow: unit -> Window voption, start: GalleryStart)
   : GalleryCell =
   // The mounted cells, for the headless check of the gallery.
-  let mutable pivotRef: MetroPivotCell voption = ValueNone
-
   let mutable collectionsPageRef: CollectionsPage.CollectionsPageCell voption =
     ValueNone
 
@@ -603,13 +598,11 @@ let create
 
   let mutable motionPageRef: MotionPage.MotionPageCell voption = ValueNone
 
-  let mutable flyoutRef: MetroSettingsFlyoutCell voption = ValueNone
-  let mutable dialogRef: MetroContentDialogCell voption = ValueNone
-
   // The mounted hub, for a rebuild of its sections.
   let mutable hubRef: MetroHubCell voption = ValueNone
 
-  // The dispatch of the Elmish loop. The factories below close over it before
+
+  // The dispatch of the Elmish loop. The cells below close over it before
   // the cell exists, so the slot starts empty and `create` fills it.
   let mutable dispatchSlot: GalleryMsg -> unit = fun _ -> ()
 
@@ -635,6 +628,23 @@ let create
     getWindow()
     |> ValueOption.iter(fun window -> Metro.setAccent(window, accent))
 
+  let callbacks: HubPage.HubCallbacks = {
+    OpenTab = (fun id -> dispatchMsg(TabSelected id))
+    OpenSettings = (fun () -> dispatchMsg(SettingsOpenChanged true))
+    OpenDialog = (fun () -> dispatchMsg(DialogOpenChanged true))
+    TileOpened = (fun id -> dispatchMsg(TileOpened id))
+    MailOpened = (fun () -> dispatchMsg MailOpened)
+  }
+
+  // `create` makes each retained factory once. A mount of the hub makes a
+  // fresh cell and keeps it for a rebuild of its sections.
+  let hubFactory() : MetroHubCell =
+    let cell =
+      HubPage.createHub((fun () -> hubDataOf(envOf().Latest)), callbacks)
+
+    hubRef <- ValueSome cell
+    cell
+
   // The hub reads the shell model through a getter on each build, but a
   // shell rebuild with an equal Pivot input does not rebuild the hub. The
   // messages that change the hub values rebuild the mounted hub here.
@@ -642,34 +652,26 @@ let create
     if (envOf().Latest.ActiveTab) = "hub" then
       hubRef |> ValueOption.iter(fun hub -> hub.Rebuild())
 
-  let flyoutFactory() : MetroSettingsFlyoutCell =
-    let cell =
-      MetroSettingsFlyout.create(
-        (fun () -> dispatchMsg(SettingsOpenChanged false)),
-        fun () -> settingsContent(envOf().Latest, dispatchMsg)
-      )
+  // `create` makes the Pivot, the flyout, and the dialog once. They stay
+  // mounted in the shell, and the headless check reads them.
+  let flyoutCell: MetroSettingsFlyoutCell =
+    MetroSettingsFlyout.createCell(
+      (fun () -> dispatchMsg(SettingsOpenChanged false)),
+      fun () -> settingsContent(envOf().Latest, dispatchMsg)
+    )
 
-    flyoutRef <- ValueSome cell
-    cell
-
-  let dialogFactory() : MetroContentDialogCell =
-    let cell =
-      MetroContentDialog.create(
-        (function
-        | MetroContentDialogAction.Primary -> dispatchMsg(DialogResolved true)
-        | MetroContentDialogAction.Secondary ->
-          dispatchMsg(DialogResolved false)
-        | MetroContentDialogAction.Dismiss ->
-          dispatchMsg(DialogOpenChanged false)),
-        fun () ->
-          MetroText.body(
-            "Full-width Metro band dialog presented via Goo.Portal with "
-            + "modal focus trapping, 2 px accent borders, and zero radius."
-          )
-      )
-
-    dialogRef <- ValueSome cell
-    cell
+  let dialogCell: MetroContentDialogCell =
+    MetroContentDialog.createCell(
+      (function
+      | MetroContentDialogAction.Primary -> dispatchMsg(DialogResolved true)
+      | MetroContentDialogAction.Secondary -> dispatchMsg(DialogResolved false)
+      | MetroContentDialogAction.Dismiss -> dispatchMsg(DialogOpenChanged false)),
+      fun () ->
+        MetroText.body(
+          "Full-width Metro band dialog presented via Goo.Portal with "
+          + "modal focus trapping, 2 px accent borders, and zero radius."
+        )
+    )
 
   let factories: GalleryFactories = {
     ActSection =
@@ -694,44 +696,13 @@ let create
         section :> Cell
     ContinuumDemo = ContinuumDemo.create
     StaggerDemo = StaggerDemo.create
-    LiveTile =
-      MetroLiveTile.createFactory(fun () -> dispatchMsg(TileOpened "live"))
-    CycleTile =
-      MetroCycleTile.createFactory(fun () -> dispatchMsg(TileOpened "cycle"))
-    FlipTile =
-      MetroFlipTile.createFactory(fun () -> dispatchMsg(TileOpened "flip"))
-    SettingsFlyout = flyoutFactory
-    ContentDialog = dialogFactory
   }
 
-  let callbacks: HubPage.HubCallbacks = {
-    OpenTab = (fun id -> dispatchMsg(TabSelected id))
-    OpenSettings = (fun () -> dispatchMsg(SettingsOpenChanged true))
-    OpenDialog = (fun () -> dispatchMsg(DialogOpenChanged true))
-    TileOpened = (fun id -> dispatchMsg(TileOpened id))
-    MailOpened = (fun () -> dispatchMsg MailOpened)
-  }
-
-  let hubFactory() : MetroHubCell =
-    let cell =
-      HubPage.createHub(
-        (fun () -> hubDataOf(envOf().Latest)),
-        callbacks,
-        (factories.LiveTile, factories.CycleTile, factories.FlipTile)
-      )
-
-    hubRef <- ValueSome cell
-    cell
-
-  let pivotFactory() : MetroPivotCell =
-    let cell =
-      MetroPivot.create(
-        (fun id -> dispatchMsg(TabSelected id)),
-        fun tabId -> tabContent(envOf(), tabId)
-      )
-
-    pivotRef <- ValueSome cell
-    cell
+  let pivotCell: MetroPivotCell =
+    MetroPivot.create(
+      (fun id -> dispatchMsg(TabSelected id)),
+      (fun tabId -> tabContent(envOf(), tabId))
+    )
 
   let inputPageFactory() : Cell =
     InputPage.create {
@@ -778,7 +749,9 @@ let create
     RequestHubRebuild = requestHubRebuild
     Factories = factories
     Hub = hubFactory
-    Pivot = pivotFactory
+    Pivot = pivotCell
+    SettingsFlyout = flyoutCell
+    ContentDialog = dialogCell
     InputPage = inputPageFactory
     CollectionsPage = collectionsPageFactory
     NavigatePage = navigatePageFactory
@@ -797,7 +770,7 @@ let create
       override _.AccentKind = (envOf().Latest.AccentKind)
       override _.SettingsOpen = (envOf().Latest.SettingsOpen)
       override _.DialogOpen = (envOf().Latest.DialogOpen)
-      override _.Pivot = pivotRef
+      override _.Pivot = ValueSome pivotCell
       override _.CollectionsPage = collectionsPageRef
       override _.NavigatePage = navigatePageRef
       override _.ActSection = actRef
@@ -805,8 +778,8 @@ let create
       override _.PickSection = pickRef
       override _.DialogsPage = dialogsPageRef
       override _.MotionPage = motionPageRef
-      override _.SettingsFlyout = flyoutRef
-      override _.ContentDialog = dialogRef
+      override _.SettingsFlyout = ValueSome flyoutCell
+      override _.ContentDialog = ValueSome dialogCell
       override _.Builds = (envOf().Builds)
 
       override _.SelectTab(id) = dispatchMsg(TabSelected id)

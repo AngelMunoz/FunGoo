@@ -1,5 +1,6 @@
 namespace FunGoo.Metro
 
+open System
 open Goo
 open Goo.Widgets.Navigation
 
@@ -31,20 +32,27 @@ type MetroBreadcrumbProps = {
   AccessibilityName: string voption
 }
 
-/// Service factory wrapping <see cref="Breadcrumb"/> with cached
-/// <see cref="BreadcrumbItem"/> arrays and cached callback delegates. Create
-/// once outside <c>Build</c> per breadcrumb trail.
-type IMetroBreadcrumbFactory =
-  /// Builds a <see cref="BreadcrumbInput"/> snapshot with cached items and
-  /// callbacks. While <c>Items</c> is the same array instance, the mapped items
-  /// are the same instance also.
-  abstract CreateInput: props: MetroBreadcrumbProps -> BreadcrumbInput
+/// Stateful Metro breadcrumb bar cell. `MetroBreadcrumbBar.create` makes the
+/// cell. The cell keeps the mapped items and the select delegate. The same
+/// items array gives the same mapped items.
+[<AbstractClass>]
+type MetroBreadcrumbCell =
+  inherit Cell<MetroBreadcrumbProps>
 
-  /// Mounts the Metro breadcrumb bar under <paramref name="key"/>.
+  /// The tree of the current input. Read it only inside a build, where the
+  /// Metro theme is readable.
+  abstract View: Blob
+
+  /// Gives one selection of this cell to the host cell, as a Goo.Widgets
+  /// control does. The owner rule then rebuilds the host cell, so a host
+  /// does not call <c>Rebuild</c> on itself in the event callback.
+  member Raise: callback: Action<string> * value: string -> unit
+
+  /// Mounts the breadcrumb bar widget under <paramref name="key"/> with
+  /// <paramref name="props"/>.
   abstract Mount: key: string * props: MetroBreadcrumbProps -> Blob
 
-/// Flat Metro <c>BreadcrumbBar</c> builders and
-/// <see cref="IMetroBreadcrumbFactory"/> constructors.
+/// Helpers for the flat Metro <c>BreadcrumbBar</c>.
 [<RequireQualifiedAccess>]
 module MetroBreadcrumbBar =
 
@@ -58,5 +66,25 @@ module MetroBreadcrumbBar =
   /// Returns default breadcrumb properties for <paramref name="items"/>.
   val defaults: items: MetroBreadcrumbItem array -> MetroBreadcrumbProps
 
-  /// Creates a reusable <see cref="IMetroBreadcrumbFactory"/>.
-  val createFactory: onSelect: (string -> unit) -> IMetroBreadcrumbFactory
+  /// Creates a <see cref="MetroBreadcrumbCell"/> that reports each selection to
+  /// <paramref name="onSelect"/>. The cell reads its properties at each mount
+  /// and at each build. A host that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  val create: onSelect: (string -> unit) -> MetroBreadcrumbCell
+
+/// Static form of the Metro breadcrumb bar. `mount` takes the data of a
+/// common call as direct arguments and calls `MetroBreadcrumbBar.create` in the
+/// module.
+[<Sealed; AbstractClass>]
+type MetroBreadcrumbBar =
+  /// Mounts a breadcrumb bar under <paramref name="key"/>. The bar reports
+  /// each selection to <paramref name="onSelect"/>. An optional argument that
+  /// the host does not supply keeps the value of `MetroBreadcrumbBar.defaults`.
+  static member inline mount:
+    key: string *
+    [<InlineIfLambda>] onSelect: (string -> unit) *
+    items: MetroBreadcrumbItem array *
+    [<Struct>] ?keepStart: int *
+    [<Struct>] ?keepEnd: int *
+    ?accessibilityName: string ->
+      Blob

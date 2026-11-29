@@ -45,13 +45,15 @@ type MetroListPickerInput = {
   Header: string voption
   /// Optional heading shown at the top of the modal overlay sheet.
   Title: string voption
-  /// Optional placeholder text shown when no item matches <see cref="SelectedId"/>.
+  /// Optional placeholder text shown when no item matches <see
+  /// cref="SelectedId"/>.
   Placeholder: string voption
   /// Disables opening and keyboard activation when <c>true</c>.
   Disabled: bool
   /// Optional explicit control width.
   Width: Length voption
-  /// Optional accessible name overriding <see cref="Header"/> or <see cref="Title"/>.
+  /// Optional accessible name overriding <see cref="Header"/> or <see
+  /// cref="Title"/>.
   AccessibilityName: string voption
   /// Motion override selecting the panel spec. <c>Default</c> keeps the
   /// built-in 250 ms decelerate panel slide with a fade.
@@ -127,15 +129,29 @@ module MetroListPicker =
   /// <paramref name="onEvent"/> through <c>InvokeInputCallback</c>.
   val create: onEvent: (MetroListPickerEvent -> unit) -> MetroListPickerCell
 
-  /// Creates a reusable cell factory for <see cref="MetroListPickerCell"/>.
-  /// Cache the returned factory outside <c>Build</c>.
-  val createFactory:
-    onEvent: (MetroListPickerEvent -> unit) -> (unit -> MetroListPickerCell)
-
-  /// Mounts a <see cref="MetroListPickerCell"/> under stable
-  /// <paramref name="key"/> using the cached <paramref name="factory"/>.
-  val mount:
+/// Static builder for a list picker. <c>mount</c> makes the
+/// <see cref="MetroListPickerInput"/> record from its parameters. Then
+/// <c>mount</c> calls
+/// <c>Cell.Mount</c> with <c>MetroListPicker.create</c>.
+[<Sealed; AbstractClass>]
+type MetroListPicker =
+  /// Mounts a list picker under <paramref name="key"/>.
+  /// The host owns the state, so update the data after each event and rebuild
+  /// the owner cell. An identifier that is empty selects no item.
+  /// A parameter that the host does not set keeps the value of
+  /// <c>MetroListPicker.defaults</c>.
+  static member inline mount:
     key: string *
-    input: MetroListPickerInput *
-    factory: (unit -> MetroListPickerCell) ->
+    [<InlineIfLambda>] onEvent: (MetroListPickerEvent -> unit) *
+    items: (MetroListPickerItem array) *
+    ?selectedId: (string) *
+    [<Struct>] ?isOpen: (bool) *
+    [<Struct>] ?mode: (MetroListPickerMode) *
+    ?header: (string) *
+    ?title: (string) *
+    ?placeholder: (string) *
+    [<Struct>] ?disabled: (bool) *
+    [<Struct>] ?width: (Length) *
+    ?accessibilityName: (string) *
+    [<Struct>] ?animation: (MetroAnimation) ->
       Blob

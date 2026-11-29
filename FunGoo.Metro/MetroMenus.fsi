@@ -1,5 +1,6 @@
 namespace FunGoo.Metro
 
+open System
 open Goo
 open Goo.Widgets.Layout
 open Goo.Widgets.Navigation
@@ -30,8 +31,7 @@ type MetroMenuEntry =
   /// Non-interactive horizontal divider with a unique <c>id</c>.
   | Separator of id: string
 
-/// User interaction emitted by <see cref="IMetroMenuFlyoutFactory"/> and
-/// <see cref="IMetroContextMenuFactory"/>.
+/// User interaction emitted by a Metro menu flyout and a Metro context menu.
 [<Struct; NoComparison>]
 type MetroMenuEvent =
   /// A leaf command with identifier <c>id</c> was activated.
@@ -57,21 +57,26 @@ type MetroMenuFlyoutProps = {
   AccessibilityName: string voption
 }
 
-/// Factory for anchor-triggered Metro menu flyouts backed by
-/// <see cref="Goo.Widgets.Navigation.Menu"/>. Create one factory per menu,
-/// outside <c>Build</c>, so delegates and mapped <see cref="MenuItem"/> arrays
-/// stay cached across builds.
-type IMetroMenuFlyoutFactory =
+/// Stateful Metro menu flyout cell. `MetroMenuFlyout.create` makes the cell.
+/// The cell keeps the mapped items, the icon map, and the callback delegates.
+[<AbstractClass>]
+type MetroMenuFlyoutCell =
+  inherit Cell<MetroMenuFlyoutProps>
 
-  /// Returns the <see cref="MenuInput"/> for <paramref name="props"/> with
-  /// cached callbacks and mapped items. While <c>Items</c> is the same array
-  /// instance, the mapped items are the same instance also.
-  abstract CreateInput: props: MetroMenuFlyoutProps -> MenuInput
+  /// The tree of the current input. Read it only inside a build, where the
+  /// Metro theme is readable.
+  abstract View: Blob
 
-  /// Mounts the Metro menu flyout under stable <paramref name="key"/>.
+  /// Gives one menu event of this cell to the host cell, as a Goo.Widgets
+  /// control does. The owner rule then rebuilds the host cell, so a host
+  /// does not call <c>Rebuild</c> on itself in the event callback.
+  member Raise: callback: Action<MetroMenuEvent> * value: MetroMenuEvent -> unit
+
+  /// Mounts the menu flyout widget under <paramref name="key"/> with
+  /// <paramref name="props"/>.
   abstract Mount: key: string * props: MetroMenuFlyoutProps -> Blob
 
-/// Pure helpers and factory constructors for Metro menu flyouts.
+/// Helpers for Metro menu flyouts.
 [<RequireQualifiedAccess>]
 module MetroMenuFlyout =
 
@@ -100,10 +105,30 @@ module MetroMenuFlyout =
   /// Purely maps <paramref name="entries"/> to <see cref="MenuItem"/> values.
   val mapEntries: entries: MetroMenuEntry array -> MenuItem array
 
-  /// Creates an <see cref="IMetroMenuFlyoutFactory"/> delivering events to
-  /// <paramref name="onEvent"/>.
-  val createFactory:
-    onEvent: (MetroMenuEvent -> unit) -> IMetroMenuFlyoutFactory
+  /// Creates a <see cref="MetroMenuFlyoutCell"/> that raises
+  /// <paramref name="onEvent"/>. The cell reads its properties at each mount
+  /// and at each build. A host that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  val create: onEvent: (MetroMenuEvent -> unit) -> MetroMenuFlyoutCell
+
+/// Static form of the Metro menu flyout. `mount` takes the data of a common
+/// call as direct arguments and calls `MetroMenuFlyout.create` in the module.
+[<Sealed; AbstractClass>]
+type MetroMenuFlyout =
+  /// Mounts a menu flyout under <paramref name="key"/>. The menu raises each
+  /// event to <paramref name="onEvent"/>. An optional argument that the host
+  /// does not supply keeps the value of <c>MetroMenuFlyout.defaults</c>.
+  static member inline mount:
+    key: string *
+    [<InlineIfLambda>] onEvent: (MetroMenuEvent -> unit) *
+    anchor: ElementHandle *
+    items: MetroMenuEntry array *
+    isOpen: bool *
+    [<Struct>] ?placement: PopoverPlacement *
+    [<Struct>] ?width: Length *
+    ?accessibilityName: string ->
+
+      Blob
 
 /// Data-only properties for a pointer-positioned Metro context menu.
 [<Struct; NoComparison>]
@@ -120,21 +145,26 @@ type MetroContextMenuProps = {
   AccessibilityName: string voption
 }
 
-/// Factory for pointer-positioned Metro context menus backed by
-/// <see cref="Goo.Widgets.Navigation.Menu"/>. Create one factory per context
-/// menu, outside <c>Build</c>.
-type IMetroContextMenuFactory =
+/// Stateful Metro context menu cell. `MetroContextMenu.create` makes the cell.
+/// The cell keeps the mapped items, the icon map, and the callback delegates.
+[<AbstractClass>]
+type MetroContextMenuCell =
+  inherit Cell<MetroContextMenuProps>
 
-  /// Returns the <see cref="MenuInput"/> for <paramref name="props"/> with
-  /// cached callbacks and mapped items. While <c>Items</c> is the same array
-  /// instance, the mapped items are the same instance also.
-  abstract CreateInput: props: MetroContextMenuProps -> MenuInput
+  /// The tree of the current input. Read it only inside a build, where the
+  /// Metro theme is readable.
+  abstract View: Blob
 
-  /// Mounts the Metro context menu under stable <paramref name="key"/>.
+  /// Gives one menu event of this cell to the host cell, as a Goo.Widgets
+  /// control does. The owner rule then rebuilds the host cell, so a host
+  /// does not call <c>Rebuild</c> on itself in the event callback.
+  member Raise: callback: Action<MetroMenuEvent> * value: MetroMenuEvent -> unit
+
+  /// Mounts the context menu widget under <paramref name="key"/> with
+  /// <paramref name="props"/>.
   abstract Mount: key: string * props: MetroContextMenuProps -> Blob
 
-/// Pure helpers, secondary-click target wrapper, and factory constructors for
-/// Metro context menus.
+/// Helpers for Metro context menus, with the secondary-click target wrapper.
 [<RequireQualifiedAccess>]
 module MetroContextMenu =
 
@@ -149,7 +179,25 @@ module MetroContextMenu =
   /// (right) pointer press.
   val target: child: Blob * onRequest: (Point -> unit) -> Blob
 
-  /// Creates an <see cref="IMetroContextMenuFactory"/> delivering events to
-  /// <paramref name="onEvent"/>.
-  val createFactory:
-    onEvent: (MetroMenuEvent -> unit) -> IMetroContextMenuFactory
+  /// Creates a <see cref="MetroContextMenuCell"/> that raises
+  /// <paramref name="onEvent"/>. The cell reads its properties at each mount
+  /// and at each build. A host that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  val create: onEvent: (MetroMenuEvent -> unit) -> MetroContextMenuCell
+
+/// Static form of the Metro context menu. `mount` takes the data of a common
+/// call as direct arguments and calls `MetroContextMenu.create` in the module.
+[<Sealed; AbstractClass>]
+type MetroContextMenu =
+  /// Mounts a context menu under <paramref name="key"/>. The menu raises each
+  /// event to <paramref name="onEvent"/>. An optional argument that the host
+  /// does not supply keeps the value of <c>MetroContextMenu.defaults</c>.
+  static member inline mount:
+    key: string *
+    [<InlineIfLambda>] onEvent: (MetroMenuEvent -> unit) *
+    position: Point *
+    items: MetroMenuEntry array *
+    isOpen: bool *
+    [<Struct>] ?width: Length *
+    ?accessibilityName: string ->
+      Blob

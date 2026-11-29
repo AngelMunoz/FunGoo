@@ -162,7 +162,7 @@ module MetroHub =
         .Children(
           Container(TranslateAnim = ctx.State.HeaderTranslate, FlexShrink = 0.0)
             .Children(
-              MetroText.build {
+              MetroText.create {
                 MetroText.defaults(titleText, MetroTextRole.Hero) with
                     Wrap = TextWrap.NoWrap
               }
@@ -275,10 +275,25 @@ module MetroHub =
     state.HeaderTranslate <- cell.AnimateValue(HubInternals.zeroPoint)
     cell
 
-  let createFactory(renderSection: string -> Blob) : unit -> MetroHubCell =
-    fun () -> create renderSection
 
-  let mount
-    (key: string, input: MetroHubInput, factory: unit -> MetroHubCell)
-    : Blob =
-    Cell.Mount<MetroHubInput, MetroHubCell>(key, input, factory)
+
+[<Sealed; AbstractClass>]
+type MetroHub =
+  static member inline mount
+    (
+      key: string,
+      [<InlineIfLambda>] renderSection: string -> Blob,
+      title: string,
+      sections: MetroHubSection array,
+      [<Struct>] ?parallaxFactor: float,
+      [<Struct>] ?sectionGap: float,
+      ?accessibilityName: string
+    ) : Blob =
+    let props = {
+      MetroHub.defaults(title, sections) with
+          ParallaxFactor = ValueOption.defaultValue 0.35 parallaxFactor
+          SectionGap = ValueOption.defaultValue 32.0 sectionGap
+          AccessibilityName = accessibilityName |> ValueOption.ofOption
+    }
+
+    Cell.Mount(key, props, fun () -> MetroHub.create(renderSection))

@@ -38,8 +38,25 @@ module MetroScrollViewer =
   /// Returns bi-directional scroll viewer properties.
   val both: unit -> MetroScrollViewerProps
 
-  /// Builds the scroll viewer wrapping <paramref name="content"/>.
-  val build: props: MetroScrollViewerProps * content: Blob -> Blob
+  /// Creates a scroll viewer from the complete <paramref name="props"/>.
+  /// The viewer wraps <paramref name="content"/>.
+  val create: props: MetroScrollViewerProps * content: Blob -> Container
+
+/// Static builder for a scroll viewer. <c>build</c> makes the
+/// <see cref="MetroScrollViewerProps"/> record from its parameters. Then
+/// <c>build</c> calls <c>MetroScrollViewer.create</c>.
+[<Sealed; AbstractClass>]
+type MetroScrollViewer =
+  /// Builds a scroll viewer that wraps <paramref name="content"/>. The viewer
+  /// has the properties of <c>both</c>. Each optional parameter replaces one
+  /// property.
+  static member inline build:
+    content: Blob *
+    [<Struct>] ?horizontalMode: MetroScrollMode *
+    [<Struct>] ?verticalMode: MetroScrollMode *
+    [<Struct>] ?padding: Edges *
+    ?handle: ElementHandle ->
+      Container
 
 /// Flow orientation of a <see cref="MetroWrapPanel"/> or
 /// <see cref="MetroVariableSizedWrapGrid"/>.
@@ -68,12 +85,28 @@ module MetroWrapPanel =
   /// Returns default horizontal wrap-panel properties with <c>8 px</c> gaps.
   val defaults: unit -> MetroWrapPanelProps
 
+  /// Creates a wrap panel from the complete <paramref name="props"/>. The
+  /// panel contains <paramref name="items"/>.
+  val create: props: MetroWrapPanelProps * items: Blob array -> Container
+
   /// Returns wrap-panel properties with uniform <paramref name="gap"/>.
   val withGap:
     orientation: MetroWrapOrientation * gap: float -> MetroWrapPanelProps
 
-  /// Builds the wrap panel containing <paramref name="items"/>.
-  val build: props: MetroWrapPanelProps * items: Blob array -> Blob
+/// Static builder for a wrap panel. <c>build</c> makes the
+/// <see cref="MetroWrapPanelProps"/> record from its parameters. Then
+/// <c>build</c> calls <c>MetroWrapPanel.create</c>.
+[<Sealed; AbstractClass>]
+type MetroWrapPanel =
+  /// Builds a wrap panel that contains <paramref name="items"/>. The panel
+  /// has the default properties. Each optional parameter replaces one
+  /// property.
+  static member inline build:
+    items: Blob array *
+    [<Struct>] ?wrapOrientation: MetroWrapOrientation *
+    [<Struct>] ?rowGap: float *
+    [<Struct>] ?columnGap: float ->
+      Container
 
 /// Column and row cell span of a child inside a
 /// <see cref="MetroVariableSizedWrapGrid"/>.
@@ -131,8 +164,7 @@ module MetroVariableSizedWrapGrid =
   }
 
   /// Packs <paramref name="count"/> items into a grid and returns the
-  /// placement of each item and the used columns and rows. Pure, and a test
-  /// reads this function.
+  /// placement of each item and the used columns and rows. Pure.
   val pack:
     args: MetroVariableGridArgs * count: int * available: LayoutSize ->
       struct (PlacedCell array * int * int)
@@ -153,8 +185,10 @@ module MetroVariableSizedWrapGrid =
   /// <paramref name="args"/>.
   val createLayout: args: MetroVariableGridArgs -> LayoutAlgorithm
 
-  /// Builds a container arranged by <see cref="createLayout"/>.
-  val build: args: MetroVariableGridArgs * items: Blob array -> Blob
+  /// Builds a container arranged by <see cref="createLayout"/>. The static
+  /// member <c>MetroVariableSizedWrapGrid.build</c> takes the items and each
+  /// argument of the grid as direct arguments.
+  val buildWith: args: MetroVariableGridArgs * items: Blob array -> Blob
 
 /// Scaling mode of a <see cref="MetroViewbox"/>.
 [<Struct>]
@@ -250,17 +284,52 @@ module MetroViewbox =
   val defaults:
     viewportSize: LayoutSize * contentSize: LayoutSize -> MetroViewboxProps
 
-  /// Builds a stateless scaled viewbox wrapping <paramref name="content"/>.
-  val build: props: MetroViewboxProps * content: Blob -> Blob
-
   /// Returns default responsive <see cref="MetroViewboxInput"/>.
   val inputDefaults: fallbackContentSize: LayoutSize -> MetroViewboxInput
 
   /// Creates a responsive <see cref="MetroViewboxCell"/> rendering
-  /// <paramref name="renderContent"/>.
-  val create: renderContent: (unit -> Blob) -> MetroViewboxCell
+  /// <paramref name="renderContent"/>. A host that keeps the cell mounts
+  /// it with the Goo call <c>Cell.Mount(key, input, fun () -> cell)</c>.
+  val createCell: renderContent: (unit -> Blob) -> MetroViewboxCell
 
-  /// Mounts a <see cref="MetroViewboxCell"/> under <paramref name="key"/>.
-  val mount:
-    key: string * input: MetroViewboxInput * factory: (unit -> MetroViewboxCell) ->
+  /// Creates a stateless scaled viewbox from the complete
+  /// <paramref name="props"/>. The viewbox wraps <paramref name="content"/>.
+  val create: props: MetroViewboxProps * content: Blob -> Container
+
+/// Static builder for the stateless viewbox. <c>build</c> makes the
+/// <see cref="MetroViewboxProps"/> record from its parameters. Then
+/// <c>build</c> calls <c>MetroViewbox.create</c>.
+[<Sealed; AbstractClass>]
+type MetroViewbox =
+  /// Builds a stateless scaled viewbox that wraps <paramref name="content"/>.
+  /// The viewbox has the properties of <c>defaults</c> for
+  /// <paramref name="viewportSize"/> and <paramref name="contentSize"/>.
+  /// Each optional parameter replaces one property.
+  static member inline build:
+    content: Blob *
+    [<Struct>] viewportSize: LayoutSize *
+    [<Struct>] contentSize: LayoutSize *
+    [<Struct>] ?stretch: MetroStretch *
+    [<Struct>] ?stretchDirection: MetroStretchDirection ->
+      Container
+
+/// Static builders for the Metro variable-sized wrap grid. `build` takes the
+/// data of a common call as direct arguments. The module function
+/// <c>buildWith</c> takes a complete <see cref="MetroVariableGridArgs"/>
+/// record.
+[<Sealed; AbstractClass>]
+type MetroVariableSizedWrapGrid =
+  /// Builds a container that packs <paramref name="items"/> in cells of
+  /// <paramref name="itemWidth"/> by <paramref name="itemHeight"/>, with the
+  /// cell span of each item in <paramref name="spans"/>. Each optional
+  /// parameter sets one other field of the grid arguments. An omitted
+  /// parameter keeps the value of <c>MetroVariableSizedWrapGrid.defaults</c>.
+  static member inline build:
+    items: Blob array *
+    itemWidth: float *
+    itemHeight: float *
+    spans: MetroGridSpan array *
+    [<Struct>] ?orientation: MetroWrapOrientation *
+    [<Struct>] ?gap: float *
+    [<Struct>] ?maximumRowsOrColumns: int ->
       Blob

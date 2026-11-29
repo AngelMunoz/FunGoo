@@ -508,7 +508,7 @@ module MetroProgressBar =
     Animation = MetroAnimation.Default
   }
 
-  let indeterminate: MetroProgressBarProps = {
+  let indeterminateProps: MetroProgressBarProps = {
     Value = ValueNone
     Maximum = 1.0
     ShowLabel = false
@@ -518,12 +518,7 @@ module MetroProgressBar =
     Animation = MetroAnimation.Default
   }
 
-  let buildWith
-    (
-      key: string,
-      props: MetroProgressBarProps,
-      factory: unit -> MetroIndeterminateBarCell
-    ) : Blob =
+  let create(key: string, props: MetroProgressBarProps) : Blob =
     props.Value
     |> ValueOption.map(fun rawValue ->
       let theme = Metro.read()
@@ -600,14 +595,63 @@ module MetroProgressBar =
       Cell.Mount<MetroIndeterminateBarInput, MetroIndeterminateBarCell>(
         key,
         input,
-        Func<MetroIndeterminateBarCell>(factory)
+        Func<MetroIndeterminateBarCell>(fun () ->
+          MetroIndeterminateBar.create())
       ))
 
-  let build(key: string, props: MetroProgressBarProps) : Blob =
-    buildWith(key, props, MetroIndeterminateBar.create)
+[<Sealed; AbstractClass>]
+type MetroProgressBar =
 
-/// Builds a determinate bar, or mounts the indeterminate cell that
-/// <c>factory</c> creates. A test passes a factory to keep the cell.
+  static member inline build
+    (
+      key: string,
+      value: float,
+      [<Struct>] ?maximum: float,
+      [<Struct>] ?showLabel: bool,
+      [<Struct>] ?height: float,
+      [<Struct>] ?width: Length,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
+    ) : Blob =
+    let d = MetroProgressBar.determinate(value)
+
+    MetroProgressBar.create(
+      key,
+      {
+        d with
+            Maximum = ValueOption.defaultValue d.Maximum maximum
+            ShowLabel = ValueOption.defaultValue d.ShowLabel showLabel
+            Height = ValueOption.defaultValue d.Height height
+            Width = ValueOption.defaultValue d.Width width
+            AccessibilityName =
+              Option.toValueOption accessibilityName
+              |> ValueOption.orElse d.AccessibilityName
+            Animation = ValueOption.defaultValue d.Animation animation
+      }
+    )
+
+  static member inline indeterminate
+    (
+      key: string,
+      [<Struct>] ?height: float,
+      [<Struct>] ?width: Length,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
+    ) : Blob =
+    let d = MetroProgressBar.indeterminateProps
+
+    MetroProgressBar.create(
+      key,
+      {
+        d with
+            Height = ValueOption.defaultValue d.Height height
+            Width = ValueOption.defaultValue d.Width width
+            AccessibilityName =
+              Option.toValueOption accessibilityName
+              |> ValueOption.orElse d.AccessibilityName
+            Animation = ValueOption.defaultValue d.Animation animation
+      }
+    )
 
 [<AbstractClass>]
 type MetroProgressRingCell() =
@@ -839,19 +883,29 @@ module MetroProgressRing =
 
     cell
 
-  /// Mounts the ring cell that <c>factory</c> creates. A test passes a
-  /// factory to keep the cell.
-  let mountWith
+[<Sealed; AbstractClass>]
+type MetroProgressRing =
+  static member inline mount
     (
       key: string,
-      props: MetroProgressRingProps,
-      factory: unit -> MetroProgressRingCell
+      active: bool,
+      [<Struct>] ?size: MetroProgressRingSize,
+      [<Struct>] ?color: Color,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
     ) : Blob =
+    let d = MetroProgressRing.defaults(active)
+
     Cell.Mount<MetroProgressRingProps, MetroProgressRingCell>(
       key,
-      props,
-      Func<MetroProgressRingCell>(factory)
+      {
+        d with
+            Size = ValueOption.defaultValue d.Size size
+            Color = color
+            AccessibilityName =
+              Option.toValueOption accessibilityName
+              |> ValueOption.orElse d.AccessibilityName
+            Animation = ValueOption.defaultValue d.Animation animation
+      },
+      Func<MetroProgressRingCell>(fun () -> MetroProgressRing.create())
     )
-
-  let mount(key: string, props: MetroProgressRingProps) : Blob =
-    mountWith(key, props, create)

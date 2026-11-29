@@ -22,46 +22,34 @@ let ``MetroPivot handles selection keyboard loop clamp swipe and reduced motion`
   let mutable loopMode = true
   let mutable lastRenderedId = ""
 
-  // The test keeps the mounted cell: no search of the retained tree.
-  let mutable pivotRef: MetroPivotCell voption = ValueNone
-
-  let pivotFactory() =
-    // The handler writes the state only. The Pivot gives each selection to
-    // the host cell, so the owner rule rebuilds the host.
-    let cell =
-      MetroPivot.create(
-        (fun nextId -> selected <- nextId),
-        fun id ->
-          lastRenderedId <- id
-          MetroText.body $"Panel-{id}"
-      )
-
-    pivotRef <- ValueSome cell
-    cell
+  // The host keeps the cell. The handler writes the state only. The Pivot
+  // gives each selection to the host cell, so the owner rule rebuilds the host.
+  let pivotCell =
+    MetroPivot.create(
+      (fun nextId -> selected <- nextId),
+      (fun id ->
+        lastRenderedId <- id
+        MetroText.body $"Panel-{id}")
+    )
 
   use host = createHost(800, 600)
 
   let rootCell =
     CaptureCell.create(fun () ->
-      MetroPivot.mount(
+      Cell.Mount(
         "main-pivot",
         {
           MetroPivot.defaults(items, selected) with
               Title = ValueSome "METRO APP"
               Loop = loopMode
         },
-        pivotFactory
+        fun () -> pivotCell
       ))
 
   let window = Window(Root = rootCell)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let pivotCell =
-    match pivotRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroPivotCell to be mounted."
 
   Assert.Equal("one", lastRenderedId)
 
@@ -212,39 +200,30 @@ let ``A host of the Pivot rebuilds through the owner rule``() =
   |]
 
   let mutable selected = "one"
-  let mutable pivotRef: MetroPivotCell voption = ValueNone
 
-  let pivotFactory() =
-    // The handler writes the state only. It has no Rebuild call.
-    let cell =
-      MetroPivot.create(
-        (fun nextId -> selected <- nextId),
-        fun id -> MetroText.body id
-      )
-
-    pivotRef <- ValueSome cell
-    cell
+  // The host keeps the cell. The handler writes the state only. It has no
+  // Rebuild call.
+  let pivotCell =
+    MetroPivot.create(
+      (fun nextId -> selected <- nextId),
+      (fun id -> MetroText.body id)
+    )
 
   use host = createHost(640, 480)
 
   // The host cell counts its builds.
   let rootCell =
     CaptureCell.create(fun () ->
-      MetroPivot.mount(
+      Cell.Mount(
         "pivot",
         MetroPivot.defaults(items, selected),
-        pivotFactory
+        fun () -> pivotCell
       ))
 
   let window = Window(Root = rootCell)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let pivotCell =
-    match pivotRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroPivotCell to be mounted."
 
   let mutable tree: Blob = null
   rootCell.DuringBuild(host, fun () -> tree <- pivotCell.View)
@@ -284,17 +263,11 @@ let ``MetroHub scrolls through its handle without section rebuilds``() =
   let mutable renderCalls = 0
   let mutable mountHub = true
 
-  // The test keeps the mounted cell: no search of the retained tree.
-  let mutable hubRef: MetroHubCell voption = ValueNone
-
-  let hubFactory() =
-    let cell =
-      MetroHub.create(fun id ->
-        renderCalls <- renderCalls + 1
-        MetroText.body $"Section {id}")
-
-    hubRef <- ValueSome cell
-    cell
+  // The host keeps the cell: no search of the retained tree.
+  let hubCell =
+    MetroHub.create(fun id ->
+      renderCalls <- renderCalls + 1
+      MetroText.body $"Section {id}")
 
   use host = createHost(600, 480)
 
@@ -302,14 +275,14 @@ let ``MetroHub scrolls through its handle without section rebuilds``() =
     new Cell() with
       override _.Build() : Blob =
         if mountHub then
-          MetroHub.mount(
+          Cell.Mount(
             "hub",
             {
               MetroHub.defaults("workspace", sections) with
                   ParallaxFactor = 0.4
                   SectionGap = 32.0
             },
-            hubFactory
+            fun () -> hubCell
           )
         else
           Container()
@@ -319,11 +292,6 @@ let ``MetroHub scrolls through its handle without section rebuilds``() =
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let hubCell =
-    match hubRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroHubCell to be mounted."
 
   Assert.True(renderCalls >= 3)
   Assert.True(hubCell.ScrollHandle.ScrollRange.X > 0.0)
@@ -474,13 +442,8 @@ let ``MetroIconicTile and MetroLiveTile raise commands and manage the timer``
     }
   |]
 
-  // The test keeps the mounted cell: no search of the retained tree.
-  let mutable liveRef: MetroLiveTileCell voption = ValueNone
-
-  let liveFactory() =
-    let cell = MetroLiveTile.create(fun () -> liveClicks <- liveClicks + 1)
-    liveRef <- ValueSome cell
-    cell
+  // The host keeps the cell: no search of the retained tree.
+  let liveCell = MetroLiveTile.create(fun () -> liveClicks <- liveClicks + 1)
 
   use host = createHost(800, 600)
 
@@ -490,11 +453,10 @@ let ``MetroIconicTile and MetroLiveTile raise commands and manage the timer``
 
       root.Add(
         MetroIconicTile.build(
-          {
-            MetroIconicTile.defaults("Mail", "mail") with
-                Count = ValueSome 14
-          },
-          fun () -> iconicClicks <- iconicClicks + 1
+          (fun () -> iconicClicks <- iconicClicks + 1),
+          "Mail",
+          "mail",
+          count = 14
         )
       )
 
@@ -502,13 +464,13 @@ let ``MetroIconicTile and MetroLiveTile raise commands and manage the timer``
         root.Add(
           Container()
             .Children(
-              MetroLiveTile.mount(
+              Cell.Mount(
                 "live-weather",
                 {
                   MetroLiveTile.defaults faces with
                       IntervalMs = 200.0
                 },
-                liveFactory
+                fun () -> liveCell
               )
             )
         )
@@ -530,11 +492,6 @@ let ``MetroIconicTile and MetroLiveTile raise commands and manage the timer``
   Assert.Equal(2, iconicClicks)
 
   // Verify live tile mounting, active timer, face content, and click.
-  let liveCell =
-    match liveRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroLiveTileCell to be mounted."
-
   Assert.Equal(0, liveCell.ActiveFaceIndex)
   Assert.True(liveCell.IsTimerActive)
 
@@ -615,18 +572,14 @@ let ``MetroCycleTile cycles faces on a window timer and MetroFlipTile flips on c
         Animation = MetroAnimation.Instant
   }
 
-  let mutable cycleRef: MetroCycleTileCell voption = ValueNone
-  let mutable flipRef: MetroFlipTileCell voption = ValueNone
+  // The host keeps the cells: no search of the retained tree.
+  let mutable cycleCell = Unchecked.defaultof<MetroCycleTileCell>
 
-  let cycleFactory() =
-    let cell = MetroCycleTile.create(fun () -> cycleClicks <- cycleClicks + 1)
-    cycleRef <- ValueSome cell
-    cell
+  let cycleFactory() : MetroCycleTileCell =
+    cycleCell <- MetroCycleTile.create(fun () -> cycleClicks <- cycleClicks + 1)
+    cycleCell
 
-  let flipFactory() =
-    let cell = MetroFlipTile.create(fun () -> flipClicks <- flipClicks + 1)
-    flipRef <- ValueSome cell
-    cell
+  let flipCell = MetroFlipTile.create(fun () -> flipClicks <- flipClicks + 1)
 
   use host = createHost(800, 600)
 
@@ -636,9 +589,9 @@ let ``MetroCycleTile cycles faces on a window timer and MetroFlipTile flips on c
 
       if mountCycle then
         root.Add(
-          Container()
+          Container(Key = "cycle-host")
             .Children(
-              MetroCycleTile.mount(
+              Cell.Mount(
                 "cycle-weather",
                 {
                   MetroCycleTile.defaults cycleFaces with
@@ -650,8 +603,8 @@ let ``MetroCycleTile cycles faces on a window timer and MetroFlipTile flips on c
         )
 
       root.Add(
-        Container()
-          .Children(MetroFlipTile.mount("flip-mail", flipInput, flipFactory))
+        Container(Key = "flip-host")
+          .Children(Cell.Mount("flip-mail", flipInput, fun () -> flipCell))
       )
 
       root)
@@ -662,11 +615,6 @@ let ``MetroCycleTile cycles faces on a window timer and MetroFlipTile flips on c
   pumpFrames(host, 2)
 
   // Verify cycle tile mounting, active timer, face content, and click.
-  let cycleCell =
-    match cycleRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroCycleTileCell to be mounted."
-
   Assert.Equal(0, cycleCell.ActiveFaceIndex)
   Assert.True(cycleCell.IsTimerActive)
 
@@ -707,11 +655,6 @@ let ``MetroCycleTile cycles faces on a window timer and MetroFlipTile flips on c
   Assert.False(cycleCell.IsTimerActive)
 
   // The flip tile shows the front face first.
-  let flipCell =
-    match flipRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroFlipTileCell to be mounted."
-
   Assert.False(flipCell.Flipped)
 
   let flipName() : string =
@@ -846,32 +789,28 @@ let ``MetroAppBar MetroSettingsFlyout and MetroContentDialog wire commands porta
       Container(Width = Length.Percent 100.0, Height = Length.Percent 100.0)
         .Children(
           MetroAppBar.build(
-            {
-              MetroAppBar.defaults primaryCmds with
-                  Secondary = secondaryCmds
-                  Expanded = expanded
-            },
             (fun id -> lastCommand <- id),
-            fun () -> toggled <- toggled + 1
+            (fun () -> toggled <- toggled + 1),
+            primaryCmds,
+            secondary = secondaryCmds,
+            expanded = expanded
           ),
           MetroSettingsFlyout.build(
-            MetroSettingsFlyout.defaults("Settings", flyoutOpen),
             (fun () -> flyoutDismissed <- flyoutDismissed + 1),
-            fun () -> MetroText.body "Flyout body"
+            (fun () -> MetroText.body "Flyout body"),
+            "Settings",
+            flyoutOpen
           ),
           MetroContentDialog.build(
-            {
-              MetroContentDialog.defaults("Confirm Action", dialogOpen) with
-                  PrimaryText = ValueSome "Proceed"
-                  SecondaryText = ValueSome "Cancel"
-                  Dismissible = dialogDismissible
-            },
-            {
-              OnPrimary = fun () -> primaryClicks <- primaryClicks + 1
-              OnSecondary = fun () -> secondaryClicks <- secondaryClicks + 1
-              OnDismiss = fun () -> dialogDismissed <- dialogDismissed + 1
-              RenderContent = fun () -> MetroText.body "Dialog body"
-            }
+            (fun () -> primaryClicks <- primaryClicks + 1),
+            (fun () -> secondaryClicks <- secondaryClicks + 1),
+            (fun () -> dialogDismissed <- dialogDismissed + 1),
+            (fun () -> MetroText.body "Dialog body"),
+            "Confirm Action",
+            dialogOpen,
+            primaryText = "Proceed",
+            secondaryText = "Cancel",
+            dismissible = dialogDismissible
           )
         ))
 
@@ -1079,13 +1018,11 @@ let ``MetroAppBar disabled commands have no input handlers``() =
   let capture =
     CaptureCell.create(fun () ->
       MetroAppBar.build(
-        {
-          MetroAppBar.defaults primary with
-              Secondary = secondary
-              Expanded = true
-        },
         ignore,
-        ignore
+        ignore,
+        primary,
+        secondary = secondary,
+        expanded = true
       ))
 
   let window = Window(Root = capture)
@@ -1147,20 +1084,10 @@ let ``MetroLiveTile starts no timer under scoped ReducedMotion``() =
     }
   |]
 
-  // The test keeps the mounted hub cell: no search of the retained tree.
-  let mutable hubRef: MetroHubCell voption = ValueNone
+  // The host keeps the cells: no search of the retained tree.
+  let hubCell = MetroHub.create(fun id -> MetroText.body id)
 
-  let hubFactory() =
-    let cell = MetroHub.create(fun id -> MetroText.body id)
-    hubRef <- ValueSome cell
-    cell
-
-  let mutable liveRef: MetroLiveTileCell voption = ValueNone
-
-  let liveFactory() =
-    let cell = MetroLiveTile.create ignore
-    liveRef <- ValueSome cell
-    cell
+  let liveCell = MetroLiveTile.create ignore
 
   use host = createHost(600, 480)
 
@@ -1177,21 +1104,21 @@ let ``MetroLiveTile starts no timer under scoped ReducedMotion``() =
               .Children(
                 Container(Height = Length.Pixels 240.0)
                   .Children(
-                    MetroHub.mount(
+                    Cell.Mount(
                       "scoped-hub",
                       MetroHub.defaults("scoped", sections),
-                      hubFactory
+                      fun () -> hubCell
                     )
                   ),
                 Container()
                   .Children(
-                    MetroLiveTile.mount(
+                    Cell.Mount(
                       "scoped-live",
                       {
                         MetroLiveTile.defaults faces with
                             IntervalMs = 200.0
                       },
-                      liveFactory
+                      fun () -> liveCell
                     )
                   )
               )
@@ -1202,16 +1129,6 @@ let ``MetroLiveTile starts no timer under scoped ReducedMotion``() =
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let hubCell =
-    match hubRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected scoped MetroHubCell."
-
-  let liveCell =
-    match liveRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected scoped MetroLiveTileCell."
 
   Assert.False(liveCell.IsTimerActive)
   let jumped = hubCell.ScrollHandle.JumpTo(Nullable 150.0, Nullable())
@@ -1237,30 +1154,22 @@ let ``A host of the live tile rebuilds through the owner rule``() =
   |]
 
   let mutable clicks = 0
-  let mutable liveRef: MetroLiveTileCell voption = ValueNone
 
-  let liveFactory() =
-    // The handler writes the state only. It has no Rebuild call.
-    let cell = MetroLiveTile.create(fun () -> clicks <- clicks + 1)
-    liveRef <- ValueSome cell
-    cell
+  // The host keeps the cell. The handler writes the state only. It has no
+  // Rebuild call.
+  let liveCell = MetroLiveTile.create(fun () -> clicks <- clicks + 1)
 
   use host = createHost(400, 300)
 
   // The host cell counts its builds.
   let hostCell =
     CaptureCell.create(fun () ->
-      MetroLiveTile.mount("live", MetroLiveTile.defaults faces, liveFactory))
+      Cell.Mount("live", MetroLiveTile.defaults faces, fun () -> liveCell))
 
   let window = Window(Root = hostCell)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let liveCell =
-    match liveRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroLiveTileCell to be mounted."
 
   let mutable tree: Blob = null
   hostCell.DuringBuild(host, fun () -> tree <- liveCell.View)
@@ -1297,28 +1206,22 @@ let ``MetroPivot remounts child cells cleanly across repeated tab visits``() =
             MetroText.body $"Mounted instance {instanceNumber}"
       })
 
-  // The test keeps the mounted cell: no search of the retained tree.
-  let mutable pivotRef: MetroPivotCell voption = ValueNone
-
-  let pivotFactory() =
-    let cell =
-      MetroPivot.create(
-        (fun id -> selectedId <- id),
-        fun id ->
-          match id with
-          | "first" -> Cell.Mount<Cell>("first-child", childFactory)
-          | _ -> MetroText.body "Second tab"
-      )
-
-    pivotRef <- ValueSome cell
-    cell
+  // The host keeps the cell: no search of the retained tree.
+  let pivotCell =
+    MetroPivot.create(
+      (fun id -> selectedId <- id),
+      (fun id ->
+        match id with
+        | "first" -> Cell.Mount<Cell>("first-child", childFactory)
+        | _ -> MetroText.body "Second tab")
+    )
 
   let rootCell =
     CaptureCell.create(fun () ->
-      MetroPivot.mount(
+      Cell.Mount(
         "revisit-pivot",
         MetroPivot.defaults(items, selectedId),
-        pivotFactory
+        fun () -> pivotCell
       ))
 
   let window = Window(Root = rootCell)
@@ -1326,11 +1229,6 @@ let ``MetroPivot remounts child cells cleanly across repeated tab visits``() =
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
   Assert.Equal(1, mountCount)
-
-  let pivotCell =
-    match pivotRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroPivotCell to be mounted."
 
   // Visit second tab, then return to first tab twice, through the tab
   // buttons of the tree. The handler has no Rebuild call.

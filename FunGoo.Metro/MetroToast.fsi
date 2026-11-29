@@ -67,7 +67,8 @@ type MetroToastHostCell =
   /// Number of active auto-dismiss timers currently scheduled.
   abstract ActiveTimerCount: int
 
-  /// Current view. Read it only inside a build, where the Metro theme is readable.
+  /// Current view. Read it only inside a build, where the Metro theme is
+  /// readable.
   abstract View: Blob
 
   /// Programmatically dismisses the toast with <paramref name="id"/> through
@@ -93,24 +94,52 @@ module MetroToast =
   /// <paramref name="message"/>.
   val titledItem: id: string * title: string * message: string -> MetroToastItem
 
-  /// Returns default host input aligned to <see cref="MetroToastAlignment.TopEnd"/>.
+  /// Returns default host input aligned to <see
+  /// cref="MetroToastAlignment.TopEnd"/>.
   val hostDefaults: items: MetroToastItem array -> MetroToastHostInput
 
-  /// Builds a single sharp Metro toast card inside a <c>Cell.Build</c> scope.
-  val buildCard:
-    toast: MetroToastItem * onEvent: (MetroToastEvent -> unit) -> Blob
+  /// Creates a single sharp Metro toast card inside a <c>Cell.Build</c>
+  /// scope. The card reports its events to <paramref name="onEvent"/>.
+  val create:
+    toast: MetroToastItem * onEvent: (MetroToastEvent -> unit) -> Container
 
   /// Creates a retained <see cref="MetroToastHostCell"/> that reports
   /// dismissals and actions to its host through <c>InvokeInputCallback</c>.
   val createHost: onEvent: (MetroToastEvent -> unit) -> MetroToastHostCell
 
-  /// Creates a reusable mount factory for <see cref="MetroToastHostCell"/>.
-  val createHostFactory:
-    onEvent: (MetroToastEvent -> unit) -> (unit -> MetroToastHostCell)
+/// Static builder for a Metro toast item and for the Metro toast host.
+/// `toast` makes a <see cref="MetroToastItem"/>. `mountHost` makes the
+/// <see cref="MetroToastHostInput"/> record from its parameters. Then
+/// `mountHost`
+/// calls <c>Cell.Mount</c> with <c>MetroToast.createHost</c>.
+[<Sealed; AbstractClass>]
+type MetroToast =
+  /// Creates an informational toast item <paramref name="id"/> with
+  /// <paramref name="message"/>. Each optional parameter sets one field of the
+  /// item. An omitted parameter keeps the values of <c>MetroToast.item</c>.
+  static member inline toast:
+    id: string *
+    message: string *
+    ?title: string *
+    [<Struct>] ?severity: MetroInfoBarSeverity *
+    ?actionText: string *
+    [<Struct>] ?durationMs: float *
+    [<Struct>] ?closable: bool ->
+      MetroToastItem
 
-  /// Mounts a <see cref="MetroToastHostCell"/> under <paramref name="key"/>.
-  val mountHost:
+  /// Mounts the toast host under <paramref name="key"/> with
+  /// <paramref name="items"/>. The host reports each dismissal and each action
+  /// to <paramref name="onEvent"/>. Each optional parameter sets one field of
+  /// the host input. An omitted parameter keeps the value of
+  /// <c>MetroToast.hostDefaults</c>. The host keeps the
+  /// <paramref name="onEvent"/> of the first host build. To keep a reference
+  /// to the host cell, call <c>MetroToast.createHost</c> and mount the cell
+  /// with the Goo call <c>Cell.Mount(key, input, fun () -> cell)</c>.
+  static member inline mountHost:
     key: string *
-    input: MetroToastHostInput *
-    factory: (unit -> MetroToastHostCell) ->
+    [<InlineIfLambda>] onEvent: (MetroToastEvent -> unit) *
+    items: MetroToastItem array *
+    [<Struct>] ?alignment: MetroToastAlignment *
+    [<Struct>] ?zIndex: int *
+    [<Struct>] ?animation: MetroAnimation ->
       Blob

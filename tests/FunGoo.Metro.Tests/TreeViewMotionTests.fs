@@ -1,5 +1,6 @@
 module FunGoo.Metro.Tests.TreeViewMotionTests
 
+open System
 open Xunit
 open Goo
 open FunGoo.Metro
@@ -26,23 +27,29 @@ let ``Collapsing and expanding through the widget callback rebuilds the host``
 
   // The host holds the expanded state, like the gallery: each build reads it
   // and the event handler updates it.
-  let factory =
-    MetroTreeView.createFactory(function
-      | MetroTreeViewEvent.SelectionChanged ids -> selected <- ids
-      | MetroTreeViewEvent.ExpandedChanged(id, isExp) ->
-        expanded <- MetroTreeView.applyExpanded(expanded, id, isExp))
+  let onEvent(event: MetroTreeViewEvent) =
+    match event with
+    | MetroTreeViewEvent.SelectionChanged ids -> selected <- ids
+    | MetroTreeViewEvent.ExpandedChanged(id, isExp) ->
+      expanded <- MetroTreeView.applyExpanded(expanded, id, isExp)
+
+  let cell = MetroTreeView.create onEvent
+
+  // The delegate that the cell gives to the host cell with each event.
+  let treeEvent = Action<MetroTreeViewEvent>(onEvent)
 
   let root =
     CaptureCell.create(fun () ->
       lastExpanded <- expanded
 
-      factory.Mount(
+      Cell.Mount(
         "tree",
         {
           MetroTreeView.defaults treeNodes with
               SelectedIds = selected
               ExpandedIds = expanded
-        }
+        },
+        fun () -> cell
       ))
 
   use host = createHost(800, 600)
@@ -53,17 +60,8 @@ let ``Collapsing and expanding through the widget callback rebuilds the host``
 
   Assert.Equal<string array>([| "root" |], lastExpanded)
 
-  // The mounted widget holds the same cached delegates the factory hands
-  // out, so invoking them is the widget callback path.
-  let widgetInput() =
-    factory.CreateInput {
-      MetroTreeView.defaults treeNodes with
-          SelectedIds = selected
-          ExpandedIds = expanded
-    }
-
   let buildsBefore = root.Builds
-  (widgetInput()).OnExpandedChange.Invoke("root", false)
+  cell.Raise(treeEvent, MetroTreeViewEvent.ExpandedChanged("root", false))
   pumpFrames(host, 2)
 
   Assert.Empty(expanded)
@@ -71,13 +69,13 @@ let ``Collapsing and expanding through the widget callback rebuilds the host``
   Assert.Empty(lastExpanded)
 
   let buildsAfterCollapse = root.Builds
-  (widgetInput()).OnExpandedChange.Invoke("root", true)
+  cell.Raise(treeEvent, MetroTreeViewEvent.ExpandedChanged("root", true))
   pumpFrames(host, 2)
 
   Assert.Equal<string array>([| "root" |], expanded)
   Assert.True(root.Builds > buildsAfterCollapse)
   Assert.Equal<string array>([| "root" |], lastExpanded)
 
-  (widgetInput()).OnSelectionChange.Invoke([| "a" |])
+  cell.Raise(treeEvent, MetroTreeViewEvent.SelectionChanged [| "a" |])
   pumpFrames(host, 2)
   Assert.Equal<string array>([| "a" |], selected)

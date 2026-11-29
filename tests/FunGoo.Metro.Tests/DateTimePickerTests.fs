@@ -127,27 +127,24 @@ let ``MetroLoopingSelector wraps when Loop is true and clamps when Loop is false
   use host = createHost(320, 300)
   let mutable selected = "d-0"
   let mutable loopMode = true
-  let mutable rollerRef: MetroLoopingSelectorCell voption = ValueNone
-
-  let factory() =
-    let cell = MetroLoopingSelector.create(fun id -> selected <- id)
-    rollerRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let rollerCell: MetroLoopingSelectorCell =
+    MetroLoopingSelector.create(fun id -> selected <- id)
 
   let root =
     CaptureCell.create(fun () ->
-      MetroLoopingSelector.mount(
+      Cell.Mount(
         "roller",
         {
           MetroLoopingSelector.defaults(digits, selected) with
               Loop = loopMode
         },
-        factory
+        fun () -> rollerCell
       ))
 
   let window, _ = attachWindow(host, root)
 
-  let roller = mounted(rollerRef, "Expected MetroLoopingSelectorCell to mount.")
+  let roller = rollerCell
 
   let buildsBefore = root.Builds
   roller.Step(-1)
@@ -185,25 +182,21 @@ let ``MetroDatePickerRoller clamps month-end days and propagates changes via own
 
   use host = createHost(480, 320)
   let mutable currentDate = DateOnly(2026, 1, 31)
-  let mutable rollerRef: MetroDatePickerRollerCell voption = ValueNone
-
-  let factory() =
-    let cell = MetroDatePickerRoller.create(fun d -> currentDate <- d)
-    rollerRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let rollerCell: MetroDatePickerRollerCell =
+    MetroDatePickerRoller.create(fun d -> currentDate <- d)
 
   let root =
     CaptureCell.create(fun () ->
-      MetroDatePickerRoller.mount(
+      Cell.Mount(
         "date-roller",
         MetroDatePickerRoller.defaults currentDate,
-        factory
+        fun () -> rollerCell
       ))
 
   attachWindow(host, root) |> ignore
 
-  let dateRoller =
-    mounted(rollerRef, "Expected MetroDatePickerRollerCell to mount.")
+  let dateRoller = rollerCell
 
   let monthRoller =
     match dateRoller.MonthRoller with
@@ -249,29 +242,25 @@ let ``MetroTimePickerRoller supports 12-hour and 24-hour formatting and stepping
 
   use host = createHost(480, 320)
   let mutable currentTime = TimeOnly(9, 30)
-  let mutable rollerRef: MetroTimePickerRollerCell voption = ValueNone
-
-  let factory() =
-    let cell = MetroTimePickerRoller.create(fun t -> currentTime <- t)
-    rollerRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let rollerCell: MetroTimePickerRollerCell =
+    MetroTimePickerRoller.create(fun t -> currentTime <- t)
 
   let root =
     CaptureCell.create(fun () ->
-      MetroTimePickerRoller.mount(
+      Cell.Mount(
         "time-roller",
         {
           MetroTimePickerRoller.defaults currentTime with
               Format = MetroClockFormat.TwelveHour
               MinuteIncrement = 15
         },
-        factory
+        fun () -> rollerCell
       ))
 
   attachWindow(host, root) |> ignore
 
-  let timeRoller =
-    mounted(rollerRef, "Expected MetroTimePickerRollerCell to mount.")
+  let timeRoller = rollerCell
 
   let periodRoller =
     match timeRoller.PeriodRoller with
@@ -291,50 +280,44 @@ let ``MetroDatePicker and MetroTimePicker stage drafts and commit or cancel clea
   let mutable dateOpen = false
   let mutable timeVal: TimeOnly voption = ValueSome(TimeOnly(8, 15))
   let mutable timeOpen = false
-  let mutable dateRef: MetroDatePickerCell voption = ValueNone
-  let mutable timeRef: MetroTimePickerCell voption = ValueNone
 
-  let dateFactory() =
-    let c =
-      MetroDatePicker.create(function
-        | MetroDatePickerEvent.DateCommitted d -> dateVal <- ValueSome d
-        | MetroDatePickerEvent.OpenChanged o -> dateOpen <- o)
+  // The host keeps the cell and mounts it with the input of each build.
+  let dateCell: MetroDatePickerCell =
+    MetroDatePicker.create(function
+      | MetroDatePickerEvent.DateCommitted d -> dateVal <- ValueSome d
+      | MetroDatePickerEvent.OpenChanged o -> dateOpen <- o)
 
-    dateRef <- ValueSome c
-    c
 
-  let timeFactory() =
-    let c =
-      MetroTimePicker.create(function
-        | MetroTimePickerEvent.TimeCommitted t -> timeVal <- ValueSome t
-        | MetroTimePickerEvent.OpenChanged o -> timeOpen <- o)
+  // The host keeps the cell and mounts it with the input of each build.
+  let timeCell: MetroTimePickerCell =
+    MetroTimePicker.create(function
+      | MetroTimePickerEvent.TimeCommitted t -> timeVal <- ValueSome t
+      | MetroTimePickerEvent.OpenChanged o -> timeOpen <- o)
 
-    timeRef <- ValueSome c
-    c
 
   let root =
     CaptureCell.create(fun () ->
       Container()
       |> fun c ->
         c.Add(
-          MetroDatePicker.mount(
+          Cell.Mount(
             "dp",
             {
               MetroDatePicker.defaults dateVal with
                   Open = dateOpen
             },
-            dateFactory
+            fun () -> dateCell
           )
         )
 
         c.Add(
-          MetroTimePicker.mount(
+          Cell.Mount(
             "tp",
             {
               MetroTimePicker.defaults timeVal with
                   Open = timeOpen
             },
-            timeFactory
+            fun () -> timeCell
           )
         )
 
@@ -342,9 +325,9 @@ let ``MetroDatePicker and MetroTimePicker stage drafts and commit or cancel clea
 
   attachWindow(host, root) |> ignore
 
-  let dp = mounted(dateRef, "Expected MetroDatePickerCell.")
+  let dp = dateCell
 
-  let tp = mounted(timeRef, "Expected MetroTimePickerCell.")
+  let tp = timeCell
 
   dp.Handle(MetroDatePickerEvent.OpenChanged true)
   pumpFrames(host, 2)
@@ -371,12 +354,9 @@ let ``a date past MaxYear shows and commits the last valid year``() =
   let rollerScenario() =
     use host = createHost(480, 320)
     let mutable currentDate = DateOnly(2100, 1, 1)
-    let mutable rollerRef: MetroDatePickerRollerCell voption = ValueNone
-
-    let factory() =
-      let cell = MetroDatePickerRoller.create(fun d -> currentDate <- d)
-      rollerRef <- ValueSome cell
-      cell
+    // The host keeps the cell and mounts it with the input of each build.
+    let rollerCell: MetroDatePickerRollerCell =
+      MetroDatePickerRoller.create(fun d -> currentDate <- d)
 
     let rollerInput = {
       MetroDatePickerRoller.defaults(DateOnly(2100, 1, 1)) with
@@ -386,12 +366,11 @@ let ``a date past MaxYear shows and commits the last valid year``() =
 
     let root =
       CaptureCell.create(fun () ->
-        MetroDatePickerRoller.mount("date-roller", rollerInput, factory))
+        Cell.Mount("date-roller", rollerInput, fun () -> rollerCell))
 
     attachWindow(host, root) |> ignore
 
-    let dateRoller =
-      mounted(rollerRef, "Expected MetroDatePickerRollerCell to mount.")
+    let dateRoller = rollerCell
 
     Assert.Equal(DateOnly(2050, 1, 1), dateRoller.Value)
 
@@ -407,7 +386,6 @@ let ``a date past MaxYear shows and commits the last valid year``() =
     let mutable dateVal = initialValue
     let mutable dateOpen = false
     let mutable committed: DateOnly voption = ValueNone
-    let mutable dateRef: MetroDatePickerCell voption = ValueNone
     let mutable tree: Blob = null
 
     let raiseToHost =
@@ -418,14 +396,13 @@ let ``a date past MaxYear shows and commits the last valid year``() =
           dateVal <- ValueSome d
         | MetroDatePickerEvent.OpenChanged o -> dateOpen <- o)
 
-    let dateFactory() =
-      let c = MetroDatePicker.create raiseToHost.Invoke
-      dateRef <- ValueSome c
-      c
+    // The host keeps the cell and mounts it with the input of each build.
+    let dateCell: MetroDatePickerCell =
+      MetroDatePicker.create raiseToHost.Invoke
 
     let root =
       CaptureCell.create(fun () ->
-        MetroDatePicker.mount(
+        Cell.Mount(
           "dp",
           {
             MetroDatePicker.defaults dateVal with
@@ -434,12 +411,12 @@ let ``a date past MaxYear shows and commits the last valid year``() =
                 MinYear = 1950
                 MaxYear = 2050
           },
-          dateFactory
+          fun () -> dateCell
         ))
 
     let window, sem = attachWindow(host, root)
 
-    let dp = mounted(dateRef, "Expected MetroDatePickerCell.")
+    let dp = dateCell
 
     dp.Handle(MetroDatePickerEvent.OpenChanged true)
     pumpFrames(host, 2)
@@ -478,12 +455,9 @@ let ``a minute off the step shows and commits the snapped minute``() =
   let rollerScenario() =
     use host = createHost(480, 320)
     let mutable currentTime = TimeOnly(10, 7)
-    let mutable rollerRef: MetroTimePickerRollerCell voption = ValueNone
-
-    let factory() =
-      let cell = MetroTimePickerRoller.create(fun t -> currentTime <- t)
-      rollerRef <- ValueSome cell
-      cell
+    // The host keeps the cell and mounts it with the input of each build.
+    let rollerCell: MetroTimePickerRollerCell =
+      MetroTimePickerRoller.create(fun t -> currentTime <- t)
 
     let rollerInput = {
       MetroTimePickerRoller.defaults(TimeOnly(10, 7)) with
@@ -492,12 +466,11 @@ let ``a minute off the step shows and commits the snapped minute``() =
 
     let root =
       CaptureCell.create(fun () ->
-        MetroTimePickerRoller.mount("time-roller", rollerInput, factory))
+        Cell.Mount("time-roller", rollerInput, fun () -> rollerCell))
 
     attachWindow(host, root) |> ignore
 
-    let timeRoller =
-      mounted(rollerRef, "Expected MetroTimePickerRollerCell to mount.")
+    let timeRoller = rollerCell
 
     Assert.Equal(TimeOnly(10, 0), timeRoller.Value)
 
@@ -516,7 +489,6 @@ let ``a minute off the step shows and commits the snapped minute``() =
     let mutable timeVal: TimeOnly voption = ValueSome(TimeOnly(10, 7))
     let mutable timeOpen = false
     let mutable committed: TimeOnly voption = ValueNone
-    let mutable timeRef: MetroTimePickerCell voption = ValueNone
     let mutable tree: Blob = null
 
     let raiseToHost =
@@ -527,26 +499,25 @@ let ``a minute off the step shows and commits the snapped minute``() =
           timeVal <- ValueSome t
         | MetroTimePickerEvent.OpenChanged o -> timeOpen <- o)
 
-    let timeFactory() =
-      let c = MetroTimePicker.create raiseToHost.Invoke
-      timeRef <- ValueSome c
-      c
+    // The host keeps the cell and mounts it with the input of each build.
+    let timeCell: MetroTimePickerCell =
+      MetroTimePicker.create raiseToHost.Invoke
 
     let root =
       CaptureCell.create(fun () ->
-        MetroTimePicker.mount(
+        Cell.Mount(
           "tp",
           {
             MetroTimePicker.defaults timeVal with
                 Open = timeOpen
                 MinuteIncrement = 15
           },
-          timeFactory
+          fun () -> timeCell
         ))
 
     let window, sem = attachWindow(host, root)
 
-    let tp = mounted(timeRef, "Expected MetroTimePickerCell.")
+    let tp = timeCell
 
     // The trigger shows the snapped minute of the committed value.
     root.DuringBuild(host, fun () -> tree <- tp.View)
@@ -581,8 +552,6 @@ let ``cancel closes the date and time fields without a commit``() =
   let mutable timeOpen = false
   let mutable dateCommits = 0
   let mutable timeCommits = 0
-  let mutable dateRef: MetroDatePickerCell voption = ValueNone
-  let mutable timeRef: MetroTimePickerCell voption = ValueNone
 
   let raiseDate =
     Action<MetroDatePickerEvent>(fun ev ->
@@ -600,39 +569,35 @@ let ``cancel closes the date and time fields without a commit``() =
         timeVal <- ValueSome t
       | MetroTimePickerEvent.OpenChanged o -> timeOpen <- o)
 
-  let dateFactory() =
-    let c = MetroDatePicker.create raiseDate.Invoke
-    dateRef <- ValueSome c
-    c
+  // The host keeps the cell and mounts it with the input of each build.
+  let dateCell: MetroDatePickerCell = MetroDatePicker.create raiseDate.Invoke
 
-  let timeFactory() =
-    let c = MetroTimePicker.create raiseTime.Invoke
-    timeRef <- ValueSome c
-    c
+  // The host keeps the cell and mounts it with the input of each build.
+  let timeCell: MetroTimePickerCell = MetroTimePicker.create raiseTime.Invoke
 
   let root =
     CaptureCell.create(fun () ->
       Container()
       |> fun c ->
         c.Add(
-          MetroDatePicker.mount(
+          Cell.Mount(
             "dp",
             {
               MetroDatePicker.defaults dateVal with
                   Open = dateOpen
             },
-            dateFactory
+            fun () -> dateCell
           )
         )
 
         c.Add(
-          MetroTimePicker.mount(
+          Cell.Mount(
             "tp",
             {
               MetroTimePicker.defaults timeVal with
                   Open = timeOpen
             },
-            timeFactory
+            fun () -> timeCell
           )
         )
 
@@ -640,9 +605,9 @@ let ``cancel closes the date and time fields without a commit``() =
 
   let window, sem = attachWindow(host, root)
 
-  let dp = mounted(dateRef, "Expected MetroDatePickerCell.")
+  let dp = dateCell
 
-  let tp = mounted(timeRef, "Expected MetroTimePickerCell.")
+  let tp = timeCell
 
   dp.Handle(MetroDatePickerEvent.OpenChanged true)
   tp.Handle(MetroTimePickerEvent.OpenChanged true)
@@ -701,33 +666,33 @@ let ``the open sheet publishes a dialog with Accept and Cancel``() =
 
     Assert.Equal<string list>([ title ], dialogs)
 
+  // The host keeps each cell and mounts it with the input of each build.
+  let dateCell = MetroDatePicker.create ignore
+  let timeCell = MetroTimePicker.create ignore
+
   scenario(
     "CHOOSE DATE",
     fun () ->
-      let cell = MetroDatePicker.create ignore
-
-      MetroDatePicker.mount(
+      Cell.Mount(
         "dp",
         {
           MetroDatePicker.defaults(ValueSome(DateOnly(2026, 5, 10))) with
               Open = true
         },
-        fun () -> cell
+        fun () -> dateCell
       )
   )
 
   scenario(
     "CHOOSE TIME",
     fun () ->
-      let cell = MetroTimePicker.create ignore
-
-      MetroTimePicker.mount(
+      Cell.Mount(
         "tp",
         {
           MetroTimePicker.defaults(ValueSome(TimeOnly(8, 15))) with
               Open = true
         },
-        fun () -> cell
+        fun () -> timeCell
       )
   )
 
@@ -737,7 +702,6 @@ let ``Escape dismisses the open date sheet without a commit``() =
   let mutable dateVal: DateOnly voption = ValueSome(DateOnly(2026, 5, 10))
   let mutable dateOpen = false
   let mutable dateCommits = 0
-  let mutable dateRef: MetroDatePickerCell voption = ValueNone
   let mutable tree: Blob = null
 
   let raiseDate =
@@ -748,25 +712,23 @@ let ``Escape dismisses the open date sheet without a commit``() =
         dateVal <- ValueSome d
       | MetroDatePickerEvent.OpenChanged o -> dateOpen <- o)
 
-  let dateFactory() =
-    let c = MetroDatePicker.create raiseDate.Invoke
-    dateRef <- ValueSome c
-    c
+  // The host keeps the cell and mounts it with the input of each build.
+  let dateCell: MetroDatePickerCell = MetroDatePicker.create raiseDate.Invoke
 
   let root =
     CaptureCell.create(fun () ->
-      MetroDatePicker.mount(
+      Cell.Mount(
         "dp",
         {
           MetroDatePicker.defaults dateVal with
               Open = dateOpen
         },
-        dateFactory
+        fun () -> dateCell
       ))
 
   attachWindow(host, root) |> ignore
 
-  let dp = mounted(dateRef, "Expected MetroDatePickerCell.")
+  let dp = dateCell
 
   // The closed field shows no portal.
   root.DuringBuild(host, fun () -> tree <- dp.View)
@@ -796,7 +758,6 @@ let ``Accept in the sheet commits the date and closes the field``() =
   let mutable dateOpen = false
   let mutable dateCommits = 0
   let mutable falseOpens = 0
-  let mutable dateRef: MetroDatePickerCell voption = ValueNone
 
   let raiseDate =
     Action<MetroDatePickerEvent>(fun ev ->
@@ -810,25 +771,23 @@ let ``Accept in the sheet commits the date and closes the field``() =
         if not o then
           falseOpens <- falseOpens + 1)
 
-  let dateFactory() =
-    let c = MetroDatePicker.create raiseDate.Invoke
-    dateRef <- ValueSome c
-    c
+  // The host keeps the cell and mounts it with the input of each build.
+  let dateCell: MetroDatePickerCell = MetroDatePicker.create raiseDate.Invoke
 
   let root =
     CaptureCell.create(fun () ->
-      MetroDatePicker.mount(
+      Cell.Mount(
         "dp",
         {
           MetroDatePicker.defaults dateVal with
               Open = dateOpen
         },
-        dateFactory
+        fun () -> dateCell
       ))
 
   let window, sem = attachWindow(host, root)
 
-  let dp = mounted(dateRef, "Expected MetroDatePickerCell.")
+  let dp = dateCell
 
   dp.Handle(MetroDatePickerEvent.OpenChanged true)
   pumpFrames(host, 2)
@@ -851,50 +810,44 @@ let ``Handle commits a valid date and a snapped time``() =
   let mutable dateOpen = false
   let mutable timeVal: TimeOnly voption = ValueNone
   let mutable timeOpen = false
-  let mutable dateRef: MetroDatePickerCell voption = ValueNone
-  let mutable timeRef: MetroTimePickerCell voption = ValueNone
 
-  let dateFactory() =
-    let c =
-      MetroDatePicker.create(function
-        | MetroDatePickerEvent.DateCommitted d -> dateVal <- ValueSome d
-        | MetroDatePickerEvent.OpenChanged o -> dateOpen <- o)
+  // The host keeps the cell and mounts it with the input of each build.
+  let dateCell: MetroDatePickerCell =
+    MetroDatePicker.create(function
+      | MetroDatePickerEvent.DateCommitted d -> dateVal <- ValueSome d
+      | MetroDatePickerEvent.OpenChanged o -> dateOpen <- o)
 
-    dateRef <- ValueSome c
-    c
 
-  let timeFactory() =
-    let c =
-      MetroTimePicker.create(function
-        | MetroTimePickerEvent.TimeCommitted t -> timeVal <- ValueSome t
-        | MetroTimePickerEvent.OpenChanged o -> timeOpen <- o)
+  // The host keeps the cell and mounts it with the input of each build.
+  let timeCell: MetroTimePickerCell =
+    MetroTimePicker.create(function
+      | MetroTimePickerEvent.TimeCommitted t -> timeVal <- ValueSome t
+      | MetroTimePickerEvent.OpenChanged o -> timeOpen <- o)
 
-    timeRef <- ValueSome c
-    c
 
   let root =
     CaptureCell.create(fun () ->
       Container()
       |> fun c ->
         c.Add(
-          MetroDatePicker.mount(
+          Cell.Mount(
             "dp",
             {
               MetroDatePicker.defaults dateVal with
                   MaxYear = 2050
             },
-            dateFactory
+            fun () -> dateCell
           )
         )
 
         c.Add(
-          MetroTimePicker.mount(
+          Cell.Mount(
             "tp",
             {
               MetroTimePicker.defaults timeVal with
                   MinuteIncrement = 15
             },
-            timeFactory
+            fun () -> timeCell
           )
         )
 
@@ -902,9 +855,9 @@ let ``Handle commits a valid date and a snapped time``() =
 
   attachWindow(host, root) |> ignore
 
-  let dp = mounted(dateRef, "Expected MetroDatePickerCell.")
+  let dp = dateCell
 
-  let tp = mounted(timeRef, "Expected MetroTimePickerCell.")
+  let tp = timeCell
 
   dp.Handle(MetroDatePickerEvent.DateCommitted(DateOnly(2100, 1, 1)))
   pumpFrames(host, 2)
@@ -919,28 +872,24 @@ let ``PeriodRoller is empty in the 24-hour format``() =
   use host = createHost(480, 320)
   let mutable currentTime = TimeOnly(9, 30)
   let mutable clockFormat = MetroClockFormat.TwelveHour
-  let mutable rollerRef: MetroTimePickerRollerCell voption = ValueNone
-
-  let factory() =
-    let cell = MetroTimePickerRoller.create(fun t -> currentTime <- t)
-    rollerRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let rollerCell: MetroTimePickerRollerCell =
+    MetroTimePickerRoller.create(fun t -> currentTime <- t)
 
   let root =
     CaptureCell.create(fun () ->
-      MetroTimePickerRoller.mount(
+      Cell.Mount(
         "time-roller",
         {
           MetroTimePickerRoller.defaults currentTime with
               Format = clockFormat
         },
-        factory
+        fun () -> rollerCell
       ))
 
   attachWindow(host, root) |> ignore
 
-  let timeRoller =
-    mounted(rollerRef, "Expected MetroTimePickerRollerCell to mount.")
+  let timeRoller = rollerCell
 
   Assert.True(timeRoller.PeriodRoller.IsSome)
 
@@ -956,32 +905,29 @@ let ``an open date draft follows a change of year bounds``() =
   let mutable dateVal: DateOnly voption = ValueSome(DateOnly(2026, 5, 10))
   let mutable dateOpen = false
   let mutable maxYear = 2030
-  let mutable dateRef: MetroDatePickerCell voption = ValueNone
 
-  let dateFactory() =
-    let c =
-      MetroDatePicker.create(function
-        | MetroDatePickerEvent.DateCommitted d -> dateVal <- ValueSome d
-        | MetroDatePickerEvent.OpenChanged o -> dateOpen <- o)
+  // The host keeps the cell and mounts it with the input of each build.
+  let dateCell: MetroDatePickerCell =
+    MetroDatePicker.create(function
+      | MetroDatePickerEvent.DateCommitted d -> dateVal <- ValueSome d
+      | MetroDatePickerEvent.OpenChanged o -> dateOpen <- o)
 
-    dateRef <- ValueSome c
-    c
 
   let root =
     CaptureCell.create(fun () ->
-      MetroDatePicker.mount(
+      Cell.Mount(
         "dp",
         {
           MetroDatePicker.defaults dateVal with
               Open = dateOpen
               MaxYear = maxYear
         },
-        dateFactory
+        fun () -> dateCell
       ))
 
   attachWindow(host, root) |> ignore
 
-  let dp = mounted(dateRef, "Expected MetroDatePickerCell.")
+  let dp = dateCell
 
   dp.Handle(MetroDatePickerEvent.OpenChanged true)
   pumpFrames(host, 2)
@@ -1005,32 +951,29 @@ let ``an open time draft follows a change of minute step``() =
   let mutable timeVal: TimeOnly voption = ValueSome(TimeOnly(10, 7))
   let mutable timeOpen = false
   let mutable step = 1
-  let mutable timeRef: MetroTimePickerCell voption = ValueNone
 
-  let timeFactory() =
-    let c =
-      MetroTimePicker.create(function
-        | MetroTimePickerEvent.TimeCommitted t -> timeVal <- ValueSome t
-        | MetroTimePickerEvent.OpenChanged o -> timeOpen <- o)
+  // The host keeps the cell and mounts it with the input of each build.
+  let timeCell: MetroTimePickerCell =
+    MetroTimePicker.create(function
+      | MetroTimePickerEvent.TimeCommitted t -> timeVal <- ValueSome t
+      | MetroTimePickerEvent.OpenChanged o -> timeOpen <- o)
 
-    timeRef <- ValueSome c
-    c
 
   let root =
     CaptureCell.create(fun () ->
-      MetroTimePicker.mount(
+      Cell.Mount(
         "tp",
         {
           MetroTimePicker.defaults timeVal with
               Open = timeOpen
               MinuteIncrement = step
         },
-        timeFactory
+        fun () -> timeCell
       ))
 
   attachWindow(host, root) |> ignore
 
-  let tp = mounted(timeRef, "Expected MetroTimePickerCell.")
+  let tp = timeCell
 
   tp.Handle(MetroTimePickerEvent.OpenChanged true)
   pumpFrames(host, 2)
@@ -1056,9 +999,6 @@ let ``the stripped roller shows a selection band with centered text weights``
 
   use host = createHost(480, 320)
   let mutable selected = "d-5"
-  let mutable rollerRef: MetroLoopingSelectorCell voption = ValueNone
-  let mutable timeRef: MetroTimePickerRollerCell voption = ValueNone
-  let mutable dateRef: MetroDatePickerRollerCell voption = ValueNone
   let mutable view: Blob = null
   let mutable hourCount = 0
   let mutable minuteCount = 0
@@ -1066,49 +1006,41 @@ let ``the stripped roller shows a selection band with centered text weights``
   let mutable dayCount = 0
   let mutable yearCount = 0
 
-  let factory() =
-    let cell = MetroLoopingSelector.create(fun id -> selected <- id)
-    rollerRef <- ValueSome cell
-    cell
+  // The host keeps each cell and mounts it with the input of each build.
+  let rollerCell = MetroLoopingSelector.create(fun id -> selected <- id)
 
-  let timeFactory() =
-    let cell = MetroTimePickerRoller.create ignore
-    timeRef <- ValueSome cell
-    cell
+  let timeCell = MetroTimePickerRoller.create ignore
 
-  let dateFactory() =
-    let cell = MetroDatePickerRoller.create ignore
-    dateRef <- ValueSome cell
-    cell
+  let dateCell = MetroDatePickerRoller.create ignore
 
   let root =
     CaptureCell.create(fun () ->
       Container()
       |> fun c ->
         c.Add(
-          MetroLoopingSelector.mount(
+          Cell.Mount(
             "roller",
             MetroLoopingSelector.defaults(digits, selected),
-            factory
+            fun () -> rollerCell
           )
         )
 
         c.Add(
-          MetroTimePickerRoller.mount(
+          Cell.Mount(
             "time-roller",
             {
               MetroTimePickerRoller.defaults(TimeOnly(9, 30)) with
                   MinuteIncrement = 15
             },
-            timeFactory
+            fun () -> timeCell
           )
         )
 
         c.Add(
-          MetroDatePickerRoller.mount(
+          Cell.Mount(
             "date-roller",
             MetroDatePickerRoller.defaults(DateOnly(2026, 5, 10)),
-            dateFactory
+            fun () -> dateCell
           )
         )
 
@@ -1116,13 +1048,11 @@ let ``the stripped roller shows a selection band with centered text weights``
 
   attachWindow(host, root) |> ignore
 
-  let roller = mounted(rollerRef, "Expected MetroLoopingSelectorCell to mount.")
+  let roller = rollerCell
 
-  let timeRoller =
-    mounted(timeRef, "Expected MetroTimePickerRollerCell to mount.")
+  let timeRoller = timeCell
 
-  let dateRoller =
-    mounted(dateRef, "Expected MetroDatePickerRollerCell to mount.")
+  let dateRoller = dateCell
 
   let rollerCells = [|
     (timeRoller.HourRoller, "hour")

@@ -21,13 +21,21 @@ type MetroBreadcrumbProps = {
   AccessibilityName: string voption
 }
 
-type IMetroBreadcrumbFactory =
-  abstract CreateInput: props: MetroBreadcrumbProps -> BreadcrumbInput
+[<AbstractClass>]
+type MetroBreadcrumbCell() =
+  inherit Cell<MetroBreadcrumbProps>()
+
+  abstract View: Blob
+
+  member this.Raise(callback: Action<string>, value: string) =
+    this.InvokeInputCallback(callback, value)
+
   abstract Mount: key: string * props: MetroBreadcrumbProps -> Blob
 
 module BreadcrumbInternals =
 
   let newBreadcrumb() : Breadcrumb = new Breadcrumb()
+  let subKey = "breadcrumb"
 
   let mapItems
     (source: MetroBreadcrumbItem array, iconsById: Dictionary<string, string>)
@@ -84,7 +92,7 @@ module MetroBreadcrumbBar =
     mutable MappedItems: BreadcrumbItem array
   }
 
-  let createFactory(onSelect: string -> unit) : IMetroBreadcrumbFactory =
+  let create(onSelect: string -> unit) : MetroBreadcrumbCell =
     let cache: CacheState = {
       IconsById = Dictionary<string, string>(StringComparer.Ordinal)
       SourceItems = null
@@ -124,16 +132,46 @@ module MetroBreadcrumbBar =
         CreateItem = createItem
       )
 
+    let mountWidget(key: string, props: MetroBreadcrumbProps) : Blob =
+      Cell.Mount<BreadcrumbInput, Breadcrumb>(
+        key,
+        createInput props,
+        BreadcrumbInternals.newBreadcrumb
+      )
+
+    let mutable lastView: Blob = Unchecked.defaultof<Blob>
+
     {
-      new IMetroBreadcrumbFactory with
-        member _.CreateInput(props) = createInput props
+      new MetroBreadcrumbCell() with
+        override _.View = lastView
 
-        member _.Mount(key, props) =
-          let input = createInput props
+        override _.Build(props: MetroBreadcrumbProps) : Blob =
+          let view = mountWidget(BreadcrumbInternals.subKey, props)
+          lastView <- view
+          view
 
-          Cell.Mount<BreadcrumbInput, Breadcrumb>(
-            key,
-            input,
-            BreadcrumbInternals.newBreadcrumb
-          )
+        override _.Mount(key: string, props: MetroBreadcrumbProps) : Blob =
+          mountWidget(key, props)
     }
+
+
+
+[<Sealed; AbstractClass>]
+type MetroBreadcrumbBar =
+  static member inline mount
+    (
+      key: string,
+      [<InlineIfLambda>] onSelect: string -> unit,
+      items: MetroBreadcrumbItem array,
+      [<Struct>] ?keepStart: int,
+      [<Struct>] ?keepEnd: int,
+      ?accessibilityName: string
+    ) : Blob =
+    let props = {
+      MetroBreadcrumbBar.defaults(items) with
+          KeepStart = ValueOption.defaultValue 1 keepStart
+          KeepEnd = ValueOption.defaultValue 2 keepEnd
+          AccessibilityName = accessibilityName |> Option.toValueOption
+    }
+
+    Cell.Mount(key, props, fun () -> MetroBreadcrumbBar.create(onSelect))

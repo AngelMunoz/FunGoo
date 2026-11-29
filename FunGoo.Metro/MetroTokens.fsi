@@ -42,6 +42,46 @@ type MetroPalette = {
   DangerHover: Color
 }
 
+/// Per-color replacements for a <see cref="MetroPalette"/>. A <c>ValueSome</c> field
+/// replaces that color. A <c>ValueNone</c> field keeps the color of the base palette.
+[<Struct; NoComparison>]
+type MetroPaletteOverrides = {
+  /// Replaces <see cref="MetroPalette.Background"/>.
+  Background: Color voption
+  /// Replaces <see cref="MetroPalette.BackgroundAlt"/>.
+  BackgroundAlt: Color voption
+  /// Replaces <see cref="MetroPalette.Surface"/>.
+  Surface: Color voption
+  /// Replaces <see cref="MetroPalette.Foreground"/>.
+  Foreground: Color voption
+  /// Replaces <see cref="MetroPalette.ForegroundSecondary"/>.
+  ForegroundSecondary: Color voption
+  /// Replaces <see cref="MetroPalette.ForegroundDisabled"/>.
+  ForegroundDisabled: Color voption
+  /// Replaces <see cref="MetroPalette.Border"/>.
+  Border: Color voption
+  /// Replaces <see cref="MetroPalette.BorderStrong"/>.
+  BorderStrong: Color voption
+  /// Replaces <see cref="MetroPalette.Highlight"/>.
+  Highlight: Color voption
+  /// Replaces <see cref="MetroPalette.Hover"/>.
+  Hover: Color voption
+  /// Replaces <see cref="MetroPalette.Active"/>.
+  Active: Color voption
+  /// Replaces <see cref="MetroPalette.Info"/>.
+  Info: Color voption
+  /// Replaces <see cref="MetroPalette.Success"/>.
+  Success: Color voption
+  /// Replaces <see cref="MetroPalette.Warning"/>.
+  Warning: Color voption
+  /// Replaces <see cref="MetroPalette.Danger"/>.
+  Danger: Color voption
+  /// Replaces <see cref="MetroPalette.DangerFill"/>.
+  DangerFill: Color voption
+  /// Replaces <see cref="MetroPalette.DangerHover"/>.
+  DangerHover: Color voption
+}
+
 /// Built-in dark and light Metro color palettes.
 [<RequireQualifiedAccess;
   CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
@@ -52,6 +92,12 @@ module MetroPalette =
 
   /// Pure-white light mode Metro palette.
   val light: MetroPalette
+
+  /// Returns <paramref name="palette"/> with each <c>ValueSome</c> color of
+  /// <paramref name="overrides"/> in place of the base color. A <c>ValueNone</c> field
+  /// keeps the base color.
+  val withOverrides:
+    palette: MetroPalette * overrides: MetroPaletteOverrides -> MetroPalette
 
 /// Semantic roles in the 10-step Metro typographic ramp.
 [<Struct>]

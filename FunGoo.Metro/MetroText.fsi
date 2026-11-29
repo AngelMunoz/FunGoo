@@ -47,8 +47,8 @@ type MetroTextProps = {
   HeadingLevel: int voption
 }
 
-/// Metro typographic <see cref="Text"/> builders bound to the active
-/// <see cref="MetroTheme"/>.
+/// Helpers for Metro typographic <see cref="Text"/> elements bound to the
+/// active <see cref="MetroTheme"/>.
 [<RequireQualifiedAccess>]
 module MetroText =
 
@@ -60,10 +60,6 @@ module MetroText =
   /// <paramref name="content"/> and <paramref name="role"/> with primary tone,
   /// unlimited lines, wrapping enabled, and automatic heading semantics.
   val defaults: content: string * role: MetroTextRole -> MetroTextProps
-
-  /// Builds a <see cref="Text"/> blob styled from the active
-  /// <see cref="MetroTheme"/> and <paramref name="props"/>.
-  val build: props: MetroTextProps -> Text
 
   /// Builds a 56 px light display headline (<see cref="MetroTextRole.Hero"/>).
   val inline hero: content: string -> Text
@@ -94,3 +90,25 @@ module MetroText =
   /// Builds an 11 px bold uppercase badge label
   /// (<see cref="MetroTextRole.Badge"/>).
   val inline badge: content: string -> Text
+
+  /// Builds a <see cref="Text"/> element from the complete
+  /// <paramref name="props"/>.
+  val create: props: MetroTextProps -> Text
+
+/// Static builders for Metro typographic <see cref="Text"/> elements bound to
+/// the active <see cref="MetroTheme"/>.
+[<Sealed; AbstractClass>]
+type MetroText =
+  /// Builds a <see cref="Text"/> element from <paramref name="content"/> and
+  /// <paramref name="role"/>. Each optional argument sets one property of the
+  /// element. An argument that the host does not supply keeps the value of
+  /// <c>MetroText.defaults</c>.
+  static member inline build:
+    content: string *
+    role: MetroTextRole *
+    [<Struct>] ?tone: MetroTextTone *
+    [<Struct>] ?maxLines: int *
+    [<Struct>] ?wrap: TextWrap *
+    [<Struct>] ?trimming: TextTrimming *
+    [<Struct>] ?headingLevel: int ->
+      Text

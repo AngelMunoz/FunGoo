@@ -1,5 +1,6 @@
 module FunGoo.Metro.Tests.RtlTests
 
+open System
 open System.Collections.Generic
 open Xunit
 open Goo
@@ -30,21 +31,16 @@ let ``MetroHub mirrors section order and peek padding in RTL``() =
   bodies["a"] <- ElementHandle()
   bodies["b"] <- ElementHandle()
   let mutable rtl = false
-  let mutable hubRef: MetroHubCell voption = ValueNone
-
-  let factory() =
-    let cell =
-      MetroHub.create(fun id ->
-        (Container(
-          Key = $"rtl-hub-body-{id}",
-          Handle = bodies[id],
-          Width = Length.Pixels 200.0,
-          Height = Length.Pixels 100.0
-        )
-        :> Blob))
-
-    hubRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let hubCell: MetroHubCell =
+    MetroHub.create(fun id ->
+      (Container(
+        Key = $"rtl-hub-body-{id}",
+        Handle = bodies[id],
+        Width = Length.Pixels 200.0,
+        Height = Length.Pixels 100.0
+      )
+      :> Blob))
 
   let sections = [|
     {
@@ -63,13 +59,13 @@ let ``MetroHub mirrors section order and peek padding in RTL``() =
     CaptureCell.create(fun () ->
       directionRoot(
         (if rtl then Direction.RightToLeft else Direction.LeftToRight),
-        MetroHub.mount(
+        Cell.Mount(
           "hub",
           {
             MetroHub.defaults("Workspace", sections) with
                 SectionGap = 32.0
           },
-          factory
+          fun () -> hubCell
         )
       ))
 
@@ -78,10 +74,7 @@ let ``MetroHub mirrors section order and peek padding in RTL``() =
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
-  let hub =
-    match hubRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroHubCell to be mounted."
+  let hub = hubCell
 
   // LTR: source order left to right, 32 px gap, 48 px trailing peek.
   let ax = bodies["a"].BorderBox.X
@@ -112,24 +105,19 @@ let ``MetroPanorama mirrors section order and viewport insets in RTL``() =
   bodies["a"] <- ElementHandle()
   bodies["b"] <- ElementHandle()
   let mutable rtl = false
-  let mutable panoRef: MetroPanoramaCell voption = ValueNone
-
-  let factory() =
-    let cell =
-      MetroPanorama.createWithBackground(
-        (fun () -> (Container(Key = "rtl-pano-bg") :> Blob)),
-        fun id ->
-          (Container(
-            Key = $"rtl-pano-body-{id}",
-            Handle = bodies[id],
-            Width = Length.Pixels 240.0,
-            Height = Length.Pixels 100.0
-          )
-          :> Blob)
-      )
-
-    panoRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let panoCell: MetroPanoramaCell =
+    MetroPanorama.create(
+      ValueSome(fun () -> (Container(Key = "rtl-pano-bg") :> Blob)),
+      fun id ->
+        (Container(
+          Key = $"rtl-pano-body-{id}",
+          Handle = bodies[id],
+          Width = Length.Pixels 240.0,
+          Height = Length.Pixels 100.0
+        )
+        :> Blob)
+    )
 
   let sections = [|
     MetroPanorama.sizedSection("a", "A", 240.0)
@@ -140,10 +128,10 @@ let ``MetroPanorama mirrors section order and viewport insets in RTL``() =
     CaptureCell.create(fun () ->
       directionRoot(
         (if rtl then Direction.RightToLeft else Direction.LeftToRight),
-        MetroPanorama.mount(
+        Cell.Mount(
           "panorama",
           MetroPanorama.defaults("Title", sections),
-          factory
+          fun () -> panoCell
         )
       ))
 
@@ -152,10 +140,7 @@ let ``MetroPanorama mirrors section order and viewport insets in RTL``() =
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
-  let pano =
-    match panoRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroPanoramaCell to be mounted."
+  let pano = panoCell
 
   // LTR: source order left to right, 16 px leading and 64 px trailing inset.
   let ax = bodies["a"].BorderBox.X
@@ -192,23 +177,22 @@ let ``MetroPivot keeps header structure and keyboard order in RTL``() =
   |]
 
   let mutable rtl = false
-  let mutable pivotRef: MetroPivotCell voption = ValueNone
-
-  let factory() =
-    let cell =
-      MetroPivot.create(
-        (fun _ -> ()),
-        fun id -> (Container(Key = $"rtl-pivot-content-{id}") :> Blob)
-      )
-
-    pivotRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let pivotCell: MetroPivotCell =
+    MetroPivot.create(
+      (fun _ -> ()),
+      (fun id -> (Container(Key = $"rtl-pivot-content-{id}") :> Blob))
+    )
 
   let root =
     CaptureCell.create(fun () ->
       directionRoot(
         (if rtl then Direction.RightToLeft else Direction.LeftToRight),
-        MetroPivot.mount("pivot", MetroPivot.defaults(items, "b"), factory)
+        Cell.Mount(
+          "pivot",
+          MetroPivot.defaults(items, "b"),
+          fun () -> pivotCell
+        )
       ))
 
   let window = Window(Root = root)
@@ -216,10 +200,7 @@ let ``MetroPivot keeps header structure and keyboard order in RTL``() =
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
-  let pivot =
-    match pivotRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroPivotCell to be mounted."
+  let pivot = pivotCell
 
   // A mounted child cell exposes no tree to its parent, so the check reads
   // the public view seam inside a build, in both directions.
@@ -258,17 +239,12 @@ let ``MetroSemanticZoom mirrors the toggle to the end side in RTL``() =
   use host = createHost(600, 400)
   let mutable rtl = false
   let mutable zoomedOut = false
-  let mutable zoomRef: MetroSemanticZoomCell voption = ValueNone
-
-  let factory() =
-    let cell =
-      MetroSemanticZoom.create(
-        (fun _ -> ()),
-        fun _ -> (Container(Key = "zz-zoom-view") :> Blob)
-      )
-
-    zoomRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let zoomCell: MetroSemanticZoomCell =
+    MetroSemanticZoom.create(
+      (fun _ -> ()),
+      fun _ -> (Container(Key = "zz-zoom-view") :> Blob)
+    )
 
   let root =
     CaptureCell.create(fun () ->
@@ -279,13 +255,13 @@ let ``MetroSemanticZoom mirrors the toggle to the end side in RTL``() =
           (if rtl then Direction.RightToLeft else Direction.LeftToRight)
       )
         .Children(
-          MetroSemanticZoom.mount(
+          Cell.Mount(
             "zoom",
             {
               MetroSemanticZoom.defaults zoomedOut with
                   AccessibilityName = ValueSome(if rtl then "R" else "L")
             },
-            factory
+            fun () -> zoomCell
           )
         ))
 
@@ -294,10 +270,7 @@ let ``MetroSemanticZoom mirrors the toggle to the end side in RTL``() =
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
-  let zoom =
-    match zoomRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroSemanticZoomCell to be mounted."
+  let zoom = zoomCell
 
   // The 40 px toggle keeps an 8 px margin to the inline end edge.
   let ltrBox = zoom.ToggleHandle.BorderBox
@@ -308,17 +281,12 @@ let ``MetroSemanticZoom mirrors the toggle to the end side in RTL``() =
   // so the RTL direction mounts fresh here: no rebuild semantics involved.
   let mountFresh(direction: Direction) : float * float =
     use freshHost = createHost(600, 400)
-    let mutable freshRef: MetroSemanticZoomCell voption = ValueNone
-
-    let freshFactory() =
-      let cell =
-        MetroSemanticZoom.create(
-          (fun _ -> ()),
-          fun _ -> (Container(Key = "rtl-zoom-fresh") :> Blob)
-        )
-
-      freshRef <- ValueSome cell
-      cell
+    // The host keeps the cell and mounts it with the input of each build.
+    let freshCell =
+      MetroSemanticZoom.create(
+        (fun _ -> ()),
+        fun _ -> (Container(Key = "rtl-zoom-fresh") :> Blob)
+      )
 
     let freshRoot =
       CaptureCell.create(fun () ->
@@ -328,10 +296,10 @@ let ``MetroSemanticZoom mirrors the toggle to the end side in RTL``() =
           Direction = direction
         )
           .Children(
-            MetroSemanticZoom.mount(
+            Cell.Mount(
               "zoom-fresh",
               MetroSemanticZoom.defaults false,
-              freshFactory
+              fun () -> freshCell
             )
           ))
 
@@ -340,11 +308,8 @@ let ``MetroSemanticZoom mirrors the toggle to the end side in RTL``() =
     freshWindow.Attach(freshHost) |> ignore
     pumpFrames(freshHost, 2)
 
-    match freshRef with
-    | ValueSome cell ->
-      let box = cell.ToggleHandle.BorderBox
-      box.X, box.Width
-    | ValueNone -> failwith "Expected MetroSemanticZoomCell to be mounted."
+    let box = freshCell.ToggleHandle.BorderBox
+    box.X, box.Width
 
   let rtlX, rtlW = mountFresh Direction.RightToLeft
   Assert.Equal(8.0, rtlX, 1)
@@ -372,8 +337,10 @@ let ``MetroWrapPanel mirrors item order in RTL``() =
       directionRoot(
         (if rtl then Direction.RightToLeft else Direction.LeftToRight),
         MetroWrapPanel.build(
-          MetroWrapPanel.withGap(MetroWrapOrientation.Horizontal, 0.0),
-          items
+          items,
+          ?wrapOrientation = ValueSome MetroWrapOrientation.Horizontal,
+          ?rowGap = ValueSome 0.0,
+          ?columnGap = ValueSome 0.0
         )
       ))
 
@@ -401,16 +368,14 @@ let ``MetroPersonPicture keeps the presence badge in LTR and RTL``() =
   use host = createHost(300, 200)
   let mutable rtl = false
 
-  let props = {
-    MetroPersonPicture.defaults "Ada Lovelace" with
-        Presence = MetroPresence.Available
-  }
-
   let root =
     CaptureCell.create(fun () ->
       directionRoot(
         (if rtl then Direction.RightToLeft else Direction.LeftToRight),
-        MetroPersonPicture.build props
+        MetroPersonPicture.build(
+          "Ada Lovelace",
+          ?presence = ValueSome MetroPresence.Available
+        )
       ))
 
   let window = Window(Root = root)
@@ -438,23 +403,40 @@ let ``MetroPersonPicture keeps the presence badge in LTR and RTL``() =
 let ``MetroTabView builds its strip and panel in RTL``() =
   use host = createHost(600, 400)
   let mutable rtl = false
-  let factory = MetroTabView.createFactory(fun _ -> ())
 
   let items = [|
     MetroTabView.pinnedItem("overview", "Overview")
     MetroTabView.item("queue", "Play Queue")
   |]
 
+  // The host keeps the cell and mounts it with the input of each build.
+  let tabCell =
+    MetroTabView.create(
+      (fun _ -> ()),
+      fun id -> (Container(Key = $"rtl-tab-panel-{id}") :> Blob)
+    )
+
+  // The tree of the cell, read inside a build.
+  let mutable viewTree: Blob = null
+
   let root =
     CaptureCell.create(fun () ->
       directionRoot(
         (if rtl then Direction.RightToLeft else Direction.LeftToRight),
-        factory.Build(
+        Cell.Mount(
           "tabview",
           MetroTabView.defaults(items, "queue"),
-          fun id -> (Container(Key = $"rtl-tab-panel-{id}") :> Blob)
+          fun () -> tabCell
         )
       ))
+
+  let readView() : unit =
+    root.DuringBuild(host, fun () -> viewTree <- tabCell.View)
+
+  let checkTree() : unit =
+    Assert.True((findBlobByKey(viewTree, "metro-tabview-root")).IsSome)
+    Assert.True((findBlobByKey(viewTree, "metro-tabview-panel")).IsSome)
+    Assert.True((findBlobByKey(viewTree, "rtl-tab-panel-queue")).IsSome)
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
@@ -462,13 +444,11 @@ let ``MetroTabView builds its strip and panel in RTL``() =
   pumpFrames(host, 2)
 
   // The strip and the selected panel render under an RTL ancestor.
-  Assert.True((findBlobByKey(root.Captured, "tabview-root")).IsSome)
-  Assert.True((findBlobByKey(root.Captured, "tabview-panel")).IsSome)
-  Assert.True((findBlobByKey(root.Captured, "rtl-tab-panel-queue")).IsSome)
+  readView()
+  checkTree()
 
   rtl <- true
   root.Rebuild()
   pumpFrames(host, 2)
-  Assert.True((findBlobByKey(root.Captured, "tabview-root")).IsSome)
-  Assert.True((findBlobByKey(root.Captured, "tabview-panel")).IsSome)
-  Assert.True((findBlobByKey(root.Captured, "rtl-tab-panel-queue")).IsSome)
+  readView()
+  checkTree()

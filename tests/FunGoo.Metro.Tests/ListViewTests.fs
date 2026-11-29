@@ -90,87 +90,6 @@ let ``MetroListView maps props to widget data without callbacks``() =
     invalidHeight.RowHeight
   )
 
-[<Fact>]
-let ``MetroListView.createFactory routes widget callbacks and keeps one callback set``
-  ()
-  =
-  let events = ResizeArray<MetroListEvent>()
-  let factory = MetroListView.createFactory events.Add
-
-  let props = {
-    MetroListView.defaults items with
-        SelectedIds = [| "mail" |]
-  }
-
-  let input = factory.CreateInput props
-  Assert.NotNull(input.OnSelectionChange)
-  Assert.NotNull(input.OnClick)
-  Assert.NotNull(input.ConfigureRow)
-  Assert.NotNull(input.ConfigureRoot)
-
-  input.OnSelectionChange.Invoke([| "photos" |])
-  input.OnClick.Invoke("maps")
-
-  // The mapped rows are the same instance while the item array is the same
-  // instance, so an unchanged input does not rebuild the list.
-  let sameItems =
-    factory.CreateInput {
-      props with
-          SelectedIds = [| "photos" |]
-    }
-
-  Assert.True(obj.ReferenceEquals(input.Items, sameItems.Items))
-
-  // A factory maps an item array once: an input with the same item array
-  // allocates nothing.
-  let before = GC.GetAllocatedBytesForCurrentThread()
-  let cached = factory.CreateInput props
-  let allocated = GC.GetAllocatedBytesForCurrentThread() - before
-  Assert.Equal(0L, allocated)
-  Assert.True(obj.ReferenceEquals(input.Items, cached.Items))
-
-  let changedItems = factory.CreateInput { props with Items = [| items[0] |] }
-
-  Assert.False(obj.ReferenceEquals(input.Items, changedItems.Items))
-  Assert.Equal(1, changedItems.Items.Length)
-
-  assertListEqual(
-    [
-      MetroListEvent.SelectionChanged [| "photos" |]
-      MetroListEvent.ItemClick "maps"
-    ],
-    List.ofSeq events
-  )
-
-  // Every input of one factory carries the same callback instances, so an
-  // unchanged input does not rebuild the list.
-  let again =
-    factory.CreateInput {
-      props with
-          Mode = MetroListSelectionMode.Multiple
-    }
-
-  Assert.True(obj.ReferenceEquals(input.OnClick, again.OnClick))
-
-  Assert.True(
-    obj.ReferenceEquals(input.OnSelectionChange, again.OnSelectionChange)
-  )
-
-  Assert.True(obj.ReferenceEquals(input.ConfigureRow, again.ConfigureRow))
-  Assert.True(obj.ReferenceEquals(input.ConfigureRoot, again.ConfigureRoot))
-
-  // Activation mode: no selection callback and an empty selection.
-  let activate =
-    factory.CreateInput {
-      props with
-          Mode = MetroListSelectionMode.Activate
-    }
-
-  Assert.Null(activate.OnSelectionChange)
-  Assert.Equal(0, activate.SelectedIds.Length)
-  Assert.False(activate.Multiple)
-  Assert.NotNull(activate.OnClick)
-
 let private groupItems = [|
   {
     Id = "photos"
@@ -267,47 +186,8 @@ let ``MetroListView GroupKey files rows into sorted sections``() =
   Assert.Null(input.OnClick)
 
 [<Fact>]
-let ``MetroListView factory caches sections while items and key match``() =
-  let events = ResizeArray<MetroListEvent>()
-  let factory = MetroListView.createFactory events.Add
-
-  let props = {
-    MetroListView.defaults groupItems with
-        GroupKey = ValueSome groupOf
-  }
-
-  let input = factory.CreateInput props
-  Assert.Equal(3, input.Sections.Length)
-  Assert.Equal(0, input.Items.Length)
-
-  let same =
-    factory.CreateInput {
-      props with
-          SelectedIds = [| "mail" |]
-    }
-
-  Assert.True(obj.ReferenceEquals(input.Sections, same.Sections))
-  Assert.True(obj.ReferenceEquals(input.Items, same.Items))
-
-  let regrouped =
-    factory.CreateInput {
-      props with
-          GroupKey = ValueSome(fun _ -> "All")
-    }
-
-  Assert.False(obj.ReferenceEquals(input.Sections, regrouped.Sections))
-  Assert.Equal(1, regrouped.Sections.Length)
-  Assert.Equal("All", regrouped.Sections[0].Id)
-  Assert.Equal(5, regrouped.Sections[0].Items.Length)
-
-  let flat = factory.CreateInput(MetroListView.defaults groupItems)
-  Assert.Equal(0, flat.Sections.Length)
-  Assert.Equal(5, flat.Items.Length)
-
-[<Fact>]
-let ``MetroListView mounts and runs the row style hook inside a build``() =
-  let events = ResizeArray<MetroListEvent>()
-  let factory = MetroListView.createFactory events.Add
+let ``MetroListView mounts a held cell inside a build``() =
+  let cell = MetroListView.create ignore
 
   let props = {
     MetroListView.defaults items with
@@ -315,8 +195,8 @@ let ``MetroListView mounts and runs the row style hook inside a build``() =
         Height = ValueSome(Length.Pixels 220.0)
   }
 
-  let input = factory.CreateInput props
-  let root = CaptureCell.create(fun () -> factory.Mount("list", props))
+  let root =
+    CaptureCell.create(fun () -> Cell.Mount("list", props, fun () -> cell))
 
   use host = createHost(800, 600)
   let window = Window(Root = root)
@@ -325,20 +205,22 @@ let ``MetroListView mounts and runs the row style hook inside a build``() =
   pumpFrames(host, 3)
 
   Assert.NotNull(root.Captured)
+  Assert.Equal("list", root.Captured.Key)
 
-  // The row style hook reads the Metro theme, so it runs inside a build.
-  let mutable styledRows = 0
+[<Fact>]
+let ``MetroListView raises its events to the host callback``() =
+  let events = ResizeArray<MetroListEvent>()
+  let cell = MetroListView.create events.Add
+  let listEvent = Action<MetroListEvent>(events.Add)
 
-  root.DuringBuild(
-    host,
-    fun () ->
-      let row = Container()
+  // The cell gives each event to the host cell through the host callback.
+  cell.Raise(listEvent, MetroListEvent.SelectionChanged [| "photos" |])
+  cell.Raise(listEvent, MetroListEvent.ItemClick "maps")
 
-      for item in input.Items do
-        input.ConfigureRow.Invoke(input, item, row)
-        styledRows <- styledRows + 1
-
-      input.ConfigureRoot.Invoke(input, Container())
+  assertListEqual(
+    [
+      MetroListEvent.SelectionChanged [| "photos" |]
+      MetroListEvent.ItemClick "maps"
+    ],
+    List.ofSeq events
   )
-
-  Assert.Equal(3, styledRows)

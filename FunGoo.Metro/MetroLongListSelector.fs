@@ -1011,8 +1011,6 @@ module MetroLongListSelector =
       new MetroLongListSelectorCell() with
         override _.ScrollHandle = state.ScrollHandle
 
-
-
         override _.IsJumpOpen = state.Input.JumpOpen && state.Input.ShowJumpGrid
 
         override _.View = buildView context
@@ -1033,19 +1031,38 @@ module MetroLongListSelector =
     state.Owner <- self
     cell
 
-  let createFactory
-    (onEvent: MetroLongListEvent -> unit)
-    : unit -> MetroLongListSelectorCell =
-    fun () -> create onEvent
-
-  let mount
+[<Sealed; AbstractClass>]
+type MetroLongListSelector =
+  static member inline mount
     (
       key: string,
-      input: MetroLongListInput,
-      factory: unit -> MetroLongListSelectorCell
+      [<InlineIfLambda>] onEvent: (MetroLongListEvent -> unit),
+      groups: MetroLongListGroup array,
+      ?selectedIds: string array,
+      [<Struct>] ?mode: MetroListSelectionMode,
+      [<Struct>] ?jumpOpen: bool,
+      [<Struct>] ?showJumpGrid: bool,
+      [<Struct>] ?rowHeight: float,
+      [<Struct>] ?height: Length,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
     ) : Blob =
     Cell.Mount<MetroLongListInput, MetroLongListSelectorCell>(
       key,
-      input,
-      factory
+      {
+        MetroLongListSelector.defaults(groups) with
+            SelectedIds = Option.defaultValue Array.empty selectedIds
+            Mode = ValueOption.defaultValue MetroListSelectionMode.Single mode
+            JumpOpen = ValueOption.defaultValue false jumpOpen
+            ShowJumpGrid = ValueOption.defaultValue true showJumpGrid
+            RowHeight =
+              ValueOption.defaultValue
+                MetroLongListSelector.defaultRowHeightPx
+                rowHeight
+            Height = height
+            AccessibilityName = accessibilityName |> Option.toValueOption
+            Animation =
+              ValueOption.defaultValue MetroAnimation.Default animation
+      },
+      fun () -> MetroLongListSelector.create onEvent
     )

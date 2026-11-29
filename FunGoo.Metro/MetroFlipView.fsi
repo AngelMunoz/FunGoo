@@ -17,9 +17,11 @@ type MetroFlipViewItem = {
 type MetroFlipViewInput = {
   /// Ordered items shown one at a time.
   Items: MetroFlipViewItem array
-  /// Identifier of the active item. An unknown identifier activates the first item.
+  /// Identifier of the active item. An unknown identifier activates the first
+  /// item.
   SelectedId: string
-  /// Shows the previous and next edge buttons when the view holds two or more items.
+  /// Shows the previous and next edge buttons when the view holds two or more
+  /// items.
   ShowNavigation: bool
   /// Shows the bottom indicator dots when the view holds two or more items.
   ShowIndicators: bool
@@ -55,7 +57,8 @@ type MetroFlipViewEvent =
 type MetroFlipViewCell =
   inherit Cell<MetroFlipViewInput>
 
-  /// Identifier of the item that slides out. <c>ValueNone</c> when no slide runs.
+  /// Identifier of the item that slides out. <c>ValueNone</c> when no slide
+  /// runs.
   abstract OutgoingId: string voption
 
   /// <c>true</c> from the start of a slide until its timer completes.
@@ -64,7 +67,8 @@ type MetroFlipViewCell =
   /// Handle of the content viewport. A host reads its size.
   abstract ViewportHandle: ElementHandle
 
-  /// Builds the flip view tree for the current input of the cell. Call it inside a <c>Cell.Build</c>, because it reads the active Metro
+  /// Builds the flip view tree for the current input of the cell. Call it
+  /// inside a <c>Cell.Build</c>, because it reads the active Metro
   /// theme.
   abstract View: Blob
 
@@ -85,8 +89,10 @@ module MetroFlipView =
   val defaults:
     items: MetroFlipViewItem array * selectedId: string -> MetroFlipViewInput
 
-  /// Returns the index of the item with identifier <paramref name="selectedId"/>
-  /// in <paramref name="items"/>. Returns <c>0</c> for an unknown identifier and
+  /// Returns the index of the item with identifier <paramref
+  /// name="selectedId"/>
+  /// in <paramref name="items"/>. Returns <c>0</c> for an unknown identifier
+  /// and
   /// <c>-1</c> when there are no items.
   val indexOf: items: MetroFlipViewItem array * selectedId: string -> int
 
@@ -105,17 +111,25 @@ module MetroFlipView =
     onSelect: (string -> unit) * renderItem: (string -> Blob) ->
       MetroFlipViewCell
 
-  /// Creates a reusable cell factory for <see cref="MetroFlipViewCell"/>. Create
-  /// the factory once, outside <c>Build</c>.
-  val createFactory:
-    onSelect: (string -> unit) * renderItem: (string -> Blob) ->
-      unit ->
-        MetroFlipViewCell
-
-  /// Mounts a <see cref="MetroFlipViewCell"/> under the stable
-  /// <paramref name="key"/> with <paramref name="input"/>.
-  val mount:
+/// Static builder for a flip view. <c>mount</c> makes the
+/// <see cref="MetroFlipViewInput"/> record from its parameters. Then
+/// <c>mount</c> calls
+/// <c>Cell.Mount</c> with <c>MetroFlipView.create</c>.
+[<Sealed; AbstractClass>]
+type MetroFlipView =
+  /// Mounts a flip view under <paramref name="key"/>.
+  /// Each navigation request goes to <paramref name="onSelect"/>. <paramref
+  /// name="renderItem"/> builds the content of one item.
+  /// A parameter that the host does not set keeps the value of
+  /// <c>MetroFlipView.defaults</c>.
+  static member inline mount:
     key: string *
-    input: MetroFlipViewInput *
-    factory: (unit -> MetroFlipViewCell) ->
+    [<InlineIfLambda>] onSelect: (string -> unit) *
+    [<InlineIfLambda>] renderItem: (string -> Blob) *
+    items: (MetroFlipViewItem array) *
+    ?selectedId: (string) *
+    [<Struct>] ?showNavigation: (bool) *
+    [<Struct>] ?showIndicators: (bool) *
+    ?accessibilityName: (string) *
+    [<Struct>] ?animation: (MetroAnimation) ->
       Blob

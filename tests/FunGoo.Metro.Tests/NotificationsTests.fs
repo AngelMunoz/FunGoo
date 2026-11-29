@@ -22,16 +22,16 @@ let ``MetroInfoBar builds logical start stripe in LTR and RTL, collapses when cl
     CaptureCell.create(fun () ->
       let bar =
         MetroInfoBar.build(
-          {
-            MetroInfoBar.warning("Low Disk", "Free space is below 10%.") with
-                ActionText = ValueSome "Clean Up"
-                Open = infoOpen
-          },
-          fun ev ->
+          (fun ev ->
             events.Add ev
 
             if ev = MetroInfoBarEvent.Closed then
-              infoOpen <- false
+              infoOpen <- false),
+          "Free space is below 10%.",
+          title = "Low Disk",
+          actionText = "Clean Up",
+          isOpen = infoOpen,
+          severity = MetroInfoBarSeverity.Warning
         )
 
       bar.Handle <- barHandle
@@ -86,7 +86,7 @@ let ``MetroInfoBar builds logical start stripe in LTR and RTL, collapses when cl
   Assert.Equal(0.0, barHandle.BorderBox.Height)
 
 [<Fact>]
-let ``MetroToastHostCell schedules auto-dismiss timers in open window, dismisses via InvokeInputCallback, and clears timers``
+let ``MetroToastHostCell schedules auto-dismiss timers, raises actions, and clears timers``
   ()
   =
   use host = createHost(600, 400)
@@ -105,38 +105,28 @@ let ``MetroToastHostCell schedules auto-dismiss timers in open window, dismisses
   |]
 
   let events = ResizeArray<MetroToastEvent>()
-  let mutable hostRef: MetroToastHostCell voption = ValueNone
+  // The host keeps the cell.
+  let toastHost =
+    MetroToast.createHost(fun ev ->
+      events.Add ev
 
-  let factory() =
-    let c =
-      MetroToast.createHost(fun ev ->
-        events.Add ev
-
-        match ev with
-        | MetroToastEvent.Dismissed id
-        | MetroToastEvent.ActionInvoked id ->
-          items <- items |> Array.filter(fun t -> t.Id <> id))
-
-    hostRef <- ValueSome c
-    c
+      match ev with
+      | MetroToastEvent.Dismissed id
+      | MetroToastEvent.ActionInvoked id ->
+        items <- items |> Array.filter(fun t -> t.Id <> id))
 
   let root =
     CaptureCell.create(fun () ->
-      MetroToast.mountHost(
+      Cell.Mount(
         "toast-host",
         MetroToast.hostDefaults items,
-        factory
+        fun () -> toastHost
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let toastHost =
-    match hostRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroToastHostCell."
 
   Assert.Equal(2, toastHost.ActiveCount)
   Assert.Equal(1, toastHost.ActiveTimerCount)
@@ -163,16 +153,11 @@ let ``MetroTeachingTipCell handles action and light dismiss``() =
   let anchor = ElementHandle()
   let mutable isOpen = false
   let events = ResizeArray<MetroTeachingTipEvent>()
-  let mutable tipRef: MetroTeachingTipCell voption = ValueNone
-
-  let factory() =
-    let c =
-      MetroTeachingTip.create(fun ev ->
-        events.Add ev
-        isOpen <- false)
-
-    tipRef <- ValueSome c
-    c
+  // The host keeps the cell.
+  let tip =
+    MetroTeachingTip.createCell(fun ev ->
+      events.Add ev
+      isOpen <- false)
 
   let root =
     CaptureCell.create(fun () ->
@@ -186,18 +171,12 @@ let ``MetroTeachingTipCell handles action and light dismiss``() =
             ActionText = ValueSome "Got It"
       }
 
-      Container()
-        .Children(target, MetroTeachingTip.mount("tip", props, factory)))
+      Container().Children(target, Cell.Mount("tip", props, fun () -> tip)))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let tip =
-    match tipRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroTeachingTipCell."
 
   Assert.False tip.IsPresented
 
@@ -234,12 +213,8 @@ let ``MetroTeachingTipCell sends Closed once for two dismiss calls during the cl
   let anchor = ElementHandle()
   let mutable isOpen = true
   let events = ResizeArray<MetroTeachingTipEvent>()
-  let mutable tipRef: MetroTeachingTipCell voption = ValueNone
-
-  let factory() =
-    let c = MetroTeachingTip.create(events.Add)
-    tipRef <- ValueSome c
-    c
+  // The host keeps the cell.
+  let tip = MetroTeachingTip.createCell events.Add
 
   let root =
     CaptureCell.create(fun () ->
@@ -248,18 +223,12 @@ let ``MetroTeachingTipCell sends Closed once for two dismiss calls during the cl
 
       let props = MetroTeachingTip.anchored(anchor, "Tip", isOpen)
 
-      Container()
-        .Children(target, MetroTeachingTip.mount("tip", props, factory)))
+      Container().Children(target, Cell.Mount("tip", props, fun () -> tip)))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let tip =
-    match tipRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroTeachingTipCell."
 
   Assert.True tip.IsPresented
 
@@ -316,8 +285,8 @@ let ``MetroInfoBar and MetroToast card builders stay within steady-state allocat
     root.DuringBuild(
       host,
       fun () ->
-        MetroInfoBar.build(infoProps, ignore) |> ignore
-        MetroToast.buildCard(toastItem, ignore) |> ignore
+        MetroInfoBar.create(infoProps, ignore) |> ignore
+        MetroToast.create(toastItem, ignore) |> ignore
     )
 
   let before = GC.GetAllocatedBytesForCurrentThread()
@@ -326,8 +295,8 @@ let ``MetroInfoBar and MetroToast card builders stay within steady-state allocat
     host,
     fun () ->
       for _ = 1 to 100 do
-        MetroInfoBar.build(infoProps, ignore) |> ignore
-        MetroToast.buildCard(toastItem, ignore) |> ignore
+        MetroInfoBar.create(infoProps, ignore) |> ignore
+        MetroToast.create(toastItem, ignore) |> ignore
   )
 
   let perPair = float(GC.GetAllocatedBytesForCurrentThread() - before) / 100.0
@@ -366,9 +335,9 @@ let ``light dismiss and closable work on their own``() =
       root.DuringBuild(
         host,
         fun () ->
-          portal <- MetroTeachingTip.build(props(), ignore) :?> Portal
+          portal <- MetroTeachingTip.create(props(), ignore) :?> Portal
 
-          panel <- MetroTeachingTip.buildSurface(props(), ignore) :?> Container
+          panel <- MetroTeachingTip.createSurface(props(), ignore)
       )
 
       let hasEscape =
@@ -399,31 +368,21 @@ let ``a duration change reschedules the toast timer``() =
   |]
 
   let events = ResizeArray<MetroToastEvent>()
-  let mutable hostRef: MetroToastHostCell voption = ValueNone
-
-  let factory() =
-    let c = MetroToast.createHost(fun ev -> events.Add ev)
-
-    hostRef <- ValueSome c
-    c
+  // The host keeps the cell.
+  let toastHost = MetroToast.createHost(fun ev -> events.Add ev)
 
   let root =
     CaptureCell.create(fun () ->
-      MetroToast.mountHost(
+      Cell.Mount(
         "toast-host",
         MetroToast.hostDefaults items,
-        factory
+        fun () -> toastHost
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let toastHost =
-    match hostRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroToastHostCell."
 
   Assert.Equal(1, toastHost.ActiveTimerCount)
 
@@ -458,31 +417,22 @@ let ``a host that keeps a dismissed toast does not break the next build``() =
   |]
 
   let events = ResizeArray<MetroToastEvent>()
-  let mutable hostRef: MetroToastHostCell voption = ValueNone
-
-  // The host keeps the dismissed toast in its input on purpose.
-  let factory() =
-    let c = MetroToast.createHost(fun ev -> events.Add ev)
-    hostRef <- ValueSome c
-    c
+  // The host keeps the cell, and keeps the dismissed toast in its input on
+  // purpose.
+  let toastHost = MetroToast.createHost(fun ev -> events.Add ev)
 
   let root =
     CaptureCell.create(fun () ->
-      MetroToast.mountHost(
+      Cell.Mount(
         "toast-host",
         MetroToast.hostDefaults items,
-        factory
+        fun () -> toastHost
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let toastHost =
-    match hostRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroToastHostCell."
 
   Assert.Equal(1, toastHost.ActiveTimerCount)
 
@@ -509,8 +459,8 @@ let ``a blank title gives the message as the accessible name``() =
   root.DuringBuild(
     host,
     fun () ->
-      let bar = MetroInfoBar.build(infoProps, ignore) :?> Container
-      let card = MetroToast.buildCard(toastItem, ignore) :?> Container
+      let bar = MetroInfoBar.create(infoProps, ignore)
+      let card = MetroToast.create(toastItem, ignore)
       infoName <- bar.AccessibilityName
       toastName <- card.AccessibilityName
   )
@@ -544,8 +494,8 @@ let ``an error toast is assertive and other toasts are polite``() =
   root.DuringBuild(
     host,
     fun () ->
-      let errorCard = MetroToast.buildCard(errorItem, ignore) :?> Container
-      let okCard = MetroToast.buildCard(okItem, ignore) :?> Container
+      let errorCard = MetroToast.create(errorItem, ignore)
+      let okCard = MetroToast.create(okItem, ignore)
       errorLive <- errorCard.Accessibility.Live
       okLive <- okCard.Accessibility.Live
   )
@@ -571,7 +521,7 @@ let ``the teaching tip portal restores the focus``() =
 
   root.DuringBuild(
     host,
-    fun () -> portal <- MetroTeachingTip.build(props, ignore) :?> Portal
+    fun () -> portal <- MetroTeachingTip.create(props, ignore) :?> Portal
   )
 
   Assert.NotNull(portal.FocusScope)
@@ -614,16 +564,18 @@ let ``a blank accessibility name gives the fallback name``() =
   root.DuringBuild(
     host,
     fun () ->
-      let bar = MetroInfoBar.build(infoBlank, ignore) :?> Container
+      let bar = MetroInfoBar.create(infoBlank, ignore)
       infoBlankName <- bar.AccessibilityName
 
-      let bar = MetroInfoBar.build(infoNull, ignore) :?> Container
+      let bar = MetroInfoBar.create(infoNull, ignore)
       infoNullName <- bar.AccessibilityName
 
-      let tip = MetroTeachingTip.buildSurface(tipBlank, ignore) :?> Container
+      let tip = MetroTeachingTip.createSurface(tipBlank, ignore)
+
       tipBlankName <- tip.AccessibilityName
 
-      let tip = MetroTeachingTip.buildSurface(tipNull, ignore) :?> Container
+      let tip = MetroTeachingTip.createSurface(tipNull, ignore)
+
       tipNullName <- tip.AccessibilityName
   )
 
@@ -650,7 +602,7 @@ let ``a null anchor gives the centered tip``() =
 
   root.DuringBuild(
     host,
-    fun () -> portal <- MetroTeachingTip.build(props, ignore) :?> Portal
+    fun () -> portal <- MetroTeachingTip.create(props, ignore) :?> Portal
   )
 
   Assert.Null(portal.Anchor)
@@ -687,10 +639,10 @@ let ``a warm build of the tip surface and of a toast card with an action allocat
     host,
     fun () ->
       for _ = 1 to 10 do
-        MetroTeachingTip.buildSurface(tipActionProps, ignore) |> ignore
+        MetroTeachingTip.createSurface(tipActionProps, ignore) |> ignore
 
       let before = GC.GetAllocatedBytesForCurrentThread()
-      MetroTeachingTip.buildSurface(tipActionProps, ignore) |> ignore
+      MetroTeachingTip.createSurface(tipActionProps, ignore) |> ignore
       tipActionAllocated <- GC.GetAllocatedBytesForCurrentThread() - before
   )
 
@@ -698,10 +650,10 @@ let ``a warm build of the tip surface and of a toast card with an action allocat
     host,
     fun () ->
       for _ = 1 to 10 do
-        MetroTeachingTip.buildSurface(tipPlainProps, ignore) |> ignore
+        MetroTeachingTip.createSurface(tipPlainProps, ignore) |> ignore
 
       let before = GC.GetAllocatedBytesForCurrentThread()
-      MetroTeachingTip.buildSurface(tipPlainProps, ignore) |> ignore
+      MetroTeachingTip.createSurface(tipPlainProps, ignore) |> ignore
       tipPlainAllocated <- GC.GetAllocatedBytesForCurrentThread() - before
   )
 
@@ -709,10 +661,10 @@ let ``a warm build of the tip surface and of a toast card with an action allocat
     host,
     fun () ->
       for _ = 1 to 10 do
-        MetroToast.buildCard(toastItem, ignore) |> ignore
+        MetroToast.create(toastItem, ignore) |> ignore
 
       let before = GC.GetAllocatedBytesForCurrentThread()
-      MetroToast.buildCard(toastItem, ignore) |> ignore
+      MetroToast.create(toastItem, ignore) |> ignore
       toastAllocated <- GC.GetAllocatedBytesForCurrentThread() - before
   )
 

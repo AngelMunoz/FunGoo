@@ -306,24 +306,14 @@ let actButtons(model: ActModel, dispatch: ActMsg -> unit) : Blob =
       MetroTilt.mount(
         "act-btn-toggle",
         MetroButton.build(
-          {
-            MetroButton.defaults(
-              if model.TogglePressed then "Pinned" else "Pin"
-            ) with
-                Pressed = ValueSome model.TogglePressed
-          },
-          fun () -> dispatch PinClicked
+          (fun () -> dispatch PinClicked),
+          (if model.TogglePressed then "Pinned" else "Pin"),
+          pressed = model.TogglePressed
         )
       ),
       MetroTilt.mount(
         "act-btn-disabled",
-        MetroButton.build(
-          {
-            MetroButton.defaults "Disabled" with
-                Disabled = true
-          },
-          ignore
-        )
+        MetroButton.build(ignore, "Disabled", disabled = true)
       )
     )
 
@@ -333,25 +323,19 @@ let actDensity(model: ActModel, dispatch: ActMsg -> unit) : Blob =
     .Children(
       MetroText.caption "DENSITY",
       MetroRadioButton.build(
-        {
-          MetroRadioButton.defaults "Compact" with
-              Selected = model.RadioChoice = "compact"
-        },
-        fun () -> dispatch(RadioSelected "compact")
+        (fun () -> dispatch(RadioSelected "compact")),
+        "Compact",
+        selected = (model.RadioChoice = "compact")
       ),
       MetroRadioButton.build(
-        {
-          MetroRadioButton.defaults "Comfortable" with
-              Selected = model.RadioChoice = "comfortable"
-        },
-        fun () -> dispatch(RadioSelected "comfortable")
+        (fun () -> dispatch(RadioSelected "comfortable")),
+        "Comfortable",
+        selected = (model.RadioChoice = "comfortable")
       ),
       MetroRadioButton.build(
-        {
-          MetroRadioButton.defaults "Touch" with
-              Selected = model.RadioChoice = "touch"
-        },
-        fun () -> dispatch(RadioSelected "touch")
+        (fun () -> dispatch(RadioSelected "touch")),
+        "Touch",
+        selected = (model.RadioChoice = "touch")
       )
     )
 
@@ -365,18 +349,14 @@ let actToggles(model: ActModel, dispatch: ActMsg -> unit) : Blob =
   )
     .Children(
       MetroToggleSwitch.build(
-        {
-          MetroToggleSwitch.defaults model.ToggleEnabled with
-              Header = ValueSome "Progress Ring"
-        },
-        fun value -> dispatch(RingToggled value)
+        (fun value -> dispatch(RingToggled value)),
+        model.ToggleEnabled,
+        header = "Progress Ring"
       ),
       MetroCheckBox.build(
-        {
-          MetroCheckBox.defaults "Enable sharp borders" with
-              Checked = model.CheckAccepted
-        },
-        fun value -> dispatch(CheckChanged value)
+        (fun value -> dispatch(CheckChanged value)),
+        "Enable sharp borders",
+        isChecked = model.CheckAccepted
       ),
       actDensity(model, dispatch)
     )
@@ -390,12 +370,7 @@ let actRing(model: ActModel) : Blob =
   )
     .Children(
       Container()
-        .Children(
-          MetroProgressRing.mount(
-            "act-ring",
-            MetroProgressRing.defaults model.ToggleEnabled
-          )
-        ),
+        .Children(MetroProgressRing.mount("act-ring", model.ToggleEnabled)),
       MetroText.secondary(
         (if model.ToggleEnabled then "Ring active" else "Ring paused")
       )
@@ -469,8 +444,7 @@ type EnterMsg =
   | Stop
 
 /// The enter section cell: a `MvuCell` over the entry controls. The headless
-/// check of the gallery reads the state and the widget inputs through these
-/// members.
+/// check of the gallery reads the state through these members.
 [<AbstractClass>]
 type EnterSectionCell
   (
@@ -495,22 +469,30 @@ type EnterSectionCell
   /// Text of the last action of the section.
   abstract LastAction: string
 
-  /// Widget input of the size combo box.
-  abstract SizeInput: ComboBoxInput
+  /// The size combo box cell. The headless check gives events to it.
+  abstract SizeCell: MetroComboBoxCell voption
 
-  /// Widget input of the city auto-suggest box.
-  abstract CityInput: ComboBoxInput
+  /// The delegate of the size combo box events, for the headless check.
+  abstract SizeHandler: Action<MetroComboBoxEvent>
+
+  /// The city auto-suggest box cell. The headless check gives events to it.
+  abstract CityCell: MetroComboBoxCell voption
+
+  /// The delegate of the city box events, for the headless check.
+  abstract CityHandler: Action<MetroComboBoxEvent>
 
   /// The number of builds, for the headless check.
   abstract Builds: int
 
-/// The environment of the enter program: the slider commit callback and the
-/// mounted control factories. `createEnterSection` makes them once, so each
-/// mount reuses its callbacks.
+/// The environment of the enter program: the slider commit callback and
+/// the held cells. `createEnterSection` makes each cell once, so each mount
+/// gives the same cell to Goo.
 type EnterEnv = {
   OnSliderCommit: float -> unit
-  SizeFactory: IMetroComboBoxFactory
-  CityFactory: IMetroComboBoxFactory
+  /// The size combo box cell.
+  SizeCell: MetroComboBoxCell
+  /// The city auto-suggest box cell.
+  CityCell: MetroComboBoxCell
   NumberCell: MetroNumberBoxCell
   RatingCell: MetroRatingCell
   SliderCell: MetroSliderCell
@@ -605,25 +587,20 @@ let enterFields(model: EnterModel, dispatch: EnterMsg -> unit) : Blob =
   )
     .Children(
       MetroTextBox.build(
-        {
-          MetroTextBox.defaults model.TextValue with
-              Label = ValueSome "Display Name"
-              Placeholder = ValueSome "Type here"
-              Width = ValueSome(Length.Pixels 280.0)
-        },
         (fun value -> dispatch(TextChanged value)),
-        ValueSome(fun value -> dispatch(Submitted value))
+        model.TextValue,
+        label = "Display Name",
+        placeholder = "Type here",
+        width = Length.Pixels 280.0,
+        onSubmit = (fun value -> dispatch(Submitted value))
       ),
       MetroTextBox.build(
-        {
-          MetroTextBox.defaults model.SecretValue with
-              Label = ValueSome "Passcode"
-              Password = true
-              RevealButton = true
-              Width = ValueSome(Length.Pixels 280.0)
-        },
         (fun value -> dispatch(SecretChanged value)),
-        ValueNone
+        model.SecretValue,
+        label = "Passcode",
+        password = true,
+        revealButton = true,
+        width = Length.Pixels 280.0
       )
     )
 
@@ -667,8 +644,8 @@ let enterCombos(env: EnterEnv, model: EnterModel) : Blob =
     Gap = Length.Pixels 48.0
   )
     .Children(
-      env.SizeFactory.Mount("enter-combo", enterSizeProps model),
-      env.CityFactory.Mount("enter-suggest", enterCityProps model)
+      env.SizeCell.Mount("enter-combo", enterSizeProps model),
+      env.CityCell.Mount("enter-suggest", enterCityProps model)
     )
 
 /// The slider and the progress bars. The determinate bar reads the committed
@@ -696,21 +673,13 @@ let enterSliderProgress(env: EnterEnv, model: EnterModel) : Blob =
         .Children(
           MetroProgressBar.build(
             "enter-det-progress",
-            {
-              MetroProgressBar.determinate model.SliderValue with
-                  Maximum = 100.0
-                  ShowLabel = true
-            }
+            model.SliderValue,
+            maximum = 100.0,
+            showLabel = true
           )
         ),
       MetroText.caption "INDETERMINATE",
-      Container()
-        .Children(
-          MetroProgressBar.build(
-            "enter-ind-progress",
-            MetroProgressBar.indeterminate
-          )
-        )
+      Container().Children(MetroProgressBar.indeterminate("enter-ind-progress"))
     )
 
 /// The tree of the enter section.
@@ -737,17 +706,23 @@ let createEnterSection
   let mutable dispatchSlot: EnterMsg -> unit = fun _ -> ()
   let postMsg(msg: EnterMsg) : unit = dispatchSlot msg
 
-  // One factory or cell per control: each control has its own values, and
-  // the combo events do not name the control. A selected city fills the
-  // entry with its name; a new query clears the selection.
+  // One cell per control: each control has its own values, and the combo
+  // events do not name the control. A selected city fills the entry with its
+  // name; a new query clears the selection.
+  // The cell and the headless check give each event through the same
+  // delegate.
+  let sizeHandler =
+    Action<MetroComboBoxEvent> (function
+      | MetroComboBoxEvent.Selected id -> postMsg(SizeSelected id)
+      | _ -> ())
+
+  let cityHandler =
+    Action<MetroComboBoxEvent>(fun event -> postMsg(CityEvent event))
+
   let env: EnterEnv = {
     OnSliderCommit = onSliderCommit
-    SizeFactory =
-      MetroComboBox.createFactory(function
-        | MetroComboBoxEvent.Selected id -> postMsg(SizeSelected id)
-        | _ -> ())
-    CityFactory =
-      MetroComboBox.createFactory(fun event -> postMsg(CityEvent event))
+    SizeCell = MetroComboBox.create sizeHandler.Invoke
+    CityCell = MetroComboBox.create cityHandler.Invoke
     NumberCell =
       MetroNumberBox.create(fun value -> postMsg(QuantityChanged value))
     RatingCell = MetroRating.create(fun value -> postMsg(RatingChanged value))
@@ -777,11 +752,10 @@ let createEnterSection
       override _.SliderValue = (current()).SliderValue
       override _.LastAction = (current()).LastAction
 
-      override _.SizeInput =
-        env.SizeFactory.CreateInput(enterSizeProps(current()))
-
-      override _.CityInput =
-        env.CityFactory.CreateInput(enterCityProps(current()))
+      override _.SizeCell = ValueSome env.SizeCell
+      override _.SizeHandler = sizeHandler
+      override _.CityCell = ValueSome env.CityCell
+      override _.CityHandler = cityHandler
 
       override _.Builds = builds
   }
@@ -845,11 +819,17 @@ type PickSectionCell
   /// Text of the last action of the section.
   abstract LastAction: string
 
-  /// Widget input of the month calendar.
-  abstract CalendarInput: CalendarInput
+  /// The month calendar cell. The headless check gives events to it.
+  abstract CalendarCell: MetroCalendarCell voption
 
-  /// Widget input of the calendar date picker.
-  abstract CalendarDatePickerInput: DatePickerInput
+  /// The delegate of the calendar events, for the headless check.
+  abstract CalendarHandler: Action<MetroCalendarEvent>
+
+  /// The calendar date picker cell. The headless check gives events to it.
+  abstract CalendarDatePickerCell: MetroCalendarDatePickerCell voption
+
+  /// The delegate of the calendar date picker events, for the headless check.
+  abstract CalendarDatePickerHandler: Action<MetroCalendarDatePickerEvent>
 
   /// The mounted inline date roller, for the headless check.
   abstract DateRoller: MetroDatePickerRollerCell voption
@@ -872,8 +852,10 @@ type PickSectionCell
   /// The number of builds, for the headless check.
   abstract Builds: int
 
-/// The factories of the pickers of the pick section. `createPickSection`
-/// makes them once, so each mount reuses its callbacks.
+/// The factories of the pickers of the pick section. Goo disposes a cell
+/// when this section unmounts, so each mount makes a fresh cell.
+/// `createPickSection` makes each factory once. The headless check reads
+/// the cells and gives events to two of them.
 type PickFactories = {
   DateRoller: unit -> MetroDatePickerRollerCell
   TimeRoller: unit -> MetroTimePickerRollerCell
@@ -881,9 +863,8 @@ type PickFactories = {
   TimePicker: unit -> MetroTimePickerCell
   LongList: unit -> MetroLongListSelectorCell
   InlinePicker: unit -> MetroListPickerCell
-  OverlayPicker: unit -> MetroListPickerCell
-  Calendar: IMetroCalendarFactory
-  CalendarDatePicker: IMetroCalendarDatePickerFactory
+  Calendar: unit -> MetroCalendarCell
+  CalendarDatePicker: unit -> MetroCalendarDatePickerCell
 }
 
 /// The first model of the pick section.
@@ -1149,14 +1130,6 @@ let pickInlineProps(model: PickModel) : MetroListPickerInput = {
       Header = ValueSome "RINGTONE (INLINE <= 5)"
 }
 
-/// The props of the overlay time zone picker for <paramref name="model"/>.
-let pickOverlayProps(model: PickModel) : MetroListPickerInput = {
-  MetroListPicker.defaults(Content.timezoneItems, model.TimezoneId) with
-      Open = model.TimezoneOpen
-      Header = ValueSome "TIME ZONE (MODAL > 5)"
-      Title = ValueSome "CHOOSE TIME ZONE"
-}
-
 /// One titled group of the pick section: a title in the type ramp, then the
 /// content. Whitespace groups the section; no boxes surround the groups.
 let pickGroup(title: string, content: Blob) : Blob =
@@ -1180,7 +1153,11 @@ let pickView
           AlignItems = AlignItems.FlexStart
         )
           .Children(
-            factories.Calendar.Mount("pick-calendar", pickCalendarProps model),
+            Cell.Mount(
+              "pick-calendar",
+              pickCalendarProps model,
+              factories.Calendar
+            ),
             Container(
               FlexDirection = FlexDirection.Column,
               Gap = Length.Pixels 6.0,
@@ -1188,9 +1165,10 @@ let pickView
             )
               .Children(
                 MetroText.caption "CALENDAR DATE PICKER",
-                factories.CalendarDatePicker.Mount(
+                Cell.Mount(
                   "pick-calendar-date-picker",
-                  pickDropdownProps model
+                  pickDropdownProps model,
+                  factories.CalendarDatePicker
                 )
               )
           )
@@ -1202,24 +1180,22 @@ let pickView
           Gap = Length.Pixels 18.0
         )
           .Children(
-            MetroDatePickerRoller.mount(
+            Cell.Mount(
               "pick-date-roller",
               pickDateRollerInput model,
               factories.DateRoller
             ),
-            MetroTimePickerRoller.mount(
+            Cell.Mount(
               "pick-time-roller",
               pickTimeRollerInput model,
               factories.TimeRoller
             ),
             MetroToggleSwitch.build(
-              {
-                MetroToggleSwitch.defaults model.UseTwelveHour with
-                    Header = ValueSome "Clock format"
-                    OnLabel = "12-hour (AM/PM)"
-                    OffLabel = "24-hour"
-              },
-              fun enabled -> postMsg(ClockFormatChanged enabled)
+              (fun enabled -> postMsg(ClockFormatChanged enabled)),
+              model.UseTwelveHour,
+              header = "Clock format",
+              onLabel = "12-hour (AM/PM)",
+              offLabel = "24-hour"
             )
           )
       ),
@@ -1230,12 +1206,12 @@ let pickView
           Gap = Length.Pixels 14.0
         )
           .Children(
-            MetroDatePicker.mount(
+            Cell.Mount(
               "pick-date-picker",
               pickDatePickerInput model,
               factories.DatePicker
             ),
-            MetroTimePicker.mount(
+            Cell.Mount(
               "pick-time-picker",
               pickTimePickerInput model,
               factories.TimePicker
@@ -1249,21 +1225,25 @@ let pickView
           Gap = Length.Pixels 14.0
         )
           .Children(
-            MetroListPicker.mount(
+            Cell.Mount(
               "pick-picker-inline",
               pickInlineProps model,
               factories.InlinePicker
             ),
             MetroListPicker.mount(
               "pick-picker-overlay",
-              pickOverlayProps model,
-              factories.OverlayPicker
+              (fun event -> postMsg(OverlayPickerEvent event)),
+              Content.timezoneItems,
+              selectedId = model.TimezoneId,
+              isOpen = model.TimezoneOpen,
+              header = "TIME ZONE (MODAL > 5)",
+              title = "CHOOSE TIME ZONE"
             )
           )
       ),
       pickGroup(
         "LONG LIST SELECTOR",
-        MetroLongListSelector.mount(
+        Cell.Mount(
           "pick-long-list",
           pickLongListProps model,
           factories.LongList
@@ -1279,16 +1259,28 @@ let createPickSection(post: (unit -> unit) -> bool) : PickSectionCell =
   let mutable dispatchSlot: PickMsg -> unit = fun _ -> ()
   let postMsg(msg: PickMsg) : unit = dispatchSlot msg
 
+  // The cell and the headless check give each event through the same
+  // delegate.
+  let calendarHandler =
+    Action<MetroCalendarEvent>(fun event -> postMsg(CalendarEvent event))
+
+  let dropdownHandler =
+    Action<MetroCalendarDatePickerEvent>(fun event ->
+      postMsg(DropdownEvent event))
+
   let mutable dateRollerRef: MetroDatePickerRollerCell voption = ValueNone
   let mutable timeRollerRef: MetroTimePickerRollerCell voption = ValueNone
   let mutable datePickerRef: MetroDatePickerCell voption = ValueNone
   let mutable timePickerRef: MetroTimePickerCell voption = ValueNone
   let mutable longListRef: MetroLongListSelectorCell voption = ValueNone
   let mutable inlineRef: MetroListPickerCell voption = ValueNone
+  let mutable calendarRef: MetroCalendarCell voption = ValueNone
+  let mutable dropdownRef: MetroCalendarDatePickerCell voption = ValueNone
 
   // One factory per control: the events do not name the control, so two
-  // controls never share one factory.
-  let factories: PickFactories = {
+  // controls never share one factory. Each factory makes a fresh cell at
+  // each mount and keeps it for the headless check.
+  let cells: PickFactories = {
     DateRoller =
       fun () ->
         let cell =
@@ -1334,19 +1326,21 @@ let createPickSection(post: (unit -> unit) -> bool) : PickSectionCell =
 
         inlineRef <- ValueSome cell
         cell
-    OverlayPicker =
-      fun () ->
-        MetroListPicker.create(fun event -> postMsg(OverlayPickerEvent event))
     Calendar =
-      MetroCalendar.createFactory(fun event -> postMsg(CalendarEvent event))
+      fun () ->
+        let cell = MetroCalendar.create calendarHandler.Invoke
+        calendarRef <- ValueSome cell
+        cell
     CalendarDatePicker =
-      MetroCalendarDatePicker.createFactory(fun event ->
-        postMsg(DropdownEvent event))
+      fun () ->
+        let cell = MetroCalendarDatePicker.create dropdownHandler.Invoke
+        dropdownRef <- ValueSome cell
+        cell
   }
 
   let view (model: PickModel) (dispatch: PickMsg -> unit) : Blob =
     builds <- builds + 1
-    pickView(factories, model, dispatch)
+    pickView(cells, model, dispatch)
 
   let program =
     Program.mkProgram pickInit (fun msg model -> pickUpdate(msg, model)) view
@@ -1362,11 +1356,10 @@ let createPickSection(post: (unit -> unit) -> bool) : PickSectionCell =
       override _.SelectedTime = (current()).SelectedTime
       override _.LastAction = (current()).LastAction
 
-      override _.CalendarInput =
-        factories.Calendar.CreateInput(pickCalendarProps(current()))
-
-      override _.CalendarDatePickerInput =
-        factories.CalendarDatePicker.CreateInput(pickDropdownProps(current()))
+      override _.CalendarCell = calendarRef
+      override _.CalendarHandler = calendarHandler
+      override _.CalendarDatePickerCell = dropdownRef
+      override _.CalendarDatePickerHandler = dropdownHandler
 
       override _.DateRoller = dateRollerRef
       override _.TimeRoller = timeRollerRef

@@ -790,12 +790,29 @@ module MetroFlipView =
     self <- ValueSome cell
     cell
 
-  let createFactory
-    (onSelect: string -> unit, renderItem: string -> Blob)
-    : unit -> MetroFlipViewCell =
-    fun () -> create(onSelect, renderItem)
-
-  let mount
-    (key: string, input: MetroFlipViewInput, factory: unit -> MetroFlipViewCell)
-    : Blob =
-    Cell.Mount<MetroFlipViewInput, MetroFlipViewCell>(key, input, factory)
+[<Sealed; AbstractClass>]
+type MetroFlipView =
+  static member inline mount
+    (
+      key: string,
+      [<InlineIfLambda>] onSelect: (string -> unit),
+      [<InlineIfLambda>] renderItem: (string -> Blob),
+      items: MetroFlipViewItem array,
+      ?selectedId: string,
+      [<Struct>] ?showNavigation: bool,
+      [<Struct>] ?showIndicators: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
+    ) : Blob =
+    Cell.Mount<MetroFlipViewInput, MetroFlipViewCell>(
+      key,
+      {
+        MetroFlipView.defaults(items, Option.defaultValue "" selectedId) with
+            ShowNavigation = ValueOption.defaultValue true showNavigation
+            ShowIndicators = ValueOption.defaultValue true showIndicators
+            AccessibilityName = accessibilityName |> Option.toValueOption
+            Animation =
+              ValueOption.defaultValue MetroAnimation.Default animation
+      },
+      fun () -> MetroFlipView.create(onSelect, renderItem)
+    )

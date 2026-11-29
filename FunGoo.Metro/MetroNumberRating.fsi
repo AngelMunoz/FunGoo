@@ -51,12 +51,10 @@ module MetroNumberBox =
   val toInput:
     props: MetroNumberBoxProps * onChange: Action<float> -> NumberInputInput
 
-  /// Creates a <see cref="MetroNumberBoxCell"/> delivering value changes to
-  /// <paramref name="onChange"/>. Create the cell once, outside
-  /// <c>Build</c>, and mount through <see cref="MetroNumberBoxCell.Mount"/>.
-  /// Because the widget delivers its callbacks through
-  /// <c>InvokeInputCallback</c>, the owner rule rebuilds the host cell
-  /// automatically.
+  /// Creates a <see cref="MetroNumberBoxCell"/> that reports each value change to
+  /// <paramref name="onChange"/>. The cell reads its input at each mount and
+  /// at each build. A host that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
   val create: onChange: (float -> unit) -> MetroNumberBoxCell
 
 /// Data-only properties for a Metro rating control.
@@ -101,10 +99,51 @@ module MetroRating =
   val toInput:
     props: MetroRatingProps * onChange: Action<float> -> RatingControlInput
 
-  /// Creates a <see cref="MetroRatingCell"/> delivering value changes to
-  /// <paramref name="onChange"/>. Create the cell once, outside
-  /// <c>Build</c>, and mount through <see cref="MetroRatingCell.Mount"/>.
-  /// Because the widget delivers its callbacks through
-  /// <c>InvokeInputCallback</c>, the owner rule rebuilds the host cell
-  /// automatically.
+  /// Creates a <see cref="MetroRatingCell"/> that reports each value change to
+  /// <paramref name="onChange"/>. The cell reads its input at each mount and
+  /// at each build. A host that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
   val create: onChange: (float -> unit) -> MetroRatingCell
+
+/// common call as direct arguments and calls `MetroNumberBox.create` in the module.
+[<Sealed; AbstractClass>]
+type MetroNumberBox =
+  /// Mounts a number box for <paramref name="value"/> under
+  /// <paramref name="key"/>. The box reports each change to
+  /// <paramref name="onChange"/>. Each optional parameter sets one property of
+  /// the box. An omitted parameter keeps the value of
+  /// <c>MetroNumberBox.defaults</c>. The box keeps the
+  /// <paramref name="onChange"/> of the first host build.
+  static member inline mount:
+    [<InlineIfLambda>] onChange: (float -> unit) *
+    key: string *
+    value: float *
+    [<Struct>] ?minimum: float *
+    [<Struct>] ?maximum: float *
+    [<Struct>] ?step: float *
+    ?label: string *
+    [<Struct>] ?disabled: bool *
+    [<Struct>] ?readOnly: bool *
+    [<Struct>] ?width: Length ->
+      Blob
+
+/// Static form of the Metro rating control. `mount` takes the data of a
+/// common call as direct arguments and calls `MetroRating.create` in the module.
+[<Sealed; AbstractClass>]
+type MetroRating =
+  /// Mounts a rating control for <paramref name="value"/> under
+  /// <paramref name="key"/>. The control reports each change to
+  /// <paramref name="onChange"/>. Each optional parameter sets one property of
+  /// the control. An omitted parameter keeps the value of
+  /// <c>MetroRating.defaults</c>. The control keeps the
+  /// <paramref name="onChange"/> of the first host build.
+  static member inline mount:
+    [<InlineIfLambda>] onChange: (float -> unit) *
+    key: string *
+    value: float *
+    [<Struct>] ?maximum: int *
+    [<Struct>] ?step: float *
+    ?accessibilityName: string *
+    [<Struct>] ?readOnly: bool *
+    [<Struct>] ?disabled: bool ->
+      Blob

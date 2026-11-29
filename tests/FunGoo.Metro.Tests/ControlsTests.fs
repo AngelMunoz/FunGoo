@@ -54,7 +54,7 @@ let ``MetroText derives the heading level of each role and rejects invalid level
         let c = Container()
 
         for role, _ in roles do
-          c.Add(MetroText.build(MetroText.defaults($"Role-{role}", role)))
+          c.Add(MetroText.build($"Role-{role}", role))
 
         // Convenience helpers
         c.Add(MetroText.hero "Hero")
@@ -69,13 +69,14 @@ let ``MetroText derives the heading level of each role and rejects invalid level
 
         // Explicit heading override
         c.Add(
-          MetroText.build {
-            MetroText.defaults("Override", MetroTextRole.Body) with
-                HeadingLevel = ValueSome 5
-                MaxLines = 2
-                Wrap = TextWrap.NoWrap
-                Trimming = TextTrimming.Ellipsis
-          }
+          MetroText.build(
+            "Override",
+            MetroTextRole.Body,
+            headingLevel = 5,
+            maxLines = 2,
+            wrap = TextWrap.NoWrap,
+            trimming = TextTrimming.Ellipsis
+          )
         )
 
         // Semantic tones
@@ -92,12 +93,7 @@ let ``MetroText derives the heading level of each role and rejects invalid level
         |]
 
         for tone in tones do
-          c.Add(
-            MetroText.build {
-              MetroText.defaults("Tone", MetroTextRole.Body) with
-                  Tone = tone
-            }
-          )
+          c.Add(MetroText.build("Tone", MetroTextRole.Body, tone = tone))
 
         c
     )
@@ -136,19 +132,11 @@ let ``MetroText derives the heading level of each role and rejects invalid level
 
   // Invalid heading levels throw ArgumentOutOfRangeException.
   Assert.Throws<ArgumentOutOfRangeException>(fun () ->
-    MetroText.build {
-      MetroText.defaults("BadLow", MetroTextRole.Body) with
-          HeadingLevel = ValueSome 0
-    }
-    |> ignore)
+    MetroText.build("BadLow", MetroTextRole.Body, headingLevel = 0) |> ignore)
   |> ignore
 
   Assert.Throws<ArgumentOutOfRangeException>(fun () ->
-    MetroText.build {
-      MetroText.defaults("BadHigh", MetroTextRole.Body) with
-          HeadingLevel = ValueSome 7
-    }
-    |> ignore)
+    MetroText.build("BadHigh", MetroTextRole.Body, headingLevel = 7) |> ignore)
   |> ignore
 
 [<Fact>]
@@ -179,21 +167,13 @@ let ``MetroButton variants share semantics and fire clicks and key bindings``
             ),
             MetroButton.subtle("Cancel", fun () -> clicks <- clicks + 1000),
             MetroButton.build(
-              {
-                MetroButton.defaults("Disabled") with
-                    Disabled = true
-                    Pressed = ValueSome true
-                    AccessibilityName = ValueSome "Disabled action"
-              },
-              fun () -> disabledClicks <- disabledClicks + 1
+              (fun () -> disabledClicks <- disabledClicks + 1),
+              "Disabled",
+              disabled = true,
+              pressed = true,
+              accessibilityName = "Disabled action"
             ),
-            MetroButton.build(
-              {
-                MetroButton.defaults("Pressed") with
-                    Pressed = ValueSome true
-              },
-              fun () -> ()
-            )
+            MetroButton.build((fun () -> ()), "Pressed", pressed = true)
           )
     )
     :?> Container
@@ -281,37 +261,26 @@ let ``Metro inputs expose semantics and raise callbacks``() =
       Container()
         .Children(
           MetroTextBox.build(
-            {
-              MetroTextBox.defaults("initial") with
-                  Label = ValueSome "Username"
-                  Placeholder = ValueSome "Enter name"
-                  Error = ValueSome "Required"
-            },
             ignore,
-            ValueNone
+            "initial",
+            label = "Username",
+            placeholder = "Enter name",
+            error = "Required"
           ),
           MetroToggleSwitch.build(
-            {
-              MetroToggleSwitch.defaults false with
-                  Header = ValueSome "Wi-Fi"
-            },
-            fun next -> toggleValue <- ValueSome next
+            (fun next -> toggleValue <- ValueSome next),
+            false,
+            header = "Wi-Fi"
           ),
-          MetroToggleSwitch.build(MetroToggleSwitch.defaults true, fun _ -> ()),
+          MetroToggleSwitch.build((fun _ -> ()), true),
           MetroCheckBox.build(
-            MetroCheckBox.defaults "Accept terms",
-            fun next -> checkValue <- ValueSome next
+            (fun next -> checkValue <- ValueSome next),
+            "Accept terms"
           ),
+          MetroRadioButton.build((fun () -> ()), "Option A", selected = true),
           MetroRadioButton.build(
-            {
-              MetroRadioButton.defaults "Option A" with
-                  Selected = true
-            },
-            fun () -> ()
-          ),
-          MetroRadioButton.build(
-            MetroRadioButton.defaults "Option B",
-            fun () -> radioSelected <- radioSelected + 1
+            (fun () -> radioSelected <- radioSelected + 1),
+            "Option B"
           ),
           Container().Children(sliderCell.Mount("volume-slider", sliderProps))
         ))
@@ -392,13 +361,10 @@ let ``MetroProgressBar clamps determinate values and animates without rebuilds``
       fun () ->
         Container()
           .Children(
-            MetroProgressBar.build("p-neg", MetroProgressBar.determinate -0.5),
-            MetroProgressBar.build("p-mid", MetroProgressBar.determinate 0.45),
-            MetroProgressBar.build("p-over", MetroProgressBar.determinate 1.8),
-            MetroProgressBar.build(
-              "p-nan",
-              MetroProgressBar.determinate Double.NaN
-            )
+            MetroProgressBar.build("p-neg", -0.5),
+            MetroProgressBar.build("p-mid", 0.45),
+            MetroProgressBar.build("p-over", 1.8),
+            MetroProgressBar.build("p-nan", Double.NaN)
           )
     )
     :?> Container
@@ -414,28 +380,19 @@ let ``MetroProgressBar clamps determinate values and animates without rebuilds``
     Assert.Equal(1, childCount track)
 
   // Indeterminate mode: the dots move on paint, and frames cause no rebuild
-  // of the host cell. The test keeps the cell through its factory.
+  // of the host cell. The test keeps the cell that it mounts.
   use host = createHost(640, 200)
   let mutable showBar = true
-  let mutable barRef: MetroIndeterminateBarCell voption = ValueNone
-
-  let barFactory() : MetroIndeterminateBarCell =
-    let cell = MetroIndeterminateBar.create()
-    barRef <- ValueSome cell
-    cell
+  let barCell = MetroIndeterminateBar.create()
 
   let hostCell =
     CaptureCell.create(fun () ->
       if showBar then
         Container()
           .Children(
-            MetroProgressBar.buildWith(
+            MetroProgressBar.indeterminate(
               "ind-bar",
-              {
-                MetroProgressBar.indeterminate with
-                    Width = Length.Pixels 300.0
-              },
-              barFactory
+              width = Length.Pixels 300.0
             )
           )
       else
@@ -445,11 +402,6 @@ let ``MetroProgressBar clamps determinate values and animates without rebuilds``
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let barCell =
-    match barRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroIndeterminateBarCell to be mounted."
 
   // The tree of the cell holds the five dots on the track.
   let mutable track: Blob = null
@@ -502,12 +454,7 @@ let ``MetroProgressBar indeterminate keeps a nonzero track in shrink-wrap hosts`
   ()
   =
   use host = createHost(640, 200)
-  let mutable barRef: MetroIndeterminateBarCell voption = ValueNone
-
-  let barFactory() : MetroIndeterminateBarCell =
-    let cell = MetroIndeterminateBar.create()
-    barRef <- ValueSome cell
-    cell
+  let barCell = MetroIndeterminateBar.create()
 
   // A content-sized host resolves a percent track width to zero without
   // the minimum floor of the track.
@@ -517,10 +464,15 @@ let ``MetroProgressBar indeterminate keeps a nonzero track in shrink-wrap hosts`
         .Children(
           Container()
             .Children(
-              MetroProgressBar.buildWith(
+              Cell.Mount(
                 "ind-nested",
-                MetroProgressBar.indeterminate,
-                barFactory
+                {
+                  Height = 4.0
+                  Width = Length.Percent 100.0
+                  AccessibilityName = ValueNone
+                  Animation = MetroAnimation.Default
+                },
+                fun () -> barCell
               )
             )
         ))
@@ -529,11 +481,6 @@ let ``MetroProgressBar indeterminate keeps a nonzero track in shrink-wrap hosts`
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let barCell =
-    match barRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroIndeterminateBarCell to be mounted."
 
   let width = barCell.TrackHandle.BorderBox.Width
 
@@ -544,8 +491,8 @@ let ``MetroProgressBar indeterminate keeps a nonzero track in shrink-wrap hosts`
 
 [<Fact>]
 let ``MetroProgressBar scales by Maximum and shows a caption label``() =
-  Assert.Equal(1.0, MetroProgressBar.indeterminate.Maximum)
-  Assert.False(MetroProgressBar.indeterminate.ShowLabel)
+  Assert.Equal(1.0, MetroProgressBar.indeterminateProps.Maximum)
+  Assert.False(MetroProgressBar.indeterminateProps.ShowLabel)
 
   let root =
     runInMetroWindow(
@@ -556,30 +503,16 @@ let ``MetroProgressBar scales by Maximum and shows a caption label``() =
           .Children(
             MetroProgressBar.build(
               "p-max",
-              {
-                MetroProgressBar.determinate 50.0 with
-                    Maximum = 100.0
-                    ShowLabel = true
-              }
+              50.0,
+              maximum = 100.0,
+              showLabel = true
             ),
-            MetroProgressBar.build(
-              "p-max-over",
-              {
-                MetroProgressBar.determinate 250.0 with
-                    Maximum = 200.0
-              }
-            ),
-            MetroProgressBar.build(
-              "p-max-bad",
-              {
-                MetroProgressBar.determinate 0.5 with
-                    Maximum = 0.0
-              }
-            ),
-            MetroProgressBar.build(
+            MetroProgressBar.build("p-max-over", 250.0, maximum = 200.0),
+            MetroProgressBar.build("p-max-bad", 0.5, maximum = 0.0),
+            MetroProgressBar.create(
               "p-max-ind",
               {
-                MetroProgressBar.indeterminate with
+                MetroProgressBar.indeterminateProps with
                     Maximum = 100.0
                     ShowLabel = true
               }
@@ -626,13 +559,8 @@ let ``MetroProgressRing reports the active state and follows its size``() =
   let mutable size = MetroProgressRingSize.Normal
   let mutable showRing = true
 
-  // The test keeps the cell through its factory.
-  let mutable ringRef: MetroProgressRingCell voption = ValueNone
-
-  let ringFactory() : MetroProgressRingCell =
-    let cell = MetroProgressRing.create()
-    ringRef <- ValueSome cell
-    cell
+  // The test keeps the cell that it mounts.
+  let ringCell = MetroProgressRing.create()
 
   // The handle measures the box of the ring. The host shrinks each child to
   // the width of its content, so the wrapper has the size of the ring.
@@ -645,13 +573,13 @@ let ``MetroProgressRing reports the active state and follows its size``() =
           .Children(
             Container(Handle = ringBox)
               .Children(
-                MetroProgressRing.mountWith(
+                Cell.Mount(
                   "loading-ring",
                   {
                     MetroProgressRing.defaults active with
                         Size = size
                   },
-                  ringFactory
+                  fun () -> ringCell
                 )
               )
           )
@@ -662,11 +590,6 @@ let ``MetroProgressRing reports the active state and follows its size``() =
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let ringCell =
-    match ringRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroProgressRingCell to be mounted."
 
   // The ring is busy when it is active, and holds five dots.
   let mutable view: Blob = null
@@ -759,29 +682,10 @@ let ``Warm page of Metro controls stays within bounded allocation budget``() =
         MetroButton.accent("Save", noopClick),
         MetroButton.hyperlink("Reset defaults", noopClick),
         MetroButton.subtle("Cancel", noopClick),
-        MetroTextBox.build(
-          {
-            MetroTextBox.defaults "Metro" with
-                Label = ValueSome "Display name"
-          },
-          noopText,
-          ValueNone
-        ),
-        MetroToggleSwitch.build(MetroToggleSwitch.defaults true, noopBool),
-        MetroCheckBox.build(
-          {
-            MetroCheckBox.defaults "Enable animations" with
-                Checked = true
-          },
-          noopBool
-        ),
-        MetroRadioButton.build(
-          {
-            MetroRadioButton.defaults "Dark" with
-                Selected = true
-          },
-          noopClick
-        ),
+        MetroTextBox.build(noopText, "Metro", label = "Display name"),
+        MetroToggleSwitch.build(noopBool, true),
+        MetroCheckBox.build(noopBool, "Enable animations", isChecked = true),
+        MetroRadioButton.build(noopClick, "Dark", selected = true),
         Container()
           .Children(
             budgetSliderCell.Mount(
@@ -789,24 +693,9 @@ let ``Warm page of Metro controls stays within bounded allocation budget``() =
               MetroSlider.defaults(0.5, 0.0, 1.0)
             )
           ),
-        Container()
-          .Children(
-            MetroProgressBar.build(
-              "budget-det",
-              MetroProgressBar.determinate 0.65
-            )
-          ),
-        Container()
-          .Children(
-            MetroProgressBar.build("budget-ind", MetroProgressBar.indeterminate)
-          ),
-        Container()
-          .Children(
-            MetroProgressRing.mount(
-              "budget-ring",
-              MetroProgressRing.defaults true
-            )
-          )
+        Container().Children(MetroProgressBar.build("budget-det", 0.65)),
+        Container().Children(MetroProgressBar.indeterminate("budget-ind")),
+        Container().Children(MetroProgressRing.mount("budget-ring", true))
       )
 
   let mutable measureNext = false

@@ -29,7 +29,7 @@ type MetroIconProps = {
   ColorOverride: Color voption
 }
 
-/// Metro icon primitive backed by <c>Goo.Widgets.Icons.MaterialIcons</c>.
+/// Helpers for the Metro icon on <c>Goo.Widgets.Icons.MaterialIcons</c>.
 [<RequireQualifiedAccess>]
 module MetroIcon =
 
@@ -43,11 +43,11 @@ module MetroIcon =
   /// <paramref name="size"/>.
   val sized: glyph: string * size: MetroIconSize -> MetroIconProps
 
-  /// Builds the icon inside a <c>Cell.Build</c> scope.
-  val build: props: MetroIconProps -> Blob
-
   /// Builds a default 20 px primary icon for <paramref name="glyph"/>.
   val named: glyph: string -> Blob
+
+  /// Builds an icon from <paramref name="props"/>.
+  val create: props: MetroIconProps -> Blob
 
 /// Data-only properties of a sharp <see cref="MetroBorder"/> container.
 [<Struct; NoComparison>]
@@ -66,7 +66,7 @@ type MetroBorderProps = {
   CornerRadius: float
 }
 
-/// Sharp <c>0 px</c> Metro border and surface frame.
+/// Helpers for the sharp <c>0 px</c> Metro border and surface frame.
 [<RequireQualifiedAccess>]
 module MetroBorder =
 
@@ -77,9 +77,9 @@ module MetroBorder =
   /// background: the caller sets the background.
   val card: unit -> MetroBorderProps
 
-  /// Wraps <paramref name="child"/> in a sharp Metro border container inside a
-  /// <c>Cell.Build</c> scope.
-  val build: props: MetroBorderProps * child: Blob -> Blob
+  /// Wraps <paramref name="child"/> in a Metro border container that has the
+  /// properties of <paramref name="props"/>.
+  val create: props: MetroBorderProps * child: Blob -> Container
 
 /// Data-only properties of a collapsible <see cref="MetroExpander"/> section.
 [<Struct; NoComparison>]
@@ -96,7 +96,7 @@ type MetroExpanderProps = {
   AccessibilityName: string voption
 }
 
-/// Sharp <c>0 px</c> Metro collapsible disclosure section wrapping
+/// Helpers for the sharp <c>0 px</c> Metro collapsible disclosure section on
 /// <c>Goo.Widgets.Layout.Disclosure</c>.
 [<RequireQualifiedAccess>]
 module MetroExpander =
@@ -105,9 +105,11 @@ module MetroExpander =
   /// <paramref name="expanded"/>.
   val defaults: heading: string * expanded: bool -> MetroExpanderProps
 
-  /// Builds the collapsible expander inside a <c>Cell.Build</c> scope.
-  val build:
-    props: MetroExpanderProps * onExpandedChange: (bool -> unit) * content: Blob ->
+  /// Builds an expander from <paramref name="props"/> with <paramref name="content"/>
+  /// in its body. The expander reports each expand or collapse request to
+  /// <paramref name="onExpandedChange"/>.
+  val create:
+    props: MetroExpanderProps * content: Blob * onExpandedChange: (bool -> unit) ->
       Blob
 
 /// Data-only properties of a sharp <see cref="MetroImage"/>.
@@ -136,24 +138,22 @@ type MetroImageProps = {
   Fallback: Blob voption
 }
 
-/// Sharp <c>0 px</c> Metro image primitive with placeholder and fallback slots.
+/// Helpers for the sharp <c>0 px</c> Metro image frame with placeholder and
+/// fallback slots.
 [<RequireQualifiedAccess>]
 module MetroImage =
 
   /// Returns default image properties with <see cref="ImageFit.Cover"/>.
   val defaults: source: ImageSourceProvider voption -> MetroImageProps
 
-  /// Builds the Metro image frame inside a <c>Cell.Build</c> scope.
-  val build: props: MetroImageProps -> Blob
-
-  /// Builds the Metro image frame with optional <paramref name="placeholder"/>
-  /// and <paramref name="fallback"/> elements. Explicit arguments win over
-  /// the matching <c>MetroImageProps</c> slots; when <c>Source</c> is
-  /// <c>ValueNone</c>, the placeholder renders, else the fallback renders as
-  /// the empty-source content.
-  val buildWithFallback:
+  /// Builds the Metro image frame from <paramref name="props"/>.
+  /// <paramref name="placeholder"/> and <paramref name="fallback"/> win over
+  /// the slots of <paramref name="props"/>. When <c>Source</c> is
+  /// <c>ValueNone</c>, the placeholder shows. Without a placeholder, the
+  /// fallback shows.
+  val create:
     props: MetroImageProps * placeholder: Blob voption * fallback: Blob voption ->
-      Blob
+      Container
 
 /// Presence badge status of a <see cref="MetroPersonPicture"/>.
 [<Struct>]
@@ -193,10 +193,7 @@ type MetroPersonPictureProps = {
   AccentOverride: Color voption
 }
 
-/// Authentic square Metro avatar displaying a profile image or light-weight
-/// uppercase initials with an optional presence corner badge. The font size of
-/// the initials follows the avatar size and not <c>TextScaleFactor</c>,
-/// because the avatar box has a fixed size.
+/// Helpers for the authentic square Metro avatar.
 [<RequireQualifiedAccess>]
 module MetroPersonPicture =
 
@@ -209,8 +206,8 @@ module MetroPersonPicture =
   /// Returns default 48 px square avatar properties.
   val defaults: displayName: string -> MetroPersonPictureProps
 
-  /// Builds the avatar inside a <c>Cell.Build</c> scope.
-  val build: props: MetroPersonPictureProps -> Blob
+  /// Builds an avatar from <paramref name="props"/>.
+  val create: props: MetroPersonPictureProps -> Container
 
 /// Data-only inline styled text run in a <see cref="MetroRichTextBlock"/>.
 [<Struct; NoComparison>]
@@ -246,7 +243,8 @@ type MetroRichTextProps = {
   TrimEllipsis: bool
 }
 
-/// Rich multi-span Metro text block built on <c>Goo.Text(TextSpan[])</c>.
+/// Helpers for the rich multi-span Metro text block on
+/// <c>Goo.Text(TextSpan[])</c>.
 [<RequireQualifiedAccess>]
 module MetroRichTextBlock =
 
@@ -268,5 +266,99 @@ module MetroRichTextBlock =
   /// Returns default <see cref="MetroTextRole.Body"/> rich-text properties.
   val defaults: spans: MetroRichSpan array -> MetroRichTextProps
 
-  /// Builds the rich text block inside a <c>Cell.Build</c> scope.
-  val build: props: MetroRichTextProps -> Blob
+  /// Builds a rich text block from <paramref name="props"/>.
+  val create: props: MetroRichTextProps -> Text
+
+/// Static builders for the Metro icon on
+/// <c>Goo.Widgets.Icons.MaterialIcons</c>.
+[<Sealed; AbstractClass>]
+type MetroIcon =
+  /// Builds an icon for <paramref name="glyph"/>. Each optional argument sets
+  /// one property of the icon. An argument that the host does not supply keeps
+  /// the value of <c>MetroIcon.defaults</c>.
+  static member inline build:
+    glyph: string *
+    [<Struct>] ?size: MetroIconSize *
+    [<Struct>] ?tone: MetroTextTone *
+    [<Struct>] ?colorOverride: Color ->
+      Blob
+
+[<Sealed; AbstractClass>]
+type MetroBorder =
+  /// Wraps <paramref name="child"/> in a Metro border container. Each
+  /// optional argument sets one property of the container. An argument that
+  /// the host does not supply keeps the value of <c>MetroBorder.defaults</c>.
+  static member inline build:
+    child: Blob *
+    [<Struct>] ?thickness: Edges *
+    [<Struct>] ?borderColor: Color *
+    [<Struct>] ?background: Color *
+    [<Struct>] ?padding: Edges *
+    [<Struct>] ?cornerRadius: float ->
+      Container
+
+/// section on <c>Goo.Widgets.Layout.Disclosure</c>.
+[<Sealed; AbstractClass>]
+type MetroExpander =
+  /// Builds an expander with the <paramref name="content"/> in its body. The
+  /// expander reports each expand or collapse request to
+  /// <paramref name="onExpandedChange"/>. Each optional argument sets one
+  /// property of the expander. An argument that the host does not supply keeps
+  /// the value of <c>MetroExpander.defaults</c>.
+  static member inline build:
+    content: Blob *
+    [<InlineIfLambda>] onExpandedChange: (bool -> unit) *
+    heading: string *
+    expanded: bool *
+    [<Struct>] ?disabled: bool *
+    [<Struct>] ?contentPadding: float *
+    ?accessibilityName: string ->
+      Blob
+
+/// placeholder and fallback slots.
+[<Sealed; AbstractClass>]
+type MetroImage =
+  /// Builds an image frame for <paramref name="source"/>. Each optional
+  /// argument sets one property of the frame. An argument that the host does
+  /// not supply keeps the value of <c>MetroImage.defaults</c>.
+  static member inline build:
+    ?source: ImageSourceProvider *
+    [<Struct>] ?fit: ImageFit *
+    [<Struct>] ?width: Length *
+    [<Struct>] ?height: Length *
+    [<Struct>] ?bordered: bool *
+    ?accessibilityLabel: string *
+    ?placeholder: Blob *
+    ?fallback: Blob ->
+      Container
+
+/// a profile image or uppercase initials, with an optional presence badge.
+/// The font size of the initials follows the avatar size and not
+/// <c>TextScaleFactor</c>, because the avatar box has a fixed size.
+[<Sealed; AbstractClass>]
+type MetroPersonPicture =
+  /// Builds an avatar for <paramref name="displayName"/>. Each optional
+  /// argument sets one property of the avatar. An argument that the host does
+  /// not supply keeps the value of <c>MetroPersonPicture.defaults</c>.
+  static member inline build:
+    displayName: string *
+    ?initialsOverride: string *
+    ?source: ImageSourceProvider *
+    [<Struct>] ?avatarSize: MetroAvatarSize *
+    [<Struct>] ?presence: MetroPresence *
+    [<Struct>] ?accentOverride: Color ->
+      Container
+
+/// <c>Goo.Text(TextSpan[])</c>.
+[<Sealed; AbstractClass>]
+type MetroRichTextBlock =
+  /// Builds a rich text block from <paramref name="spans"/>. Each optional
+  /// argument sets one property of the block. An argument that the host does
+  /// not supply keeps the value of <c>MetroRichTextBlock.defaults</c>.
+  static member inline build:
+    spans: MetroRichSpan array *
+    [<Struct>] ?role: MetroTextRole *
+    [<Struct>] ?selectable: bool *
+    [<Struct>] ?maxLines: int *
+    [<Struct>] ?trimEllipsis: bool ->
+      Text

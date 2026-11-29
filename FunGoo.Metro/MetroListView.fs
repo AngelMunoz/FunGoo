@@ -35,20 +35,17 @@ type MetroListEvent =
   | SelectionChanged of ids: string array
   | ItemClick of id: string
 
-/// Factory for Metro list views. The host owns the selection: update the props
-/// after each event and rebuild the owner cell. Create one factory for each
-/// list view, outside <c>Build</c>. The events do not name the list view, so
-/// two list views that share one factory send their events to one handler.
-type IMetroListViewFactory =
+/// Stateful Metro list view cell. `MetroListView.create` makes the cell.
+[<AbstractClass>]
+type MetroListViewCell() =
+  inherit Cell<MetroListViewProps>()
 
-  /// Returns the widget input for <paramref name="props"/>, with the callbacks
-  /// and the Metro row style of this factory. While <c>Items</c> is the same
-  /// array instance, the mapped rows are also the same instance, so an
-  /// unchanged input does not rebuild the list.
-  abstract CreateInput: props: MetroListViewProps -> ListViewInput
+  abstract View: Blob
 
-  /// Mounts a Metro list view under the stable <paramref name="key"/>.
-  abstract Mount: key: string * props: MetroListViewProps -> Blob
+  // Gives an event of this cell to the host cell, as a Goo.Widgets control
+  // does. The owner rule then rebuilds the host cell.
+  member this.Raise(callback: Action<MetroListEvent>, value: MetroListEvent) =
+    this.InvokeInputCallback(callback, value)
 
 [<RequireQualifiedAccess>]
 module MetroListView =
@@ -180,8 +177,9 @@ module MetroListView =
 
       found
 
-  /// The delegates of a list view factory. `createFactory` makes them once:
-  /// every input carries the same callback instances, so an unchanged input
+  // `create` makes the delegates of a list view cell once: every input
+  // carries the same callback instances, so an unchanged input does not
+  // rebuild the list.
   /// does not rebuild the list.
   type ListViewHandlers = {
     OnSelectionChange: Action<string array>
@@ -190,11 +188,11 @@ module MetroListView =
     ConfigureRoot: Action<ListViewInput, Container>
   }
 
-  /// The values that the functions of a list view factory work on. The mapped
-  /// rows and sections stay the same instance while the item array and the
-  /// group key do.
+  // The values that the functions of a list view cell work on. The cell
+  // closure keeps them across the builds of the host. The mapped rows and
+  // sections stay the same instance while the item array and the group key do.
   type FactoryState = {
-    Handlers: ListViewHandlers
+    mutable Handlers: ListViewHandlers
     mutable Mapped:
       struct (
         MetroListItem array *
@@ -236,19 +234,30 @@ module MetroListView =
 
   // The compiler requires the constructors here: a lambda does not convert to
   // a delegate in a record field (FS0002).
-  let handlersOf(onEvent: MetroListEvent -> unit) : ListViewHandlers = {
-    OnSelectionChange =
-      Action<string array>(fun ids ->
-        onEvent(MetroListEvent.SelectionChanged ids))
+  let handlersOf
+    (cell: MetroListViewCell, onEvent: MetroListEvent -> unit)
+    : ListViewHandlers =
+    let callback = Action<MetroListEvent>(onEvent)
 
-    OnClick = Action<string>(fun id -> onEvent(MetroListEvent.ItemClick id))
-    ConfigureRow =
-      Action<ListViewInput, ListViewItem, Container>(fun input item root ->
-        styleRow(input, item, root))
+    // Each delegate gives its event to the host cell through this cell, so
+    // the owner rule rebuilds the host with the new props.
+    {
+      OnSelectionChange =
+        Action<string array>(fun ids ->
+          cell.Raise(callback, MetroListEvent.SelectionChanged ids))
 
-    ConfigureRoot =
-      Action<ListViewInput, Container>(fun input root -> styleRoot(input, root))
-  }
+      OnClick =
+        Action<string>(fun id ->
+          cell.Raise(callback, MetroListEvent.ItemClick id))
+
+      ConfigureRow =
+        Action<ListViewInput, ListViewItem, Container>(fun input item root ->
+          styleRow(input, item, root))
+
+      ConfigureRoot =
+        Action<ListViewInput, Container>(fun input root ->
+          styleRoot(input, root))
+    }
 
   // Two group keys match when both group the same way: no grouping, or the
   // same key function instance.
@@ -261,7 +270,7 @@ module MetroListView =
     elif right.IsNone then false
     else obj.ReferenceEquals(left.Value, right.Value)
 
-  // A factory maps an item array once. The mapped rows and sections stay the
+  // A cell maps an item array once. The mapped rows and sections stay the
   // same instance while the item array and the group key do, so an unchanged
   // input does not rebuild the list.
   let mappedFor
@@ -312,19 +321,55 @@ module MetroListView =
       ConfigureRoot = state.Handlers.ConfigureRoot
     )
 
-  let mount
-    (state: FactoryState, key: string, props: MetroListViewProps)
-    : Blob =
-    Cell.Mount<ListViewInput, ListView>(key, createInput(state, props))
+  let listKey = "list"
 
-  let createFactory(onEvent: MetroListEvent -> unit) : IMetroListViewFactory =
+  let viewOf(state: FactoryState, props: MetroListViewProps) : Blob =
+    Cell.Mount<ListViewInput, ListView>(listKey, createInput(state, props))
+
+  let create(onEvent: MetroListEvent -> unit) : MetroListViewCell =
     let state: FactoryState = {
-      Handlers = handlersOf onEvent
+      Handlers = Unchecked.defaultof<ListViewHandlers>
       Mapped = ValueNone
     }
 
-    {
-      new IMetroListViewFactory with
-        member _.CreateInput(props) = createInput(state, props)
-        member _.Mount(key, props) = mount(state, key, props)
+    let cell = {
+      new MetroListViewCell() with
+        override this.View = viewOf(state, this.Input)
+
+        override this.Build(input) : Blob = viewOf(state, input)
     }
+
+    // The cell exists now: its delegates can give events to the host cell.
+    state.Handlers <- handlersOf(cell, onEvent)
+    cell
+
+[<Sealed; AbstractClass>]
+type MetroListView =
+  static member inline mount
+    (
+      [<InlineIfLambda>] onEvent: MetroListEvent -> unit,
+      key: string,
+      items: MetroListItem array,
+      ?selectedIds: string array,
+      [<Struct>] ?mode: MetroListSelectionMode,
+      [<Struct>] ?rowHeight: float,
+      [<Struct>] ?height: Length,
+      ?accessibilityName: string,
+      ?groupKey: (MetroListItem -> string)
+    ) : Blob =
+    Cell.Mount<MetroListViewProps, MetroListViewCell>(
+      key,
+      {
+        MetroListView.defaults(items) with
+            SelectedIds = Option.defaultValue Array.empty selectedIds
+            Mode = ValueOption.defaultValue MetroListSelectionMode.Single mode
+            RowHeight =
+              ValueOption.defaultValue
+                MetroListView.defaultRowHeightPx
+                rowHeight
+            Height = height
+            AccessibilityName = accessibilityName |> Option.toValueOption
+            GroupKey = ValueOption.ofOption groupKey
+      },
+      fun () -> MetroListView.create onEvent
+    )

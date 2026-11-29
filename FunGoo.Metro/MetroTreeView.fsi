@@ -58,7 +58,7 @@ type MetroTreeViewProps = {
   Animation: MetroAnimation
 }
 
-/// User interaction emitted by <see cref="IMetroTreeViewFactory"/>.
+/// User interaction emitted by a tree view.
 [<Struct; NoComparison>]
 type MetroTreeViewEvent =
   /// The selected node identifiers changed.
@@ -84,23 +84,7 @@ type MetroTreeViewCell =
   member Raise:
     callback: Action<MetroTreeViewEvent> * value: MetroTreeViewEvent -> unit
 
-/// Factory for Metro hierarchical tree views backed by
-/// <see cref="Goo.Widgets.Data.TreeView"/>. Create one factory per tree view,
-/// outside <c>Build</c>, so callback delegates and mapped
-/// <see cref="TreeNode"/> arrays stay cached across parent builds.
-type IMetroTreeViewFactory =
-
-  /// Returns the <see cref="TreeViewInput"/> for <paramref name="props"/>,
-  /// reusing cached callbacks and mapped <see cref="TreeNode"/> instances while
-  /// <c>Nodes</c> is the same array reference.
-  abstract CreateInput: props: MetroTreeViewProps -> TreeViewInput
-
-  /// Mounts a Metro tree view under stable <paramref name="key"/>.
-  /// Expand and collapse changes animate the tree container surface; see
-  /// <see cref="MetroTreeView.create"/> for the motion contract.
-  abstract Mount: key: string * props: MetroTreeViewProps -> Blob
-
-/// Pure mappers and factory constructors for Metro hierarchical tree views.
+/// Pure mappers and the cell constructor for Metro hierarchical tree views.
 [<RequireQualifiedAccess>]
 module MetroTreeView =
 
@@ -110,7 +94,8 @@ module MetroTreeView =
   /// Default per-level indentation (<c>20.0</c> logical pixels).
   val defaultIndentPx: float
 
-  /// Width of the start-edge accent indicator on selected rows (<c>3.0</c> px).
+  /// Width of the start-edge accent indicator on selected rows (<c>3.0</c>
+  /// px).
   val indicatorWidthPx: float
 
   /// Helper creating a leaf <see cref="MetroTreeNode"/> with no children.
@@ -130,22 +115,17 @@ module MetroTreeView =
   val toData: props: MetroTreeViewProps -> TreeViewInput
 
   /// Toggles <paramref name="id"/> in <paramref name="expandedIds"/> according
-  /// to <paramref name="expanded"/>, returning a new array without mutating the
+  /// to <paramref name="expanded"/>, returning a new array without mutating
+  /// the
   /// input array.
   val applyExpanded:
     expandedIds: string array * id: string * expanded: bool -> string array
 
-  /// Creates an <see cref="IMetroTreeViewFactory"/> delivering events to
-  /// <paramref name="onEvent"/>. Because <see cref="TreeView"/> delivers its
-  /// callbacks through <c>InvokeInputCallback</c>, the owner rule rebuilds the
-  /// host cell automatically.
-  val createFactory:
-    onEvent: (MetroTreeViewEvent -> unit) -> IMetroTreeViewFactory
-
-  /// Creates a tree view cell delivering events to <paramref name="onEvent"/>.
-  /// Because <see cref="TreeView"/> delivers its callbacks through
-  /// <c>InvokeInputCallback</c>, the owner rule rebuilds the host cell
-  /// automatically.
+  /// Creates a tree view cell that raises its events to
+  /// <paramref name="onEvent"/>. The cell gives each event to the host cell
+  /// through <c>InvokeInputCallback</c>, so the owner rule rebuilds the host
+  /// cell. A host that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
   /// When <c>ExpandedIds</c> changes, the cell plays a short vertical slide
   /// with a fade of the tree container surface, resolved from
   /// <c>Animation</c> through <c>MetroMotion.resolveSpec</c> with the
@@ -157,3 +137,30 @@ module MetroTreeView =
   /// with no container animation. Reduced motion snaps instantly with no
   /// animation.
   val create: onEvent: (MetroTreeViewEvent -> unit) -> MetroTreeViewCell
+
+/// Static builder for a tree view. <c>mount</c> makes the
+/// <see cref="MetroTreeViewProps"/> record from its parameters. Then
+/// <c>mount</c> calls <c>Cell.Mount</c> with <c>MetroTreeView.create</c>.
+[<Sealed; AbstractClass>]
+type MetroTreeView =
+  /// Mounts a tree view under <paramref name="key"/>. The tree raises its
+  /// events to <paramref name="onEvent"/>. The host owns the selection and the
+  /// expanded nodes, so update the data after each event and rebuild the owner
+  /// cell.
+  /// A parameter that the host does not set keeps the value of
+  /// <c>MetroTreeView.defaults</c>.
+  static member inline mount:
+    [<InlineIfLambda>] onEvent: (MetroTreeViewEvent -> unit) *
+    key: string *
+    nodes: (MetroTreeNode array) *
+    ?selectedIds: (string array) *
+    ?expandedIds: (string array) *
+    [<Struct>] ?mode: (MetroTreeSelectionMode) *
+    [<Struct>] ?rowHeight: (float) *
+    [<Struct>] ?width: (Length) *
+    [<Struct>] ?height: (Length) *
+    [<Struct>] ?disabled: (bool) *
+    ?accessibilityName: (string) *
+    [<Struct>] ?indent: (float) *
+    [<Struct>] ?animation: (MetroAnimation) ->
+      Blob

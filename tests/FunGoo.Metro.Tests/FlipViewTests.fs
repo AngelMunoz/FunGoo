@@ -44,12 +44,7 @@ let ``MetroFlipView builds one panel edge buttons and indicator dots``() =
   let mutable selectedId = "alpha"
   let mutable showNavigation = true
   let mutable showIndicators = true
-  let mutable cellRef: MetroFlipViewCell voption = ValueNone
-
-  let factory() : MetroFlipViewCell =
-    let cell = MetroFlipView.create(selected.Add, render)
-    cellRef <- ValueSome cell
-    cell
+  let cell = MetroFlipView.create(selected.Add, render)
 
   let input() : MetroFlipViewInput = {
     MetroFlipView.defaults(source, selectedId) with
@@ -58,8 +53,9 @@ let ``MetroFlipView builds one panel edge buttons and indicator dots``() =
         AccessibilityName = ValueSome "Highlights"
   }
 
+  // The host keeps the cell and mounts it with the input of each build.
   let root =
-    CaptureCell.create(fun () -> MetroFlipView.mount("flip", input(), factory))
+    CaptureCell.create(fun () -> Cell.Mount("flip", input(), fun () -> cell))
 
   use host = createHost(800, 600)
   let window = Window(Root = root)
@@ -71,7 +67,7 @@ let ``MetroFlipView builds one panel edge buttons and indicator dots``() =
   let mutable tree: Blob = null
 
   let view() : Blob =
-    root.DuringBuild(host, fun () -> tree <- cellRef.Value.View)
+    root.DuringBuild(host, fun () -> tree <- cell.View)
     tree
 
   // A change of the selected item starts a slide. Its timer follows the wall
@@ -79,11 +75,11 @@ let ``MetroFlipView builds one panel edge buttons and indicator dots``() =
   let waitForSlideEnd() =
     let watch = Stopwatch.StartNew()
 
-    while cellRef.Value.IsSliding && watch.ElapsedMilliseconds < 2000L do
+    while cell.IsSliding && watch.ElapsedMilliseconds < 2000L do
       Thread.Sleep 10
       host.RenderFrame(0.016)
 
-    Assert.False(cellRef.Value.IsSliding)
+    Assert.False(cell.IsSliding)
 
   // First item: one active panel, two edge buttons, one indicator row.
   let viewport = childAt(view(), 0) :?> Container
@@ -199,7 +195,6 @@ let ``MetroFlipView builds one panel edge buttons and indicator dots``() =
 [<Fact>]
 let ``MetroFlipViewCell slides on navigation and honors reduced motion``() =
   let mutable selectedId = "alpha"
-  let mutable flipRef: MetroFlipViewCell voption = ValueNone
   let rendered = ResizeArray<string>()
 
   // The handler writes the state only. The flip view gives each navigation
@@ -210,17 +205,15 @@ let ``MetroFlipViewCell slides on navigation and honors reduced motion``() =
     rendered.Add id
     Container(Key = $"content-{id}")
 
-  let factory() : MetroFlipViewCell =
-    let cell = MetroFlipView.create(onSelect, renderItem)
-    flipRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let cell = MetroFlipView.create(onSelect, renderItem)
 
   let root =
     CaptureCell.create(fun () ->
-      MetroFlipView.mount(
+      Cell.Mount(
         "flip",
         MetroFlipView.defaults(items, selectedId),
-        factory
+        fun () -> cell
       ))
 
   use host = createHost(800, 600)
@@ -229,7 +222,7 @@ let ``MetroFlipViewCell slides on navigation and honors reduced motion``() =
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
-  let cell = flipRef.Value
+
   Assert.False(cell.IsSliding)
   assertListEqual([ "alpha" ], List.ofSeq rendered)
 

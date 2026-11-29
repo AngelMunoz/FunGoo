@@ -84,29 +84,31 @@ module MetroPivot =
   /// caller. Such a callback must rebuild the caller cell when it changes the
   /// state of the caller cell. The selection transition runs the 3D turnstile
   /// through the embedded perspective shader when available, or the 2D slide
-  /// when the shader is absent or reduced motion is active.
+  /// when the shader is absent or reduced motion is active. The cell reads
+  /// its input at each mount and at each build. A host that keeps the cell
+  /// mounts it with the Goo call
+  /// <c>Cell.Mount(key, input, fun () -> cell)</c>.
   val create:
     onSelect: (string -> unit) * renderContent: (string -> Blob) ->
       MetroPivotCell
 
-  /// Creates a <see cref="MetroPivotCell"/> with an explicit optional
-  /// <see cref="ShaderEffect"/>. A host passes its own effect, or
-  /// <c>ValueNone</c> for the 2D slide transition.
-  val createWithEffect:
-    effect: ShaderEffect voption *
-    onSelect: (string -> unit) *
-    renderContent: (string -> Blob) ->
-      MetroPivotCell
-
-  /// Creates a reusable cell factory for <see cref="MetroPivotCell"/>. Cache
-  /// the returned factory outside <c>Build</c>.
-  val createFactory:
-    onSelect: (string -> unit) * renderContent: (string -> Blob) ->
-      unit ->
-        MetroPivotCell
-
-  /// Mounts a <see cref="MetroPivotCell"/> under stable <paramref name="key"/>
-  /// using the cached <paramref name="factory"/>.
-  val mount:
-    key: string * input: MetroPivotInput * factory: (unit -> MetroPivotCell) ->
+/// Static form of the <see cref="MetroPivotCell"/>. `mount` takes the data of
+/// a common call as direct arguments and calls `MetroPivot.create` in the
+/// module. An optional argument that the host does not supply keeps the value
+/// of <c>MetroPivot.defaults</c>.
+[<Sealed; AbstractClass>]
+type MetroPivot =
+  /// Mounts a <see cref="MetroPivotCell"/> under <paramref name="key"/>. The
+  /// cell gives each navigation to <paramref name="onSelect"/> and builds the
+  /// active panel through <paramref name="renderContent"/>.
+  static member inline mount:
+    key: string *
+    [<InlineIfLambda>] onSelect: (string -> unit) *
+    [<InlineIfLambda>] renderContent: (string -> Blob) *
+    items: MetroPivotItem array *
+    selectedId: string *
+    ?title: string *
+    [<Struct>] ?loop: bool *
+    ?accessibilityName: string *
+    [<Struct>] ?animation: MetroAnimation ->
       Blob

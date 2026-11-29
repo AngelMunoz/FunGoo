@@ -203,14 +203,12 @@ module Content =
     }
   |]
 
-/// The factories of the list collections of the page. Each collection has
-/// its own factory, because each one owns its own selection.
-type ListFactories = {
-  Single: IMetroListViewFactory
-  Multiple: IMetroListViewFactory
-  Grouped: IMetroListViewFactory
-  Box: IMetroListViewFactory
-  Grid: IMetroGridViewFactory
+/// The factories of the semantic zoom cell and of the tree view cell. Goo
+/// disposes a cell when this page unmounts, so each mount makes a fresh
+/// cell. Each control has its own factory.
+type CollectionFactories = {
+  Zoom: unit -> MetroSemanticZoomCell
+  Tree: unit -> MetroTreeViewCell
 }
 
 /// State of the page. One mutable field per concern.
@@ -226,9 +224,9 @@ type CollectionsState = {
   mutable LastDetail: Blob
   mutable LastOverview: Blob
   mutable ZoomRef: MetroSemanticZoomCell voption
+  mutable TreeRef: MetroTreeViewCell voption
   mutable TreeSelected: string array
   mutable TreeExpanded: string array
-  mutable LastTreeInput: TreeViewInput
   mutable TreeAction: string
   mutable LastAction: string
   mutable Builds: int
@@ -270,8 +268,11 @@ type CollectionsPageCell() =
   /// The mounted zoom cell.
   abstract ZoomCell: MetroSemanticZoomCell voption
 
-  /// Widget input of the tree view.
-  abstract TreeInput: TreeViewInput
+  /// The mounted tree view cell. The headless check gives events to it.
+  abstract TreeCell: MetroTreeViewCell voption
+
+  /// The delegate of the tree events, for the headless check.
+  abstract TreeHandler: Action<MetroTreeViewEvent>
 
   /// Identifiers of the selected tree nodes.
   abstract SelectedTreeIds: string array
@@ -377,10 +378,7 @@ let flipItemOf(id: string) : Blob =
     BorderColor = Edges<Color>(theme.Accent.Base)
   )
     .Children(
-      MetroText.build {
-        MetroText.defaults(title, MetroTextRole.Subheader) with
-            Wrap = TextWrap.NoWrap
-      },
+      MetroText.build(title, MetroTextRole.Subheader, wrap = TextWrap.NoWrap),
       MetroText.secondary caption
     )
 
@@ -424,11 +422,12 @@ let zoomTileButton(label: TileLabel, onClick: unit -> unit) : Blob =
       Accessibility(Role = AccessibilityRole.Button, Name = label.Label)
   )
     .Children(
-      MetroText.build {
-        MetroText.defaults(label.Label, label.Role) with
-            Wrap = TextWrap.NoWrap
-            Trimming = TextTrimming.Ellipsis
-      }
+      MetroText.build(
+        label.Label,
+        label.Role,
+        wrap = TextWrap.NoWrap,
+        trimming = TextTrimming.Ellipsis
+      )
     )
 
 /// The detail level of the zoom section: one column of tiles per group.
@@ -502,39 +501,26 @@ let renderZoom(ctx: ZoomContext, isZoomedOut: bool) : Blob =
     zoomDetailView ctx
 
 /// The grouped list view section.
-let groupedSection(state: CollectionsState, factories: ListFactories) : Blob =
-  let groupedProps = {
-    MetroListView.defaults Content.items with
-        GroupKey = ValueSome Content.groupOf
-        SelectedIds = state.GroupedSelected
-        Height = ValueSome(Length.Pixels 300.0)
-  }
-
+let groupedSection(state: CollectionsState) : Blob =
   section(
     "grouped list view",
     Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
       .Children(
         MetroText.secondary
           "The grouped list files rows under one header per initial letter.",
-        factories.Grouped.Mount("gallery-list-grouped", groupedProps)
+        MetroListView.mount(
+          handlerOf(state, fun ids -> state.GroupedSelected <- ids),
+          "gallery-list-grouped",
+          Content.items,
+          selectedIds = state.GroupedSelected,
+          height = Length.Pixels 300.0,
+          groupKey = Content.groupOf
+        )
       )
   )
 
 /// The plain list view section: single and multiple selection side by side.
-let listsSection(state: CollectionsState, factories: ListFactories) : Blob =
-  let singleProps = {
-    MetroListView.defaults Content.items with
-        SelectedIds = state.SingleSelected
-        Height = ValueSome(Length.Pixels 300.0)
-  }
-
-  let multipleProps = {
-    MetroListView.defaults Content.items with
-        Mode = MetroListSelectionMode.Multiple
-        SelectedIds = state.MultipleSelected
-        Height = ValueSome(Length.Pixels 300.0)
-  }
-
+let listsSection(state: CollectionsState) : Blob =
   section(
     "list view",
     Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
@@ -551,70 +537,82 @@ let listsSection(state: CollectionsState, factories: ListFactories) : Blob =
           .Children(
             listColumn(
               "single selection",
-              factories.Single.Mount("gallery-list-single", singleProps)
+              MetroListView.mount(
+                handlerOf(state, fun ids -> state.SingleSelected <- ids),
+                "gallery-list-single",
+                Content.items,
+                selectedIds = state.SingleSelected,
+                height = Length.Pixels 300.0
+              )
             ),
             listColumn(
               "multiple selection",
-              factories.Multiple.Mount("gallery-list-multiple", multipleProps)
+              MetroListView.mount(
+                handlerOf(state, fun ids -> state.MultipleSelected <- ids),
+                "gallery-list-multiple",
+                Content.items,
+                selectedIds = state.MultipleSelected,
+                mode = MetroListSelectionMode.Multiple,
+                height = Length.Pixels 300.0
+              )
             )
           )
       )
   )
 
 /// The list box section.
-let boxSection(state: CollectionsState, factories: ListFactories) : Blob =
-  let boxProps = {
-    MetroListView.defaults Content.choices with
-        SelectedIds = state.BoxSelected
-        Height = ValueSome(Length.Pixels 160.0)
-  }
-
+let boxSection(state: CollectionsState) : Blob =
   section(
     "list box",
     Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
       .Children(
         MetroText.secondary "The list box adds a 2 px border.",
-        MetroListBox.build("gallery-list-box", boxProps, factories.Box)
+        MetroListBox.build(
+          handlerOf(state, fun ids -> state.BoxSelected <- ids),
+          "gallery-list-box",
+          Content.choices,
+          selectedIds = state.BoxSelected,
+          height = Length.Pixels 160.0
+        )
       )
   )
 
 /// The grid view section.
-let gridSection(state: CollectionsState, factories: ListFactories) : Blob =
-  let gridProps = {
-    MetroGridView.defaults Content.tiles with
-        SelectedIds = state.GridSelected
-        TileSize = 96.0
-        Height = ValueSome(Length.Pixels 216.0)
-        AccessibilityName = ValueSome "Apps"
-  }
-
+let gridSection(state: CollectionsState) : Blob =
   section(
     "grid view",
     Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
       .Children(
         MetroText.secondary
           "The grid view mounts only the tiles near the viewport.",
-        factories.Grid.Build gridProps
+        MetroGridView.mount(
+          handlerOf(state, fun ids -> state.GridSelected <- ids),
+          "gallery-grid-view",
+          Content.tiles,
+          selectedIds = state.GridSelected,
+          tileSize = 96.0,
+          height = Length.Pixels 216.0,
+          accessibilityName = "Apps"
+        )
       )
   )
 
-/// The tree view section.
-let treeSection(state: CollectionsState, tree: IMetroTreeViewFactory) : Blob =
-  state.LastTreeInput <- tree.CreateInput(treeProps state)
-
+/// The tree view section. The mount gives the cell of the current mount to
+/// Goo.
+let treeSection
+  (state: CollectionsState, treeFactory: unit -> MetroTreeViewCell)
+  : Blob =
   section(
     "tree view",
     Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
       .Children(
-        tree.Mount("gallery-tree-view", treeProps state),
+        Cell.Mount("gallery-tree-view", treeProps state, treeFactory),
         MetroText.caption state.TreeAction
       )
   )
 
 /// The flip view section.
-let flipSection
-  (state: CollectionsState, flipFactory: unit -> MetroFlipViewCell)
-  : Blob =
+let flipSection(state: CollectionsState) : Blob =
   section(
     "flip view",
     Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
@@ -631,14 +629,17 @@ let flipSection
           .Children(
             MetroFlipView.mount(
               "gallery-flip",
-              MetroFlipView.defaults(Content.flipItems, state.FlipSelected),
-              flipFactory
+              (fun id -> state.FlipSelected <- id),
+              flipItemOf,
+              Content.flipItems,
+              selectedId = state.FlipSelected
             )
           )
       )
   )
 
-/// The semantic zoom section.
+/// The semantic zoom section. The headless check drives the zoom cell, so
+/// the mount gives the cell of the current mount to Goo.
 let zoomSection
   (state: CollectionsState, zoomFactory: unit -> MetroSemanticZoomCell)
   : Blob =
@@ -649,7 +650,7 @@ let zoomSection
         MetroText.secondary
           "The same content at two levels. Select the zoom button in the top \
            end corner. In the overview, select a group to zoom in.",
-        MetroSemanticZoom.mount(
+        Cell.Mount(
           "gallery-zoom",
           MetroSemanticZoom.defaults state.ZoomedOut,
           zoomFactory
@@ -660,14 +661,7 @@ let zoomSection
 
 /// The tree of the page: the page title, then one titled section per
 /// control. The controls keep their sizes, order, and demo data.
-let view
-  (
-    state: CollectionsState,
-    factories: ListFactories,
-    flipFactory: unit -> MetroFlipViewCell,
-    zoomFactory: unit -> MetroSemanticZoomCell,
-    tree: IMetroTreeViewFactory
-  ) : Blob =
+let view(state: CollectionsState, factories: CollectionFactories) : Blob =
   state.Builds <- state.Builds + 1
 
   Container(
@@ -686,17 +680,19 @@ let view
   )
     .Children(
       MetroText.title "collections",
-      groupedSection(state, factories),
-      listsSection(state, factories),
-      boxSection(state, factories),
-      gridSection(state, factories),
-      treeSection(state, tree),
-      flipSection(state, flipFactory),
-      zoomSection(state, zoomFactory),
+      groupedSection state,
+      listsSection state,
+      boxSection state,
+      gridSection state,
+      treeSection(state, factories.Tree),
+      flipSection state,
+      zoomSection(state, factories.Zoom),
       MetroText.caption state.LastAction
     )
 
-/// Creates the collections page. The page owns every selection.
+/// Creates the collections page. The page owns every selection. `create`
+/// makes one factory for the zoom cell and one for the tree cell. The
+/// headless check drives the zoom cell and gives events to the tree cell.
 let create() : CollectionsPageCell =
   let state: CollectionsState = {
     SingleSelected = [| "mail" |]
@@ -710,9 +706,9 @@ let create() : CollectionsPageCell =
     LastDetail = null
     LastOverview = null
     ZoomRef = ValueNone
+    TreeRef = ValueNone
     TreeSelected = [| "pivot" |]
     TreeExpanded = [| "src" |]
-    LastTreeInput = Unchecked.defaultof<TreeViewInput>
     TreeAction = "Ready"
     LastAction = "Ready"
     Builds = 0
@@ -730,48 +726,30 @@ let create() : CollectionsPageCell =
     RebuildPage = rebuildPage
   }
 
-  // Created once: every Build gives each collection the same factory. Each
-  // collection has its own factory, because each one owns its own selection.
-  let factories: ListFactories = {
-    Single =
-      MetroListView.createFactory(
-        handlerOf(state, fun ids -> state.SingleSelected <- ids)
-      )
-    Multiple =
-      MetroListView.createFactory(
-        handlerOf(state, fun ids -> state.MultipleSelected <- ids)
-      )
-    Grouped =
-      MetroListView.createFactory(
-        handlerOf(state, fun ids -> state.GroupedSelected <- ids)
-      )
-    Box =
-      MetroListView.createFactory(
-        handlerOf(state, fun ids -> state.BoxSelected <- ids)
-      )
-    Grid =
-      MetroGridView.createFactory(
-        handlerOf(state, fun ids -> state.GridSelected <- ids)
-      )
+  // The cell and the headless check give each tree event through the same
+  // delegate.
+  let treeHandler =
+    Action<MetroTreeViewEvent>(fun event -> applyTree(state, event))
+
+  // Each factory makes a fresh cell at each mount and keeps it for the
+  // headless check.
+  let factories: CollectionFactories = {
+    Zoom =
+      fun () ->
+        let cell =
+          MetroSemanticZoom.create(
+            (fun event -> applyZoom(state, event)),
+            fun isZoomedOut -> renderZoom(ctx, isZoomedOut)
+          )
+
+        state.ZoomRef <- ValueSome cell
+        cell
+    Tree =
+      fun () ->
+        let cell = MetroTreeView.create treeHandler.Invoke
+        state.TreeRef <- ValueSome cell
+        cell
   }
-
-  let flipFactory =
-    MetroFlipView.createFactory(
-      (fun id -> state.FlipSelected <- id),
-      flipItemOf
-    )
-
-  let tree = MetroTreeView.createFactory(fun ev -> applyTree(state, ev))
-
-  let zoomFactory() : MetroSemanticZoomCell =
-    let cell =
-      MetroSemanticZoom.create(
-        (fun event -> applyZoom(state, event)),
-        fun isZoomedOut -> renderZoom(ctx, isZoomedOut)
-      )
-
-    state.ZoomRef <- ValueSome cell
-    cell
 
   let page = {
     new CollectionsPageCell() with
@@ -780,13 +758,13 @@ let create() : CollectionsPageCell =
       override _.LastDetail = state.LastDetail
       override _.LastOverview = state.LastOverview
       override _.ZoomCell = state.ZoomRef
-      override _.TreeInput = state.LastTreeInput
+      override _.TreeCell = state.TreeRef
+      override _.TreeHandler = treeHandler
       override _.SelectedTreeIds = state.TreeSelected
       override _.ExpandedTreeIds = state.TreeExpanded
       override _.Builds = state.Builds
 
-      override _.Build() : Blob =
-        view(state, factories, flipFactory, zoomFactory, tree)
+      override _.Build() : Blob = view(state, factories)
   }
 
   self <- ValueSome page

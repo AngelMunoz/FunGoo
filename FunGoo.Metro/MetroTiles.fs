@@ -274,7 +274,7 @@ module MetroIconicTile =
     Disabled = false
   }
 
-  let build(props: MetroIconicTileProps, onClick: unit -> unit) : Blob =
+  let create(props: MetroIconicTileProps, onClick: unit -> unit) : Button =
     let theme = Metro.read()
     let p = theme.Palette
 
@@ -419,6 +419,34 @@ module MetroIconicTile =
       )
 
     tileBtn
+
+
+[<Sealed; AbstractClass>]
+type MetroIconicTile =
+  static member inline build
+    (
+      [<InlineIfLambda>] onClick: unit -> unit,
+      title: string,
+      iconName: string,
+      [<Struct>] ?count: int,
+      [<Struct>] ?size: MetroTileSize,
+      [<Struct>] ?cellSize: float,
+      [<Struct>] ?gap: float,
+      [<Struct>] ?accentOverride: Color,
+      [<Struct>] ?disabled: bool
+    ) : Button =
+    MetroIconicTile.create(
+      {
+        MetroIconicTile.defaults(title, iconName) with
+            Count = count
+            Size = ValueOption.defaultValue MetroTileSize.Medium size
+            CellSize = ValueOption.defaultValue 72.0 cellSize
+            Gap = ValueOption.defaultValue 8.0 gap
+            AccentOverride = accentOverride
+            Disabled = ValueOption.defaultValue false disabled
+      },
+      onClick
+    )
 
 [<Struct; NoComparison>]
 type MetroLiveTileFace = {
@@ -877,7 +905,7 @@ module MetroLiveTile =
     Handler = handler
   }
 
-  let createWithEffect
+  let private createWithEffect
     (effect: ShaderEffect voption, onClick: unit -> unit)
     : MetroLiveTileCell =
     let state = initialState()
@@ -941,13 +969,33 @@ module MetroLiveTile =
   let create(onClick: unit -> unit) : MetroLiveTileCell =
     createWithEffect(MetroPerspective.tryCreateDefault(), onClick)
 
-  let createFactory(onClick: unit -> unit) : unit -> MetroLiveTileCell =
-    fun () -> create onClick
+[<Sealed; AbstractClass>]
+type MetroLiveTile =
+  static member inline mount
+    (
+      key: string,
+      [<InlineIfLambda>] onClick: unit -> unit,
+      faces: MetroLiveTileFace array,
+      [<Struct>] ?size: MetroTileSize,
+      [<Struct>] ?cellSize: float,
+      [<Struct>] ?gap: float,
+      [<Struct>] ?intervalMs: float,
+      [<Struct>] ?disabled: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
+    ) : Blob =
+    let props = {
+      MetroLiveTile.defaults(faces) with
+          Size = ValueOption.defaultValue MetroTileSize.Wide size
+          CellSize = ValueOption.defaultValue 72.0 cellSize
+          Gap = ValueOption.defaultValue 8.0 gap
+          IntervalMs = ValueOption.defaultValue 4500.0 intervalMs
+          Disabled = ValueOption.defaultValue false disabled
+          AccessibilityName = accessibilityName |> ValueOption.ofOption
+          Animation = ValueOption.defaultValue MetroAnimation.Default animation
+    }
 
-  let mount
-    (key: string, input: MetroLiveTileInput, factory: unit -> MetroLiveTileCell)
-    : Blob =
-    Cell.Mount<MetroLiveTileInput, MetroLiveTileCell>(key, input, factory)
+    Cell.Mount(key, props, fun () -> MetroLiveTile.create(onClick))
 
 /// Arguments for rendering one tile face.
 type FaceRenderArgs = {
@@ -1423,7 +1471,7 @@ module MetroCycleTile =
     Handler = handler
   }
 
-  let createWithEffect
+  let private createWithEffect
     (effect: ShaderEffect voption, onClick: unit -> unit)
     : MetroCycleTileCell =
     let state = initialState()
@@ -1484,19 +1532,37 @@ module MetroCycleTile =
     self <- ValueSome cell
     cell
 
+
   let create(onClick: unit -> unit) : MetroCycleTileCell =
     createWithEffect(MetroPerspective.tryCreateDefault(), onClick)
 
-  let createFactory(onClick: unit -> unit) : unit -> MetroCycleTileCell =
-    fun () -> create onClick
-
-  let mount
+[<Sealed; AbstractClass>]
+type MetroCycleTile =
+  static member inline mount
     (
       key: string,
-      input: MetroCycleTileInput,
-      factory: unit -> MetroCycleTileCell
+      [<InlineIfLambda>] onClick: unit -> unit,
+      faces: MetroLiveTileFace array,
+      [<Struct>] ?size: MetroTileSize,
+      [<Struct>] ?cellSize: float,
+      [<Struct>] ?gap: float,
+      [<Struct>] ?intervalMs: float,
+      [<Struct>] ?disabled: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
     ) : Blob =
-    Cell.Mount<MetroCycleTileInput, MetroCycleTileCell>(key, input, factory)
+    let props = {
+      MetroCycleTile.defaults(faces) with
+          Size = ValueOption.defaultValue MetroTileSize.Medium size
+          CellSize = ValueOption.defaultValue 72.0 cellSize
+          Gap = ValueOption.defaultValue 8.0 gap
+          IntervalMs = ValueOption.defaultValue 3000.0 intervalMs
+          Disabled = ValueOption.defaultValue false disabled
+          AccessibilityName = accessibilityName |> ValueOption.ofOption
+          Animation = ValueOption.defaultValue MetroAnimation.Default animation
+    }
+
+    Cell.Mount(key, props, fun () -> MetroCycleTile.create(onClick))
 
 [<Struct; NoComparison>]
 type MetroFlipTileInput = {
@@ -1525,6 +1591,8 @@ type MetroFlipTileCell() =
   // Gives a click of the host to the host cell, as a Goo.Widgets control
   // does. The owner rule then rebuilds the host cell.
   member this.Raise(callback: Action) = this.InvokeInputCallback(callback)
+
+
 
 [<RequireQualifiedAccess>]
 module MetroFlipTile =
@@ -1876,7 +1944,7 @@ module MetroFlipTile =
     Handler = handler
   }
 
-  let createWithEffect
+  let private createWithEffect
     (effect: ShaderEffect voption, onClick: unit -> unit)
     : MetroFlipTileCell =
     let state = initialState()
@@ -1961,10 +2029,31 @@ module MetroFlipTile =
   let create(onClick: unit -> unit) : MetroFlipTileCell =
     createWithEffect(MetroPerspective.tryCreateDefault(), onClick)
 
-  let createFactory(onClick: unit -> unit) : unit -> MetroFlipTileCell =
-    fun () -> create onClick
+[<Sealed; AbstractClass>]
+type MetroFlipTile =
+  static member inline mount
+    (
+      key: string,
+      [<InlineIfLambda>] onClick: unit -> unit,
+      front: MetroLiveTileFace,
+      back: MetroLiveTileFace,
+      [<Struct>] ?size: MetroTileSize,
+      [<Struct>] ?cellSize: float,
+      [<Struct>] ?gap: float,
+      [<Struct>] ?disabled: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation,
+      [<Struct>] ?flipped: bool
+    ) : Blob =
+    let props = {
+      MetroFlipTile.defaults(front, back) with
+          Flipped = ValueOption.defaultValue false flipped
+          Size = ValueOption.defaultValue MetroTileSize.Medium size
+          CellSize = ValueOption.defaultValue 72.0 cellSize
+          Gap = ValueOption.defaultValue 8.0 gap
+          Disabled = ValueOption.defaultValue false disabled
+          AccessibilityName = accessibilityName |> ValueOption.ofOption
+          Animation = ValueOption.defaultValue MetroAnimation.Default animation
+    }
 
-  let mount
-    (key: string, input: MetroFlipTileInput, factory: unit -> MetroFlipTileCell)
-    : Blob =
-    Cell.Mount<MetroFlipTileInput, MetroFlipTileCell>(key, input, factory)
+    Cell.Mount(key, props, fun () -> MetroFlipTile.create(onClick))

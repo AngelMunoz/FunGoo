@@ -8,6 +8,13 @@
         "fantomas"
       ],
       "rollForward": false
+    },
+    "goo.devtools": {
+      "version": "0.31.0",
+      "commands": [
+        "goo"
+      ],
+      "rollForward": false
     }
   }
 }

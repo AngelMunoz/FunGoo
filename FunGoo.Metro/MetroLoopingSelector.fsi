@@ -3,12 +3,14 @@ namespace FunGoo.Metro
 open System
 open Goo
 
-/// Descriptor for one selectable slot in a <see cref="MetroLoopingSelectorCell"/>.
+/// Descriptor for one selectable slot in a <see
+/// cref="MetroLoopingSelectorCell"/>.
 [<Struct; NoComparison>]
 type MetroLoopingItem = {
   /// Stable unique identifier of the item.
   Id: string
-  /// Primary text rendered inside the tile (for example <c>"24"</c> or <c>"03"</c>).
+  /// Primary text rendered inside the tile (for example <c>"24"</c> or
+  /// <c>"03"</c>).
   PrimaryText: string
   /// Optional secondary caption rendered below the primary text (for example
   /// <c>"tuesday"</c> or <c>"march"</c>).
@@ -95,7 +97,8 @@ module MetroLoopingSelector =
   /// Helper creating a single-line <see cref="MetroLoopingItem"/>.
   val item: id: string * primaryText: string -> MetroLoopingItem
 
-  /// Helper creating a two-line <see cref="MetroLoopingItem"/> with a secondary
+  /// Helper creating a two-line <see cref="MetroLoopingItem"/> with a
+  /// secondary
   /// caption.
   val itemWithCaption:
     id: string * primaryText: string * secondaryText: string -> MetroLoopingItem
@@ -116,15 +119,28 @@ module MetroLoopingSelector =
   /// IDs to <paramref name="onSelect"/> through <c>InvokeInputCallback</c>.
   val create: onSelect: (string -> unit) -> MetroLoopingSelectorCell
 
-  /// Creates a reusable cell factory for <see cref="MetroLoopingSelectorCell"/>.
-  /// Cache the returned factory outside <c>Build</c>.
-  val createFactory:
-    onSelect: (string -> unit) -> (unit -> MetroLoopingSelectorCell)
-
-  /// Mounts a <see cref="MetroLoopingSelectorCell"/> under stable
-  /// <paramref name="key"/> using the cached <paramref name="factory"/>.
-  val mount:
+/// Static builder for a looping selector. <c>mount</c> makes the
+/// <see cref="MetroLoopingSelectorInput"/> record from its parameters. Then
+/// <c>mount</c> calls
+/// <c>Cell.Mount</c> with <c>MetroLoopingSelector.create</c>.
+[<Sealed; AbstractClass>]
+type MetroLoopingSelector =
+  /// Mounts a looping selector under <paramref name="key"/>.
+  /// Each selection goes to <paramref name="onSelect"/>. The host owns the
+  /// selection, so update the data after each event and rebuild the owner
+  /// cell.
+  /// A parameter that the host does not set keeps the value of
+  /// <c>MetroLoopingSelector.defaults</c>.
+  static member inline mount:
     key: string *
-    input: MetroLoopingSelectorInput *
-    factory: (unit -> MetroLoopingSelectorCell) ->
+    [<InlineIfLambda>] onSelect: (string -> unit) *
+    items: (MetroLoopingItem array) *
+    ?selectedId: (string) *
+    [<Struct>] ?loop: (bool) *
+    [<Struct>] ?visibleNeighbors: (int) *
+    [<Struct>] ?itemWidth: (float) *
+    [<Struct>] ?itemHeight: (float) *
+    [<Struct>] ?disabled: (bool) *
+    ?accessibilityName: (string) *
+    [<Struct>] ?animation: (MetroAnimation) ->
       Blob

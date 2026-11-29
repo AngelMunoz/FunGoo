@@ -16,26 +16,25 @@ let ``MetroFlyoutCell animates open and close and rebuilds host via owner rule``
   let anchor = ElementHandle()
   let mutable isOpen = false
   let mutable dismissedCount = 0
-  let mutable flyoutRef: MetroFlyoutCell voption = ValueNone
-
-  let factory() =
-    let c =
-      MetroFlyout.create(
-        (fun () ->
-          isOpen <- false
-          dismissedCount <- dismissedCount + 1),
-        fun () -> MetroText.body "Flyout content"
-      )
-
-    flyoutRef <- ValueSome c
-    c
+  // The host keeps the cell.
+  let flyout =
+    MetroFlyout.createCell(
+      (fun () ->
+        isOpen <- false
+        dismissedCount <- dismissedCount + 1),
+      fun () -> MetroText.body "Flyout content"
+    )
 
   let root =
     CaptureCell.create(fun () ->
       let btn = Button(Handle = anchor)
 
       let fly =
-        MetroFlyout.mount("fly", MetroFlyout.defaults(anchor, isOpen), factory)
+        Cell.Mount(
+          "fly",
+          MetroFlyout.defaults(anchor, isOpen),
+          fun () -> flyout
+        )
 
       Container().Children(btn, fly))
 
@@ -43,11 +42,6 @@ let ``MetroFlyoutCell animates open and close and rebuilds host via owner rule``
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let flyout =
-    match flyoutRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroFlyoutCell."
 
   Assert.False(flyout.IsVisible)
 
@@ -72,25 +66,21 @@ let ``MetroMessageDialogCell invokes command results via owner rule``() =
   use host = createHost(600, 400)
   let mutable isOpen = true
   let mutable lastResult: MetroMessageDialogResult voption = ValueNone
-  let mutable dialogRef: MetroMessageDialogCell voption = ValueNone
 
   let cmds = [|
     MetroMessageDialog.primaryCommand("delete", "Delete")
     MetroMessageDialog.command("cancel", "Cancel")
   |]
 
-  let factory() =
-    let c =
-      MetroMessageDialog.create(fun res ->
-        lastResult <- ValueSome res
-        isOpen <- false)
-
-    dialogRef <- ValueSome c
-    c
+  // The host keeps the cell.
+  let dialog =
+    MetroMessageDialog.createCell(fun res ->
+      lastResult <- ValueSome res
+      isOpen <- false)
 
   let root =
     CaptureCell.create(fun () ->
-      MetroMessageDialog.mount(
+      Cell.Mount(
         "msg",
         {
           MetroMessageDialog.defaults(
@@ -100,18 +90,13 @@ let ``MetroMessageDialogCell invokes command results via owner rule``() =
           ) with
               Commands = cmds
         },
-        factory
+        fun () -> dialog
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let dialog =
-    match dialogRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroMessageDialogCell."
 
   Assert.True(dialog.IsVisible)
 
@@ -143,7 +128,7 @@ let ``MetroMessageDialogCell invokes command results via owner rule``() =
   Assert.Equal(buildsBeforeCmd + 1, root.Builds)
 
 [<Fact>]
-let ``MetroMenuFlyout and MetroContextMenu cache mapped entries and delegates with zero churn``
+let ``MetroMenuFlyout maps entries and MetroContextMenu.target reports the press position``
   ()
   =
   let entries = [|
@@ -161,45 +146,7 @@ let ``MetroMenuFlyout and MetroContextMenu cache mapped entries and delegates wi
   Assert.True(mapped[1].Separator)
   Assert.Equal(1, mapped[2].Children.Length)
 
-  let anchor = ElementHandle()
-  let mutable clicked = ""
   let mutable requestedAt = Point(X = 0.0, Y = 0.0)
-
-  let menuFactory =
-    MetroMenuFlyout.createFactory(function
-      | MetroMenuEvent.ItemClicked id -> clicked <- id
-      | MetroMenuEvent.OpenChanged _ -> ())
-
-  let ctxFactory =
-    MetroContextMenu.createFactory(function
-      | MetroMenuEvent.ItemClicked id -> clicked <- id
-      | MetroMenuEvent.OpenChanged _ -> ())
-
-  let menuProps = MetroMenuFlyout.defaults(anchor, entries, false)
-  let m1 = menuFactory.CreateInput menuProps
-  let m2 = menuFactory.CreateInput menuProps
-
-  Assert.True(obj.ReferenceEquals(m1.Items, m2.Items))
-  Assert.True(obj.ReferenceEquals(m1.OnClick, m2.OnClick))
-  Assert.True(obj.ReferenceEquals(m1.ConfigurePanel, m2.ConfigurePanel))
-
-  for _ = 1 to 10 do
-    menuFactory.CreateInput menuProps |> ignore
-
-  let beforeBytes = GC.GetAllocatedBytesForCurrentThread()
-  let _ = menuFactory.CreateInput menuProps
-  let allocated = GC.GetAllocatedBytesForCurrentThread() - beforeBytes
-  Assert.True(allocated <= 64L, $"Expected <= 64 B, allocated {allocated} B.")
-
-  let ctxProps =
-    MetroContextMenu.defaults(Point(X = 40.0, Y = 80.0), entries, true)
-
-  let c1 = ctxFactory.CreateInput ctxProps
-  Assert.Null(c1.Anchor)
-  Assert.Equal(Nullable(Point(X = 40.0, Y = 80.0)), c1.WindowPoint)
-
-  c1.OnClick.Invoke("cut")
-  Assert.Equal("cut", clicked)
 
   let surface =
     MetroContextMenu.target(Container(), fun pt -> requestedAt <- pt)
@@ -221,34 +168,24 @@ let ``MetroTooltipCell supports controlled visibility and focus show or hide``
   =
   use host = createHost(400, 300)
   let mutable controlledOpen: bool voption = ValueNone
-  let mutable tipRef: MetroTooltipCell voption = ValueNone
-
-  let factory() =
-    let c = MetroTooltip.create()
-    tipRef <- ValueSome c
-    c
+  let tip = MetroTooltip.create()
 
   let root =
     CaptureCell.create(fun () ->
-      MetroTooltip.mountWith(
+      Cell.Mount(
         "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               Open = controlledOpen
               DelayMs = 0.0
         },
-        factory
+        fun () -> tip
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let tip =
-    match tipRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroTooltipCell."
 
   Assert.False(tip.IsVisible)
 
@@ -272,177 +209,32 @@ let ``MetroTooltipCell supports controlled visibility and focus show or hide``
   Assert.True(tip.IsVisible)
 
 [<Fact>]
-let ``a press on the backdrop dismisses a dismissible message dialog``() =
-  use host = createHost(600, 400)
-  let mutable lastResult: MetroMessageDialogResult voption = ValueNone
-
-  let mutable backdrop: Blob = null
-
-  let root =
-    CaptureCell.create(fun () ->
-      let struct (bd, _) =
-        MetroMessageDialog.buildContent(
-          MetroMessageDialog.defaults(
-            ValueSome "Confirm",
-            "Delete item?",
-            true
-          ),
-          fun result -> lastResult <- ValueSome result
-        )
-
-      backdrop <- bd
-      bd)
-
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
-
-  let backdropBox = backdrop :?> Container
-  Assert.NotNull(backdropBox.OnPointerDown)
-
-  backdropBox.OnPointerDown.Invoke(PointerEvent())
-
-  Assert.Equal(ValueSome MetroMessageDialogResult.Dismissed, lastResult)
-
-[<Fact>]
-let ``the band is not inside the dimmed backdrop``() =
-  use host = createHost(600, 400)
-  let mutable backdrop: Blob = null
-  let mutable band: Blob = null
-
-  let root =
-    CaptureCell.create(fun () ->
-      let struct (bd, b) =
-        MetroMessageDialog.buildContent(
-          MetroMessageDialog.defaults(
-            ValueSome "Confirm",
-            "Delete item?",
-            true
-          ),
-          ignore
-        )
-
-      backdrop <- bd
-      band <- b
-      bd)
-
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
-
-  let backdropBox = backdrop :?> Container
-  Assert.Equal(0, childCount backdropBox)
-  Assert.NotNull(backdropBox.OnPointerDown)
-  Assert.True(childCount band > 0)
-
-[<Fact>]
-let ``a press on a command sends the command and no dismissal``() =
-  use host = createHost(600, 400)
-  let mutable results: MetroMessageDialogResult list = []
-
-  let cmds = [|
-    MetroMessageDialog.primaryCommand("delete", "Delete")
-    MetroMessageDialog.command("cancel", "Cancel")
-  |]
-
-  let mutable band: Blob = null
-
-  let root =
-    CaptureCell.create(fun () ->
-      let struct (_, b) =
-        MetroMessageDialog.buildContent(
-          {
-            MetroMessageDialog.defaults(
-              ValueSome "Confirm",
-              "Delete item?",
-              true
-            ) with
-                Commands = cmds
-          },
-          fun result -> results <- result :: results
-        )
-
-      band <- b
-      b)
-
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
-
-  let deleteButton = requireBlobByKey(band, "msg-dialog-cmd-delete") :?> Button
-
-  deleteButton.OnClick.Invoke()
-
-  assertListEqual([ MetroMessageDialogResult.CommandInvoked "delete" ], results)
-
-[<Fact>]
-let ``the message dialog band is modal``() =
-  use host = createHost(600, 400)
-  let mutable band: Blob = null
-
-  let root =
-    CaptureCell.create(fun () ->
-      let struct (_, b) =
-        MetroMessageDialog.buildContent(
-          MetroMessageDialog.defaults(
-            ValueSome "Confirm",
-            "Delete item?",
-            true
-          ),
-          ignore
-        )
-
-      band <- b
-      b)
-
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
-
-  let bandBox = band :?> Container
-  Assert.Equal(Nullable true, bandBox.Accessibility.Modal)
-
-[<Fact>]
 let ``the message dialog sends one result during the close animation``() =
   use host = createHost(600, 400)
   let mutable isOpen = true
   let mutable resultCount = 0
-  let mutable dialogRef: MetroMessageDialogCell voption = ValueNone
-
-  let factory() =
-    let c =
-      MetroMessageDialog.create(fun _ ->
-        resultCount <- resultCount + 1
-        isOpen <- false)
-
-    dialogRef <- ValueSome c
-    c
+  // The host keeps the cell.
+  let dialog =
+    MetroMessageDialog.createCell(fun _ ->
+      resultCount <- resultCount + 1
+      isOpen <- false)
 
   let root =
     CaptureCell.create(fun () ->
-      MetroMessageDialog.mount(
+      Cell.Mount(
         "msg",
         MetroMessageDialog.defaults(
           ValueSome "Confirm",
           "Delete item?",
           isOpen
         ),
-        factory
+        fun () -> dialog
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let dialog =
-    match dialogRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroMessageDialogCell."
 
   Assert.True(dialog.IsVisible)
 
@@ -463,33 +255,23 @@ let ``the message dialog sends one result during the close animation``() =
 [<Fact>]
 let ``hover and focus keep the tooltip open on their own``() =
   use host = createHost(400, 300)
-  let mutable tipRef: MetroTooltipCell voption = ValueNone
-
-  let factory() =
-    let c = MetroTooltip.create()
-    tipRef <- ValueSome c
-    c
+  let tip = MetroTooltip.create()
 
   let root =
     CaptureCell.create(fun () ->
-      MetroTooltip.mountWith(
+      Cell.Mount(
         "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               DelayMs = 0.0
         },
-        factory
+        fun () -> tip
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let tip =
-    match tipRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroTooltipCell."
 
   let mutable tree: Blob = null
   root.DuringBuild(host, fun () -> tree <- tip.View)
@@ -526,34 +308,24 @@ let ``the tooltip stays hidden until the pointer returns after it is enabled aga
   =
   use host = createHost(400, 300)
   let mutable disabled = false
-  let mutable tipRef: MetroTooltipCell voption = ValueNone
-
-  let factory() =
-    let c = MetroTooltip.create()
-    tipRef <- ValueSome c
-    c
+  let tip = MetroTooltip.create()
 
   let root =
     CaptureCell.create(fun () ->
-      MetroTooltip.mountWith(
+      Cell.Mount(
         "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               DelayMs = 0.0
               Disabled = disabled
         },
-        factory
+        fun () -> tip
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let tip =
-    match tipRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroTooltipCell."
 
   Assert.False(tip.IsVisible)
 
@@ -584,33 +356,23 @@ let ``the tooltip stays hidden until the pointer returns after it is enabled aga
 [<Fact>]
 let ``a controlled tooltip ignores the pointer leave``() =
   use host = createHost(400, 300)
-  let mutable tipRef: MetroTooltipCell voption = ValueNone
-
-  let factory() =
-    let c = MetroTooltip.create()
-    tipRef <- ValueSome c
-    c
+  let tip = MetroTooltip.create()
 
   let root =
     CaptureCell.create(fun () ->
-      MetroTooltip.mountWith(
+      Cell.Mount(
         "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               Open = ValueSome true
         },
-        factory
+        fun () -> tip
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let tip =
-    match tipRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroTooltipCell."
 
   Assert.True(tip.IsVisible)
 
@@ -628,11 +390,6 @@ let ``a warm build of the message dialog and of the flyout allocates below the c
   =
   use host = createHost(600, 400)
   let anchor = ElementHandle()
-
-  let dialogProps =
-    MetroMessageDialog.defaults(ValueSome "Confirm", "Delete item?", true)
-
-  let flyoutProps = MetroFlyout.defaults(anchor, true)
 
   // Measured 10488 B in Release and 10824 B in Debug on 2026-11-24.
   let dialogCeiling = 22528L
@@ -654,14 +411,23 @@ let ``a warm build of the message dialog and of the flyout allocates below the c
         GC.GetAllocatedBytesForCurrentThread() - before
 
       dialogAllocated <-
-        measure(fun () -> MetroMessageDialog.build(dialogProps, ignore))
+        measure(fun () ->
+          MetroMessageDialog.build(
+            (fun _ -> ()),
+            "Delete item?",
+            true,
+            dismissible = true,
+            accessibilityName = "Confirm",
+            title = "Confirm"
+          ))
 
       flyoutAllocated <-
         measure(fun () ->
           MetroFlyout.build(
-            flyoutProps,
             ignore,
-            fun () -> MetroText.body "Flyout content"
+            (fun () -> MetroText.body "Flyout content"),
+            anchor,
+            true
           ))
 
       Container())
@@ -684,33 +450,23 @@ let ``a warm build of the message dialog and of the flyout allocates below the c
 [<Fact>]
 let ``the tooltip is not visible before the hover delay ends``() =
   use host = createHost(400, 300)
-  let mutable tipRef: MetroTooltipCell voption = ValueNone
-
-  let factory() =
-    let c = MetroTooltip.create()
-    tipRef <- ValueSome c
-    c
+  let tip = MetroTooltip.create()
 
   let root =
     CaptureCell.create(fun () ->
-      MetroTooltip.mountWith(
+      Cell.Mount(
         "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               DelayMs = 200.0
         },
-        factory
+        fun () -> tip
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let tip =
-    match tipRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroTooltipCell."
 
   let mutable tree: Blob = null
   root.DuringBuild(host, fun () -> tree <- tip.View)
@@ -730,33 +486,23 @@ let ``the tooltip is not visible before the hover delay ends``() =
 [<Fact>]
 let ``a controlled hidden tooltip ignores the focus``() =
   use host = createHost(400, 300)
-  let mutable tipRef: MetroTooltipCell voption = ValueNone
-
-  let factory() =
-    let c = MetroTooltip.create()
-    tipRef <- ValueSome c
-    c
+  let tip = MetroTooltip.create()
 
   let root =
     CaptureCell.create(fun () ->
-      MetroTooltip.mountWith(
+      Cell.Mount(
         "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               Open = ValueSome false
         },
-        factory
+        fun () -> tip
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let tip =
-    match tipRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroTooltipCell."
 
   let mutable tree: Blob = null
   root.DuringBuild(host, fun () -> tree <- tip.View)
@@ -769,33 +515,23 @@ let ``a controlled hidden tooltip ignores the focus``() =
 [<Fact>]
 let ``an invalid delay shows the tooltip at once``() =
   use host = createHost(400, 300)
-  let mutable tipRef: MetroTooltipCell voption = ValueNone
-
-  let factory() =
-    let c = MetroTooltip.create()
-    tipRef <- ValueSome c
-    c
+  let tip = MetroTooltip.create()
 
   let root =
     CaptureCell.create(fun () ->
-      MetroTooltip.mountWith(
+      Cell.Mount(
         "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               DelayMs = Double.PositiveInfinity
         },
-        factory
+        fun () -> tip
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let tip =
-    match tipRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroTooltipCell."
 
   let mutable tree: Blob = null
   root.DuringBuild(host, fun () -> tree <- tip.View)
@@ -809,34 +545,24 @@ let ``an invalid delay shows the tooltip at once``() =
 let ``a controlled state cancels the pending hover``() =
   use host = createHost(400, 300)
   let mutable controlledOpen: bool voption = ValueNone
-  let mutable tipRef: MetroTooltipCell voption = ValueNone
-
-  let factory() =
-    let c = MetroTooltip.create()
-    tipRef <- ValueSome c
-    c
+  let tip = MetroTooltip.create()
 
   let root =
     CaptureCell.create(fun () ->
-      MetroTooltip.mountWith(
+      Cell.Mount(
         "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               Open = controlledOpen
               DelayMs = 200.0
         },
-        factory
+        fun () -> tip
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let tip =
-    match tipRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroTooltipCell."
 
   let mutable tree: Blob = null
   root.DuringBuild(host, fun () -> tree <- tip.View)
@@ -866,34 +592,24 @@ let ``the tooltip hides when the controlled open state ends and no trigger is ac
   =
   use host = createHost(400, 300)
   let mutable controlledOpen: bool voption = ValueSome true
-  let mutable tipRef: MetroTooltipCell voption = ValueNone
-
-  let factory() =
-    let c = MetroTooltip.create()
-    tipRef <- ValueSome c
-    c
+  let tip = MetroTooltip.create()
 
   let root =
     CaptureCell.create(fun () ->
-      MetroTooltip.mountWith(
+      Cell.Mount(
         "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               Open = controlledOpen
               DelayMs = 200.0
         },
-        factory
+        fun () -> tip
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let tip =
-    match tipRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroTooltipCell."
 
   Assert.True(tip.IsVisible)
 
@@ -908,31 +624,22 @@ let ``two results before the host rebuild give one result``() =
   use host = createHost(600, 400)
   let mutable message = "Delete item?"
   let mutable resultCount = 0
-  let mutable dialogRef: MetroMessageDialogCell voption = ValueNone
-
-  let factory() =
-    let c = MetroMessageDialog.create(fun _ -> resultCount <- resultCount + 1)
-
-    dialogRef <- ValueSome c
-    c
+  // The host keeps the cell.
+  let dialog =
+    MetroMessageDialog.createCell(fun _ -> resultCount <- resultCount + 1)
 
   let root =
     CaptureCell.create(fun () ->
-      MetroMessageDialog.mount(
+      Cell.Mount(
         "msg",
         MetroMessageDialog.defaults(ValueSome "Confirm", message, true),
-        factory
+        fun () -> dialog
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let dialog =
-    match dialogRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroMessageDialogCell."
 
   dialog.Handle(MetroMessageDialogResult.Dismissed)
   dialog.Handle(MetroMessageDialogResult.Dismissed)

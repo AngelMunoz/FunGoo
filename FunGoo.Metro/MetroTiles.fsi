@@ -102,11 +102,31 @@ module MetroIconicTile =
   /// (<c>CellSize = 72.0</c>, <c>Gap = 8.0</c>).
   val defaults: title: string * iconName: string -> MetroIconicTileProps
 
-  /// Builds an iconic Metro tile <see cref="Blob"/> invoking
-  /// <paramref name="onClick"/> on pointer or keyboard activation.
-  val build: props: MetroIconicTileProps * onClick: (unit -> unit) -> Blob
+  /// Builds the iconic tile from <paramref name="props"/>. The tile calls
+  /// <paramref name="onClick"/> when the user activates it.
+  val create: props: MetroIconicTileProps * onClick: (unit -> unit) -> Button
 
-/// Content definition for a single face of a cycling Metro live tile.
+/// Static form of the Metro iconic tile. `build` takes the data of a common
+/// call as direct arguments and calls `MetroIconicTile.create` in the module.
+/// An optional argument that the host does not supply keeps the value of
+/// <c>MetroIconicTile.defaults</c>.
+[<Sealed; AbstractClass>]
+type MetroIconicTile =
+  /// Builds the iconic tile for <paramref name="title"/> and
+  /// <paramref name="iconName"/>. The tile calls <paramref name="onClick"/>
+  /// when the user activates it.
+  static member inline build:
+    [<InlineIfLambda>] onClick: (unit -> unit) *
+    title: string *
+    iconName: string *
+    [<Struct>] ?count: int *
+    [<Struct>] ?size: MetroTileSize *
+    [<Struct>] ?cellSize: float *
+    [<Struct>] ?gap: float *
+    [<Struct>] ?accentOverride: Color *
+    [<Struct>] ?disabled: bool ->
+      Button
+
 [<Struct; NoComparison>]
 type MetroLiveTileFace = {
   /// Primary title rendered at the bottom-left of the tile face.
@@ -170,7 +190,7 @@ type MetroLiveTileCell =
   /// call <c>Rebuild</c> on itself in the click callback.
   member Raise: callback: Action -> unit
 
-/// Construction and mounting helpers for <see cref="MetroLiveTileCell"/>.
+/// Helpers for the <see cref="MetroLiveTileCell"/>.
 [<RequireQualifiedAccess>]
 module MetroLiveTile =
 
@@ -181,28 +201,33 @@ module MetroLiveTile =
 
   /// Creates a live tile cell. The cell gives each activation to
   /// <paramref name="onClick"/>, and the owner rule then rebuilds the host
-  /// cell.
+  /// cell. The cell uses the embedded 3D perspective shader for press tilt
+  /// when it is available, or the 2D fallback path. The cell reads its input
+  /// at each mount and at each build. A host that keeps the cell mounts it
+  /// with the Goo call <c>Cell.Mount(key, input, fun () -> cell)</c>.
   val create: onClick: (unit -> unit) -> MetroLiveTileCell
 
-  /// Creates a live tile cell with an explicit optional
-  /// <see cref="ShaderEffect"/> for press tilt. Use it to select the 3D path
-  /// or the 2D fallback path.
-  val createWithEffect:
-    effect: ShaderEffect voption * onClick: (unit -> unit) -> MetroLiveTileCell
-
-  /// Creates a reusable cell factory for <see cref="MetroLiveTileCell"/>. Cache
-  /// the returned factory outside <c>Build</c>.
-  val createFactory: onClick: (unit -> unit) -> unit -> MetroLiveTileCell
-
-  /// Mounts a <see cref="MetroLiveTileCell"/> under stable
-  /// <paramref name="key"/> using the cached <paramref name="factory"/>.
-  val mount:
+/// Static form of the <see cref="MetroLiveTileCell"/>. `mount` takes the data
+/// of a common call as direct arguments and calls `MetroLiveTile.create` in
+/// the module. An optional argument that the host does not supply keeps the
+/// value of <c>MetroLiveTile.defaults</c>.
+[<Sealed; AbstractClass>]
+type MetroLiveTile =
+  /// Mounts a <see cref="MetroLiveTileCell"/> under <paramref name="key"/>. The tile calls
+  /// <paramref name="onClick"/> when the user activates it.
+  static member inline mount:
     key: string *
-    input: MetroLiveTileInput *
-    factory: (unit -> MetroLiveTileCell) ->
+    [<InlineIfLambda>] onClick: (unit -> unit) *
+    faces: MetroLiveTileFace array *
+    [<Struct>] ?size: MetroTileSize *
+    [<Struct>] ?cellSize: float *
+    [<Struct>] ?gap: float *
+    [<Struct>] ?intervalMs: float *
+    [<Struct>] ?disabled: bool *
+    ?accessibilityName: string *
+    [<Struct>] ?animation: MetroAnimation ->
       Blob
 
-/// Data-only input snapshot for <see cref="MetroCycleTileCell"/>.
 [<Struct; NoComparison>]
 type MetroCycleTileInput = {
   /// Ordered faces cycled by the cycle tile.
@@ -253,7 +278,7 @@ type MetroCycleTileCell =
   /// call <c>Rebuild</c> on itself in the click callback.
   member Raise: callback: Action -> unit
 
-/// Construction and mounting helpers for <see cref="MetroCycleTileCell"/>.
+/// Helpers for the <see cref="MetroCycleTileCell"/>.
 [<RequireQualifiedAccess>]
 module MetroCycleTile =
 
@@ -264,28 +289,33 @@ module MetroCycleTile =
 
   /// Creates a cycle tile cell. The cell gives each activation to
   /// <paramref name="onClick"/>, and the owner rule then rebuilds the host
-  /// cell.
+  /// cell. The cell uses the embedded 3D perspective shader for press tilt
+  /// when it is available, or the 2D fallback path. The cell reads its input
+  /// at each mount and at each build. A host that keeps the cell mounts it
+  /// with the Goo call <c>Cell.Mount(key, input, fun () -> cell)</c>.
   val create: onClick: (unit -> unit) -> MetroCycleTileCell
 
-  /// Creates a cycle tile cell with an explicit optional
-  /// <see cref="ShaderEffect"/> for press tilt. Use it to select the 3D path
-  /// or the 2D fallback path.
-  val createWithEffect:
-    effect: ShaderEffect voption * onClick: (unit -> unit) -> MetroCycleTileCell
-
-  /// Creates a reusable cell factory for <see cref="MetroCycleTileCell"/>.
-  /// Cache the returned factory outside <c>Build</c>.
-  val createFactory: onClick: (unit -> unit) -> unit -> MetroCycleTileCell
-
-  /// Mounts a <see cref="MetroCycleTileCell"/> under stable
-  /// <paramref name="key"/> using the cached <paramref name="factory"/>.
-  val mount:
+/// Static form of the <see cref="MetroCycleTileCell"/>. `mount` takes the data
+/// of a common call as direct arguments and calls `MetroCycleTile.create` in
+/// the module. An optional argument that the host does not supply keeps the
+/// value of <c>MetroCycleTile.defaults</c>.
+[<Sealed; AbstractClass>]
+type MetroCycleTile =
+  /// Mounts a <see cref="MetroCycleTileCell"/> under <paramref name="key"/>. The tile calls
+  /// <paramref name="onClick"/> when the user activates it.
+  static member inline mount:
     key: string *
-    input: MetroCycleTileInput *
-    factory: (unit -> MetroCycleTileCell) ->
+    [<InlineIfLambda>] onClick: (unit -> unit) *
+    faces: MetroLiveTileFace array *
+    [<Struct>] ?size: MetroTileSize *
+    [<Struct>] ?cellSize: float *
+    [<Struct>] ?gap: float *
+    [<Struct>] ?intervalMs: float *
+    [<Struct>] ?disabled: bool *
+    ?accessibilityName: string *
+    [<Struct>] ?animation: MetroAnimation ->
       Blob
 
-/// Data-only input snapshot for <see cref="MetroFlipTileCell"/>.
 [<Struct; NoComparison>]
 type MetroFlipTileInput = {
   /// Face displayed while the tile is not flipped.
@@ -332,7 +362,7 @@ type MetroFlipTileCell =
   /// call <c>Rebuild</c> on itself in the click callback.
   member Raise: callback: Action -> unit
 
-/// Construction and mounting helpers for <see cref="MetroFlipTileCell"/>.
+/// Helpers for the <see cref="MetroFlipTileCell"/>.
 [<RequireQualifiedAccess>]
 module MetroFlipTile =
 
@@ -344,23 +374,31 @@ module MetroFlipTile =
 
   /// Creates a flip tile cell. The cell flips on each activation and gives
   /// the activation to <paramref name="onClick"/>, and the owner rule then
-  /// rebuilds the host cell.
+  /// rebuilds the host cell. The cell uses the embedded 3D perspective shader
+  /// for press tilt when it is available, or the 2D fallback path. The cell
+  /// reads its input at each mount and at each build. A host that keeps the
+  /// cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, input, fun () -> cell)</c>.
   val create: onClick: (unit -> unit) -> MetroFlipTileCell
 
-  /// Creates a flip tile cell with an explicit optional
-  /// <see cref="ShaderEffect"/> for press tilt. Use it to select the 3D path
-  /// or the 2D fallback path.
-  val createWithEffect:
-    effect: ShaderEffect voption * onClick: (unit -> unit) -> MetroFlipTileCell
-
-  /// Creates a reusable cell factory for <see cref="MetroFlipTileCell"/>.
-  /// Cache the returned factory outside <c>Build</c>.
-  val createFactory: onClick: (unit -> unit) -> unit -> MetroFlipTileCell
-
-  /// Mounts a <see cref="MetroFlipTileCell"/> under stable
-  /// <paramref name="key"/> using the cached <paramref name="factory"/>.
-  val mount:
+/// Static form of the <see cref="MetroFlipTileCell"/>. `mount` takes the data
+/// of a common call as direct arguments and calls `MetroFlipTile.create` in
+/// the module. An optional argument that the host does not supply keeps the
+/// value of <c>MetroFlipTile.defaults</c>.
+[<Sealed; AbstractClass>]
+type MetroFlipTile =
+  /// Mounts a <see cref="MetroFlipTileCell"/> under <paramref name="key"/>. The tile calls
+  /// <paramref name="onClick"/> when the user activates it.
+  static member inline mount:
     key: string *
-    input: MetroFlipTileInput *
-    factory: (unit -> MetroFlipTileCell) ->
+    [<InlineIfLambda>] onClick: (unit -> unit) *
+    front: MetroLiveTileFace *
+    back: MetroLiveTileFace *
+    [<Struct>] ?size: MetroTileSize *
+    [<Struct>] ?cellSize: float *
+    [<Struct>] ?gap: float *
+    [<Struct>] ?disabled: bool *
+    ?accessibilityName: string *
+    [<Struct>] ?animation: MetroAnimation *
+    [<Struct>] ?flipped: bool ->
       Blob

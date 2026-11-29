@@ -23,11 +23,19 @@ type MetroCalendarEvent =
   | DateSelected of date: DateOnly
   | MonthChanged of firstOfMonth: DateOnly
 
-type IMetroCalendarFactory =
+/// Stateful Metro calendar cell. `MetroCalendar.create` makes the cell.
+[<AbstractClass>]
+type MetroCalendarCell() =
+  inherit Cell<MetroCalendarProps>()
 
-  abstract CreateInput: props: MetroCalendarProps -> CalendarInput
+  abstract View: Blob
 
-  abstract Mount: key: string * props: MetroCalendarProps -> Blob
+  // Gives an event of this cell to the host cell, as a Goo.Widgets control
+  // does. The owner rule then rebuilds the host cell.
+  member this.Raise
+    (callback: Action<MetroCalendarEvent>, value: MetroCalendarEvent)
+    =
+    this.InvokeInputCallback(callback, value)
 
 [<Struct; NoComparison>]
 type MetroCalendarDatePickerProps = {
@@ -52,11 +60,21 @@ type MetroCalendarDatePickerEvent =
   | OpenChanged of isOpen: bool
   | InvalidInput of rawText: string
 
-type IMetroCalendarDatePickerFactory =
+/// Stateful Metro calendar date picker cell. `MetroCalendarDatePicker.create` makes the cell.
+[<AbstractClass>]
+type MetroCalendarDatePickerCell() =
+  inherit Cell<MetroCalendarDatePickerProps>()
 
-  abstract CreateInput: props: MetroCalendarDatePickerProps -> DatePickerInput
+  abstract View: Blob
 
-  abstract Mount: key: string * props: MetroCalendarDatePickerProps -> Blob
+  // Gives an event of this cell to the host cell, as a Goo.Widgets control
+  // does. The owner rule then rebuilds the host cell.
+  member this.Raise
+    (
+      callback: Action<MetroCalendarDatePickerEvent>,
+      value: MetroCalendarDatePickerEvent
+    ) =
+    this.InvokeInputCallback(callback, value)
 
 module CalendarInternals =
 
@@ -222,28 +240,81 @@ module MetroCalendar =
       ConfigureRoot = CalendarInternals.configureCalendarRootDelegate
     )
 
-  let mount
-    (handlers: CalendarHandlers, key: string, props: MetroCalendarProps)
-    : Blob =
-    Cell.Mount<CalendarInput, Calendar>(key, createInput(handlers, props))
+  let calendarKey = "calendar"
 
-  let createFactory
-    (onEvent: MetroCalendarEvent -> unit)
-    : IMetroCalendarFactory =
-    let handlers: CalendarHandlers = {
-      OnChange =
-        Action<DateOnly>(fun date ->
-          onEvent(MetroCalendarEvent.DateSelected date))
-      OnMonthChange =
-        Action<DateOnly>(fun month ->
-          onEvent(MetroCalendarEvent.MonthChanged month))
-    }
+  let viewOf(handlers: CalendarHandlers, props: MetroCalendarProps) : Blob =
+    Cell.Mount<CalendarInput, Calendar>(
+      calendarKey,
+      createInput(handlers, props)
+    )
+
+  // Each delegate gives its event to the host cell through this cell, so the
+  // owner rule rebuilds the host with the new props.
+  let handlersOf
+    (cell: MetroCalendarCell, onEvent: MetroCalendarEvent -> unit)
+    : CalendarHandlers =
+    let callback = Action<MetroCalendarEvent>(onEvent)
 
     {
-      new IMetroCalendarFactory with
-        member _.CreateInput(props) = createInput(handlers, props)
-        member _.Mount(key, props) = mount(handlers, key, props)
+      OnChange =
+        Action<DateOnly>(fun date ->
+          cell.Raise(callback, MetroCalendarEvent.DateSelected date))
+
+      OnMonthChange =
+        Action<DateOnly>(fun month ->
+          cell.Raise(callback, MetroCalendarEvent.MonthChanged month))
     }
+
+  let create(onEvent: MetroCalendarEvent -> unit) : MetroCalendarCell =
+    let mutable handlers = Unchecked.defaultof<CalendarHandlers>
+
+    let cell = {
+      new MetroCalendarCell() with
+        override this.View = viewOf(handlers, this.Input)
+
+        override _.Build(input) : Blob = viewOf(handlers, input)
+    }
+
+    // The cell exists now: its delegates can give events to the host cell.
+    handlers <- handlersOf(cell, onEvent)
+    cell
+
+[<Sealed; AbstractClass>]
+type MetroCalendar =
+  static member inline mount
+    (
+      key: string,
+      [<InlineIfLambda>] onEvent: MetroCalendarEvent -> unit,
+      [<Struct>] ?value: DateOnly,
+      [<Struct>] ?month: DateOnly,
+      [<Struct>] ?width: Length,
+      [<Struct>] ?dayHeight: float,
+      [<Struct>] ?disabled: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?minimum: DateOnly,
+      [<Struct>] ?maximum: DateOnly,
+      [<Struct>] ?today: DateOnly,
+      [<Struct>] ?firstDayOfWeek: DayOfWeek
+    ) : Blob =
+    Cell.Mount<MetroCalendarProps, MetroCalendarCell>(
+      key,
+      {
+        MetroCalendar.defaults(value) with
+            Month = month
+            Width = width
+            DayHeight =
+              ValueOption.defaultValue
+                MetroCalendar.defaultDayHeightPx
+                dayHeight
+            Disabled = ValueOption.defaultValue false disabled
+            AccessibilityName = accessibilityName |> Option.toValueOption
+            Minimum = minimum
+            Maximum = maximum
+            Today = today
+            FirstDayOfWeek = firstDayOfWeek
+      },
+      fun () -> MetroCalendar.create onEvent
+    )
 
 [<RequireQualifiedAccess>]
 module MetroCalendarDatePicker =
@@ -365,35 +436,99 @@ module MetroCalendarDatePicker =
       ConfigureRoot = configureRootDelegate
     )
 
-  let mount
-    (
-      handlers: DatePickerHandlers,
-      key: string,
-      props: MetroCalendarDatePickerProps
-    ) : Blob =
-    Cell.Mount<DatePickerInput, DatePicker>(key, createInput(handlers, props))
+  let datePickerKey = "datePicker"
 
-  let createFactory
-    (onEvent: MetroCalendarDatePickerEvent -> unit)
-    : IMetroCalendarDatePickerFactory =
-    let handlers: DatePickerHandlers = {
+  let viewOf
+    (handlers: DatePickerHandlers, props: MetroCalendarDatePickerProps)
+    : Blob =
+    Cell.Mount<DatePickerInput, DatePicker>(
+      datePickerKey,
+      createInput(handlers, props)
+    )
+
+  // Each delegate gives its event to the host cell through this cell, so the
+  // owner rule rebuilds the host with the new props.
+  let handlersOf
+    (
+      cell: MetroCalendarDatePickerCell,
+      onEvent: MetroCalendarDatePickerEvent -> unit
+    ) : DatePickerHandlers =
+    let callback = Action<MetroCalendarDatePickerEvent>(onEvent)
+
+    {
       OnChange =
         Action<Nullable<DateOnly>>(fun nullableDate ->
-          onEvent(
+          cell.Raise(
+            callback,
             MetroCalendarDatePickerEvent.ValueChanged(
               ValueOption.ofNullable nullableDate
             )
           ))
+
       OnOpenChange =
         Action<bool>(fun isOpen ->
-          onEvent(MetroCalendarDatePickerEvent.OpenChanged isOpen))
+          cell.Raise(callback, MetroCalendarDatePickerEvent.OpenChanged isOpen))
+
       OnInvalid =
         Action<string>(fun raw ->
-          onEvent(MetroCalendarDatePickerEvent.InvalidInput raw))
+          cell.Raise(callback, MetroCalendarDatePickerEvent.InvalidInput raw))
     }
 
-    {
-      new IMetroCalendarDatePickerFactory with
-        member _.CreateInput(props) = createInput(handlers, props)
-        member _.Mount(key, props) = mount(handlers, key, props)
+  let create
+    (onEvent: MetroCalendarDatePickerEvent -> unit)
+    : MetroCalendarDatePickerCell =
+    let mutable handlers = Unchecked.defaultof<DatePickerHandlers>
+
+    let cell = {
+      new MetroCalendarDatePickerCell() with
+        override this.View = viewOf(handlers, this.Input)
+
+        override _.Build(input) : Blob = viewOf(handlers, input)
     }
+
+    // The cell exists now: its delegates can give events to the host cell.
+    handlers <- handlersOf(cell, onEvent)
+    cell
+
+[<Sealed; AbstractClass>]
+type MetroCalendarDatePicker =
+  static member inline mount
+    (
+      key: string,
+      [<InlineIfLambda>] onEvent: MetroCalendarDatePickerEvent -> unit,
+      [<Struct>] ?value: DateOnly,
+      [<Struct>] ?isOpen: bool,
+      [<Struct>] ?allowEmpty: bool,
+      ?placeholder: string,
+      [<Struct>] ?width: Length,
+      [<Struct>] ?disabled: bool,
+      [<Struct>] ?readOnly: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?minimum: DateOnly,
+      [<Struct>] ?maximum: DateOnly,
+      [<Struct>] ?today: DateOnly,
+      [<Struct>] ?firstDayOfWeek: DayOfWeek,
+      [<Struct>] ?popupWidth: float
+    ) : Blob =
+    Cell.Mount<MetroCalendarDatePickerProps, MetroCalendarDatePickerCell>(
+      key,
+      {
+        MetroCalendarDatePicker.defaults(value) with
+            Open = isOpen
+            AllowEmpty = ValueOption.defaultValue true allowEmpty
+            Placeholder = placeholder |> Option.toValueOption
+            Width = width
+            Disabled = ValueOption.defaultValue false disabled
+            ReadOnly = ValueOption.defaultValue false readOnly
+            AccessibilityName = accessibilityName |> Option.toValueOption
+            Minimum = minimum
+            Maximum = maximum
+            Today = today
+            FirstDayOfWeek = firstDayOfWeek
+            PopupWidth =
+              ValueOption.defaultValue
+                MetroCalendarDatePicker.defaultPopupWidthPx
+                popupWidth
+      },
+      fun () -> MetroCalendarDatePicker.create onEvent
+    )

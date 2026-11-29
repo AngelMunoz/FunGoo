@@ -31,7 +31,7 @@ type MetroButtonProps = {
   MinWidth: float voption
 }
 
-/// Sharp, flat Metro button builders with zero corner radii, zero shadows,
+/// Sharp, flat Metro button helpers with zero corner radii, zero shadows,
 /// press scale feedback, and keyboard accessibility.
 [<RequireQualifiedAccess>]
 module MetroButton =
@@ -40,19 +40,40 @@ module MetroButton =
   /// <paramref name="content"/> using the standard variant.
   val defaults: content: string -> MetroButtonProps
 
-  /// Builds a Metro button <see cref="Blob"/> styled from the active
-  /// <see cref="MetroTheme"/> and invoking <paramref name="onClick"/> when
-  /// activated.
-  val build: props: MetroButtonProps * onClick: (unit -> unit) -> Blob
-
   /// Builds a standard 2 px bordered Metro button.
-  val inline standard: content: string * onClick: (unit -> unit) -> Blob
+  val inline standard:
+    content: string * [<InlineIfLambda>] onClick: (unit -> unit) -> Button
 
   /// Builds an accent-filled primary Metro button.
-  val inline accent: content: string * onClick: (unit -> unit) -> Blob
+  val inline accent:
+    content: string * [<InlineIfLambda>] onClick: (unit -> unit) -> Button
 
   /// Builds a borderless accent hyperlink Metro button.
-  val inline hyperlink: content: string * onClick: (unit -> unit) -> Blob
+  val inline hyperlink:
+    content: string * [<InlineIfLambda>] onClick: (unit -> unit) -> Button
 
   /// Builds a borderless subtle Metro button.
-  val inline subtle: content: string * onClick: (unit -> unit) -> Blob
+  val inline subtle:
+    content: string * [<InlineIfLambda>] onClick: (unit -> unit) -> Button
+
+  /// Builds a Metro button from <paramref name="props"/>. The button calls
+  /// <paramref name="onClick"/> when the user activates it.
+  val create: props: MetroButtonProps * onClick: (unit -> unit) -> Button
+
+/// Static form of the sharp, flat Metro button. `build` takes the data of a
+/// common call as direct arguments and calls `MetroButton.create` in the module.
+[<Sealed; AbstractClass>]
+type MetroButton =
+  /// Builds a Metro button from <paramref name="content"/> and
+  /// <paramref name="onClick"/>. Each optional argument sets one property of
+  /// the button. An argument that the host does not supply keeps the value of
+  /// <c>MetroButton.defaults</c>.
+  static member inline build:
+    [<InlineIfLambda>] onClick: (unit -> unit) *
+    content: string *
+    [<Struct>] ?variant: MetroButtonVariant *
+    [<Struct>] ?disabled: bool *
+    [<Struct>] ?pressed: bool *
+    ?accessibilityName: string *
+    [<Struct>] ?minWidth: float ->
+      Button

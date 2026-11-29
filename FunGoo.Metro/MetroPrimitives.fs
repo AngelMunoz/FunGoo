@@ -53,7 +53,7 @@ module MetroIcon =
         Size = size
   }
 
-  let build(props: MetroIconProps) : Blob =
+  let create(props: MetroIconProps) : Blob =
     let theme = Metro.read()
     let px = pixelSize props.Size * theme.TextScaleFactor
 
@@ -69,7 +69,26 @@ module MetroIcon =
     else
       MaterialIcons.Create(name, px, color) :> Blob
 
-  let named(glyph: string) : Blob = build(defaults glyph)
+  let named(glyph: string) : Blob = create(defaults glyph)
+
+[<Sealed; AbstractClass>]
+type MetroIcon =
+
+  static member inline build
+    (
+      glyph: string,
+      [<Struct>] ?size: MetroIconSize,
+      [<Struct>] ?tone: MetroTextTone,
+      [<Struct>] ?colorOverride: Color
+    ) : Blob =
+    MetroIcon.create(
+      {
+        MetroIcon.defaults glyph with
+            Size = size |> ValueOption.defaultValue MetroIconSize.Normal
+            Tone = tone |> ValueOption.defaultValue MetroTextTone.Primary
+            ColorOverride = colorOverride
+      }
+    )
 
 [<Struct; NoComparison>]
 type MetroBorderProps = {
@@ -99,7 +118,7 @@ module MetroBorder =
     CornerRadius = 0.0
   }
 
-  let build(props: MetroBorderProps, child: Blob) : Blob =
+  let create(props: MetroBorderProps, child: Blob) : Container =
     let theme = Metro.read()
     let p = theme.Palette
 
@@ -131,7 +150,34 @@ module MetroBorder =
     if not(isNull child) then
       box.Add(child)
 
-    box :> Blob
+    box
+
+
+[<Sealed; AbstractClass>]
+type MetroBorder =
+
+  static member inline build
+    (
+      child: Blob,
+      [<Struct>] ?thickness: Edges,
+      [<Struct>] ?borderColor: Color,
+      [<Struct>] ?background: Color,
+      [<Struct>] ?padding: Edges,
+      [<Struct>] ?cornerRadius: float
+    ) : Container =
+    let d = MetroBorder.defaults()
+
+    MetroBorder.create(
+      {
+        d with
+            Thickness = ValueOption.defaultValue d.Thickness thickness
+            BorderColor = borderColor
+            Background = background
+            Padding = ValueOption.defaultValue d.Padding padding
+            CornerRadius = ValueOption.defaultValue d.CornerRadius cornerRadius
+      },
+      child
+    )
 
 [<Struct; NoComparison>]
 type MetroExpanderProps = {
@@ -153,8 +199,8 @@ module MetroExpander =
     AccessibilityName = ValueNone
   }
 
-  let build
-    (props: MetroExpanderProps, onExpandedChange: bool -> unit, content: Blob)
+  let create
+    (props: MetroExpanderProps, content: Blob, onExpandedChange: bool -> unit)
     : Blob =
     let theme = Metro.read()
     let p = theme.Palette
@@ -191,6 +237,32 @@ module MetroExpander =
 
     disclosure.Build()
 
+
+
+[<Sealed; AbstractClass>]
+type MetroExpander =
+
+  static member inline build
+    (
+      content: Blob,
+      [<InlineIfLambda>] onExpandedChange: bool -> unit,
+      heading: string,
+      expanded: bool,
+      [<Struct>] ?disabled: bool,
+      [<Struct>] ?contentPadding: float,
+      ?accessibilityName: string
+    ) : Blob =
+    MetroExpander.create(
+      {
+        MetroExpander.defaults(heading, expanded) with
+            Disabled = ValueOption.defaultValue false disabled
+            ContentPadding = ValueOption.defaultValue 16.0 contentPadding
+            AccessibilityName = accessibilityName |> Option.toValueOption
+      },
+      content,
+      onExpandedChange
+    )
+
 [<Struct; NoComparison>]
 type MetroImageProps = {
   Source: ImageSourceProvider voption
@@ -217,9 +289,9 @@ module MetroImage =
     Fallback = ValueNone
   }
 
-  let buildWithFallback
+  let create
     (props: MetroImageProps, placeholder: Blob voption, fallback: Blob voption)
-    : Blob =
+    : Container =
     let theme = Metro.read()
     let p = theme.Palette
 
@@ -275,10 +347,36 @@ module MetroImage =
         if not(isNull fb) then
           frame.Add(fb))
 
-    frame :> Blob
+    frame
 
-  let build(props: MetroImageProps) : Blob =
-    buildWithFallback(props, ValueNone, ValueNone)
+[<Sealed; AbstractClass>]
+type MetroImage =
+
+  static member inline build
+    (
+      ?source: ImageSourceProvider,
+      [<Struct>] ?fit: ImageFit,
+      [<Struct>] ?width: Length,
+      [<Struct>] ?height: Length,
+      [<Struct>] ?bordered: bool,
+      ?accessibilityLabel: string,
+      ?placeholder: Blob,
+      ?fallback: Blob
+    ) : Container =
+    MetroImage.create(
+      {
+        MetroImage.defaults(source |> Option.toValueOption) with
+            Fit = fit |> ValueOption.defaultValue ImageFit.Cover
+            Width = width
+            Height = height
+            Bordered = ValueOption.defaultValue false bordered
+            AccessibilityLabel = accessibilityLabel |> Option.toValueOption
+            Placeholder = placeholder |> Option.toValueOption
+            Fallback = fallback |> Option.toValueOption
+      },
+      ValueNone,
+      ValueNone
+    )
 
 [<Struct>]
 type MetroPresence =
@@ -359,7 +457,7 @@ module MetroPersonPicture =
     AccentOverride = ValueNone
   }
 
-  let build(props: MetroPersonPictureProps) : Blob =
+  let create(props: MetroPersonPictureProps) : Container =
     let theme = Metro.read()
     let p = theme.Palette
     let edge = pixelSize props.AvatarSize
@@ -460,7 +558,32 @@ module MetroPersonPicture =
         )
       ))
 
-    box :> Blob
+    box
+
+[<Sealed; AbstractClass>]
+type MetroPersonPicture =
+
+  static member inline build
+    (
+      displayName: string,
+      ?initialsOverride: string,
+      ?source: ImageSourceProvider,
+      [<Struct>] ?avatarSize: MetroAvatarSize,
+      [<Struct>] ?presence: MetroPresence,
+      [<Struct>] ?accentOverride: Color
+    ) : Container =
+    MetroPersonPicture.create(
+      {
+        MetroPersonPicture.defaults displayName with
+            InitialsOverride = initialsOverride |> Option.toValueOption
+            Source = source |> Option.toValueOption
+            AvatarSize =
+              avatarSize |> ValueOption.defaultValue MetroAvatarSize.Normal
+            Presence =
+              presence |> ValueOption.defaultValue MetroPresence.NoPresence
+            AccentOverride = accentOverride
+      }
+    )
 
 [<Struct; NoComparison>]
 type MetroRichSpan = {
@@ -550,7 +673,7 @@ module MetroRichTextBlock =
 
       st
 
-  let build(props: MetroRichTextProps) : Blob =
+  let create(props: MetroRichTextProps) : Text =
     let theme = Metro.read()
     let p = theme.Palette
     let spec = MetroTypography.spec props.Role
@@ -605,4 +728,26 @@ module MetroRichTextBlock =
       if maxL > 0 then
         node.TextMaxLines <- maxL)
 
-    node :> Blob
+    node
+
+
+[<Sealed; AbstractClass>]
+type MetroRichTextBlock =
+
+  static member inline build
+    (
+      spans: MetroRichSpan array,
+      [<Struct>] ?role: MetroTextRole,
+      [<Struct>] ?selectable: bool,
+      [<Struct>] ?maxLines: int,
+      [<Struct>] ?trimEllipsis: bool
+    ) : Text =
+    MetroRichTextBlock.create(
+      {
+        MetroRichTextBlock.defaults spans with
+            Role = role |> ValueOption.defaultValue MetroTextRole.Body
+            Selectable = ValueOption.defaultValue false selectable
+            MaxLines = maxLines
+            TrimEllipsis = ValueOption.defaultValue false trimEllipsis
+      }
+    )

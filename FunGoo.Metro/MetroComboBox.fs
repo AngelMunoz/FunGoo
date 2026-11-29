@@ -31,20 +31,17 @@ type MetroComboBoxEvent =
   | QueryChanged of query: string
   | OpenChanged of isOpen: bool
 
-/// Factory for Metro combo boxes and auto-suggest boxes. The host owns the
-/// selection and the query: update the props after each event and rebuild the
-/// owner cell. Create one factory for each control, outside <c>Build</c>. The
-/// events do not name the control, so two controls that share one factory send
-/// their events to one handler. One factory gives every input the same
-/// callback instances.
-type IMetroComboBoxFactory =
+[<AbstractClass>]
+type MetroComboBoxCell() =
+  inherit Cell<MetroComboBoxProps>()
 
-  /// Returns the widget input for <paramref name="props"/>, with the callbacks
-  /// of this factory. While <c>Options</c> is the same array instance, the
-  /// mapped options are also the same instance.
-  abstract CreateInput: props: MetroComboBoxProps -> ComboBoxInput
+  abstract View: Blob
 
-  /// Mounts the combo box under the stable <paramref name="key"/>.
+  member this.Raise
+    (callback: Action<MetroComboBoxEvent>, value: MetroComboBoxEvent)
+    =
+    this.InvokeInputCallback(callback, value)
+
   abstract Mount: key: string * props: MetroComboBoxProps -> Blob
 
 [<RequireQualifiedAccess>]
@@ -121,8 +118,8 @@ module MetroComboBox =
   let toData(props: MetroComboBoxProps) : ComboBoxInput =
     dataOf(props, optionsOf props)
 
-  /// The delegates of a combo box factory. `createFactory` makes them once:
-  /// every input carries the same callback instances, so an unchanged input
+  /// The delegates of a combo box cell. `create` makes them once: every input
+  /// carries the same callback instances, so an unchanged input
   /// does not rebuild the control.
   type ComboHandlers = {
     OnSelect: Action<string>
@@ -130,7 +127,7 @@ module MetroComboBox =
     OnOpenChange: Action<bool>
   }
 
-  /// The values that the functions of a combo box factory work on. The mapped
+  /// The values that the functions of a combo box cell work on. The mapped
   /// options stay the same instance while the option array does.
   type FactoryState = {
     Handlers: ComboHandlers
@@ -150,7 +147,7 @@ module MetroComboBox =
       Action<bool>(fun isOpen -> onEvent(MetroComboBoxEvent.OpenChanged isOpen))
   }
 
-  // A factory maps an option array once. The mapped options stay the same
+  // The cell maps an option array once. The mapped options stay the same
   // instance while the option array does.
   let itemsFor
     (state: FactoryState, props: MetroComboBoxProps)
@@ -192,21 +189,62 @@ module MetroComboBox =
       AccessibilityName = data.AccessibilityName
     )
 
-  let mount
+  let mountWidget
     (state: FactoryState, key: string, props: MetroComboBoxProps)
     : Blob =
     Cell.Mount<ComboBoxInput, ComboBox>(key, createInput(state, props))
 
-  let createFactory
-    (onEvent: MetroComboBoxEvent -> unit)
-    : IMetroComboBoxFactory =
+  let create(onEvent: MetroComboBoxEvent -> unit) : MetroComboBoxCell =
     let state: FactoryState = {
       Handlers = handlersOf onEvent
       Mapped = ValueNone
     }
 
+    let mutable lastView: Blob = Unchecked.defaultof<Blob>
+
     {
-      new IMetroComboBoxFactory with
-        member _.CreateInput(props) = createInput(state, props)
-        member _.Mount(key, props) = mount(state, key, props)
+      new MetroComboBoxCell() with
+        override _.View = lastView
+
+        override _.Build(props: MetroComboBoxProps) : Blob =
+          let view = mountWidget(state, "combo", props)
+          lastView <- view
+          view
+
+        override _.Mount(key: string, props: MetroComboBoxProps) : Blob =
+          mountWidget(state, key, props)
     }
+
+
+
+[<Sealed; AbstractClass>]
+type MetroComboBox =
+
+  static member inline mount
+    (
+      key: string,
+      [<InlineIfLambda>] onEvent: MetroComboBoxEvent -> unit,
+      options: MetroComboOption array,
+      selectedId: string,
+      [<Struct>] ?searchable: bool,
+      ?query: string,
+      ?placeholder: string,
+      ?searchPlaceholder: string,
+      ?emptyText: string,
+      [<Struct>] ?disabled: bool,
+      [<Struct>] ?width: Length,
+      ?accessibilityName: string
+    ) : Blob =
+    let props = {
+      MetroComboBox.defaults(options, selectedId) with
+          Searchable = ValueOption.defaultValue false searchable
+          Query = Option.defaultValue "" query
+          Placeholder = placeholder |> Option.toValueOption
+          SearchPlaceholder = searchPlaceholder |> Option.toValueOption
+          EmptyText = emptyText |> Option.toValueOption
+          Disabled = ValueOption.defaultValue false disabled
+          Width = width
+          AccessibilityName = accessibilityName |> Option.toValueOption
+    }
+
+    Cell.Mount(key, props, fun () -> MetroComboBox.create(onEvent))

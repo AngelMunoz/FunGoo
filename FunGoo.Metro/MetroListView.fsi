@@ -1,5 +1,6 @@
 namespace FunGoo.Metro
 
+open System
 open Goo
 open Goo.Widgets.Data
 
@@ -34,7 +35,8 @@ type MetroListSelectionMode =
 type MetroListViewProps = {
   /// Rows in display order.
   Items: MetroListItem array
-  /// Identifiers of the selected rows. <see cref="MetroListSelectionMode.Activate"/>
+  /// Identifiers of the selected rows. <see
+  /// cref="MetroListSelectionMode.Activate"/>
   /// ignores this field.
   SelectedIds: string array
   /// Selection behavior.
@@ -42,7 +44,8 @@ type MetroListViewProps = {
   /// Row height in logical pixels. A value that is not finite and positive
   /// selects <see cref="MetroListView.defaultRowHeightPx"/>.
   RowHeight: float
-  /// Height of the list. <c>ValueNone</c> lets the list grow and shrink to fill
+  /// Height of the list. <c>ValueNone</c> lets the list grow and shrink to
+  /// fill
   /// the free space of its parent.
   Height: Length voption
   /// Optional accessible name of the list.
@@ -62,28 +65,22 @@ type MetroListEvent =
   /// The user activated a row.
   | ItemClick of id: string
 
-/// Factory for Metro list views. The host owns the selection: update the props
-/// after each event and rebuild the owner cell. Create one factory for each
-/// list view, outside <c>Build</c>. The events do not name the list view, so
-/// two list views that share one factory send their events to one handler.
-type IMetroListViewFactory =
+/// Stateful Metro list view cell. <c>MetroListView.create</c> makes the
+/// cell. The type holds the surface that hosts use.
+[<AbstractClass>]
+type MetroListViewCell =
+  inherit Cell<MetroListViewProps>
 
-  /// Returns the widget input for <paramref name="props"/>, with the callbacks
-  /// and the Metro row style of this factory. While <c>Items</c> and
-  /// <c>GroupKey</c> are the same instances, the mapped rows and sections
-  /// are also the same instances, so an unchanged input does not rebuild
-  /// the list.
-  abstract CreateInput: props: MetroListViewProps -> ListViewInput
+  /// The tree of the current input: the mounted
+  /// <see cref="Goo.Widgets.Data.ListView"/>. Read it only inside a build,
+  /// where the Metro theme is readable.
+  abstract View: Blob
 
-  /// Mounts a Metro list view under the stable <paramref name="key"/>.
-  /// Per-item entry motion is not applied: <see cref="Goo.Widgets.Data.ListView"/>
-  /// renders rows from data and Metro never builds a row blob, so there is no
-  /// Metro-owned per-row surface to animate.
-  abstract Mount: key: string * props: MetroListViewProps -> Blob
+  /// Gives one list event to the host cell, as a Goo.Widgets control does.
+  /// The owner rule then rebuilds the host cell, so a host does not call
+  /// <c>Rebuild</c> on itself in the event callback.
+  member Raise: callback: Action<MetroListEvent> * value: MetroListEvent -> unit
 
-/// Property mapping for the Metro list view, a virtual list with sharp rows,
-/// a 3 px accent indicator on the start edge of each selected row, and an
-/// accent tint on selected rows.
 [<RequireQualifiedAccess>]
 module MetroListView =
 
@@ -93,16 +90,44 @@ module MetroListView =
   /// Width in logical pixels of the accent indicator on a selected row.
   val indicatorWidthPx: float
 
-  /// Creates <see cref="MetroListViewProps"/> for <paramref name="items"/> with
+  /// Creates <see cref="MetroListViewProps"/> for <paramref name="items"/>
+  /// with
   /// single selection, no selection, and the default row height.
   val defaults: items: MetroListItem array -> MetroListViewProps
 
   /// Maps <paramref name="props"/> to the <see cref="ListViewInput"/> data,
-  /// without callbacks. <see cref="IMetroListViewFactory.CreateInput"/> adds the
-  /// callbacks.
+  /// without callbacks.
   val toInput: props: MetroListViewProps -> ListViewInput
 
-  /// Creates a factory that raises <paramref name="onEvent"/> for selection
-  /// changes and row activation. One factory gives every input the same
-  /// callback instances, so an unchanged input does not rebuild the list.
-  val createFactory: onEvent: (MetroListEvent -> unit) -> IMetroListViewFactory
+  /// Creates a <see cref="MetroListViewCell"/> that raises its events to
+  /// <paramref name="onEvent"/>. The cell gives each event to the host cell
+  /// through <c>InvokeInputCallback</c>, so the owner rule rebuilds the host
+  /// cell. A host that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  val create: onEvent: (MetroListEvent -> unit) -> MetroListViewCell
+
+/// Static builder for a list view. <c>mount</c> makes the
+/// <see cref="MetroListViewProps"/> record from its parameters. Then
+/// <c>mount</c> calls <c>Cell.Mount</c> with <c>MetroListView.create</c>.
+[<Sealed; AbstractClass>]
+type MetroListView =
+  /// Mounts a list view under <paramref name="key"/>. The list raises its
+  /// events to <paramref name="onEvent"/>. The host owns the selection, so
+  /// update the data after each event and rebuild the owner cell.
+  /// A parameter that the host does not set keeps the value of
+  /// <c>MetroListView.defaults</c>.
+  static member inline mount:
+    [<InlineIfLambda>] onEvent: (MetroListEvent -> unit) *
+    key: string *
+    items: (MetroListItem array) *
+    ?selectedIds: (string array) *
+    [<Struct>] ?mode: (MetroListSelectionMode) *
+    [<Struct>] ?rowHeight: (float) *
+    [<Struct>] ?height: (Length) *
+    ?accessibilityName: (string) *
+    ?groupKey: (MetroListItem -> string) ->
+      Blob
+
+/// Property mapping for the Metro list view, a virtual list with sharp rows,
+/// a 3 px accent indicator on the start edge of each selected row, and an
+/// accent tint on selected rows.

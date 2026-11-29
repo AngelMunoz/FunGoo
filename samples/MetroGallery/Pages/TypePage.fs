@@ -49,7 +49,7 @@ let sampleRow(index: int, sample: MetroTextRole * string) : Blob =
     .Children(
       MetroText.caption
         $"{role} — {int spec.FontSize} px, weight {spec.FontWeight}",
-      MetroText.build(MetroText.defaults(sampleText, role))
+      MetroText.build(sampleText, role)
     )
 
 /// One weight specimen: the same sentence set in one Selawik weight, with a
@@ -87,12 +87,7 @@ let toneRow(name: string, tone: MetroTextTone) : Blob =
   )
     .Children(
       MetroText.caption $"Tone — {name}",
-      MetroText.build(
-        {
-          MetroText.defaults(Content.weightSentence, MetroTextRole.Body) with
-              Tone = tone
-        }
-      )
+      MetroText.build(Content.weightSentence, MetroTextRole.Body, tone = tone)
     )
 
 /// One titled section of the page: a subheader in the type ramp, then the

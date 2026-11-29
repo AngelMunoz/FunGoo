@@ -40,16 +40,37 @@ module MetroAppBar =
   /// <paramref name="primary"/> with no secondary commands and collapsed state.
   val defaults: primary: MetroAppBarCommand array -> MetroAppBarProps
 
-  /// Builds a Metro application bar <see cref="Blob"/> invoking
-  /// <paramref name="onCommand"/> with command IDs and
-  /// <paramref name="onToggleExpanded"/> when the ellipsis toggle is activated.
-  val build:
+  /// Builds the application bar from <paramref name="props"/>. The bar calls
+  /// <paramref name="onCommand"/> with the identifier of an activated command.
+  /// The bar calls <paramref name="onToggleExpanded"/> when the user activates
+  /// the ellipsis toggle.
+  val create:
     props: MetroAppBarProps *
     onCommand: (string -> unit) *
     onToggleExpanded: (unit -> unit) ->
-      Blob
+      Container
+
+/// Static form of the Metro application bar. `build` takes the data of a
+/// common call as direct arguments and calls `MetroAppBar.create` in the
+/// module. An optional argument that the host does not supply keeps the value
+/// of <c>MetroAppBar.defaults</c>.
+[<Sealed; AbstractClass>]
+type MetroAppBar =
+  /// Builds the application bar for <paramref name="primary"/>. The bar calls
+  /// <paramref name="onCommand"/> with the identifier of an activated command.
+  /// The bar calls <paramref name="onToggleExpanded"/> when the user activates
+  /// the ellipsis toggle.
+  static member inline build:
+    [<InlineIfLambda>] onCommand: (string -> unit) *
+    [<InlineIfLambda>] onToggleExpanded: (unit -> unit) *
+    primary: MetroAppBarCommand array *
+    ?secondary: MetroAppBarCommand array *
+    [<Struct>] ?expanded: bool *
+    ?accessibilityName: string ->
+      Container
 
 /// Data-only properties for a right-docked Metro settings flyout presented
+/// through a modal <see cref="Portal"/>.
 /// through a modal <see cref="Portal"/>.
 [<Struct; NoComparison>]
 type MetroSettingsFlyoutProps = {
@@ -69,7 +90,7 @@ type MetroSettingsFlyoutProps = {
 
 /// Stateful right-docked Metro settings flyout cell that animates the panel
 /// slide and backdrop fade on open and close over 333 ms, honoring reduced
-/// motion. <c>MetroSettingsFlyout.create</c> makes the cell.
+/// motion. <c>MetroSettingsFlyout.createCell</c> makes the cell.
 [<AbstractClass>]
 type MetroSettingsFlyoutCell =
   inherit Cell<MetroSettingsFlyoutProps>
@@ -87,8 +108,8 @@ type MetroSettingsFlyoutCell =
   /// <c>Rebuild</c> on itself in the dismiss callback.
   member Raise: callback: Action -> unit
 
-/// Right-docked Metro settings flyout builders and stateful animated cell
-/// constructors backed by <see cref="Portal"/> and a modal focus scope.
+/// Helpers for the right-docked Metro settings flyout: an animated cell and a
+/// stateless portal, backed by <see cref="Portal"/> and a modal focus scope.
 [<RequireQualifiedAccess>]
 module MetroSettingsFlyout =
 
@@ -96,39 +117,65 @@ module MetroSettingsFlyout =
   /// width.
   val defaults: title: string * isOpen: bool -> MetroSettingsFlyoutProps
 
-  /// Builds a stateless right-docked Metro settings flyout <see cref="Blob"/>,
-  /// returning a hidden container when closed.
-  val build:
+  /// Creates an animated <see cref="MetroSettingsFlyoutCell"/>. The cell gives
+  /// <paramref name="onDismiss"/> to the host through
+  /// <c>InvokeInputCallback</c>. Callbacks inside <paramref name="renderContent"/>
+  /// belong to this cell. When they change the state of the host, the host must
+  /// rebuild itself. The cell reads its properties at each mount and at each
+  /// build. A host that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  val createCell:
+    onDismiss: (unit -> unit) * renderContent: (unit -> Blob) ->
+      MetroSettingsFlyoutCell
+
+  /// Builds a right-docked settings flyout portal from <paramref name="props"/>
+  /// without the open and close animation. A closed flyout builds an empty
+  /// container. The flyout gives each dismiss request to
+  /// <paramref name="onDismiss"/> and builds its content through
+  /// <paramref name="renderContent"/>.
+  val create:
     props: MetroSettingsFlyoutProps *
     onDismiss: (unit -> unit) *
     renderContent: (unit -> Blob) ->
       Blob
 
-  /// Creates a stateful animated <see cref="MetroSettingsFlyoutCell"/>. The
-  /// cell delivers <paramref name="onDismiss"/> through
-  /// <c>InvokeInputCallback</c>, so the owner rule rebuilds the host cell.
-  /// Callbacks inside <paramref name="renderContent"/> belong to this cell;
-  /// when they mutate host state, the host must rebuild itself.
-  val create:
-    onDismiss: (unit -> unit) * renderContent: (unit -> Blob) ->
-      MetroSettingsFlyoutCell
-
-  /// Creates a reusable cell factory for <see cref="MetroSettingsFlyoutCell"/>.
-  /// Cache the returned factory outside <c>Build</c>.
-  val createFactory:
-    onDismiss: (unit -> unit) * renderContent: (unit -> Blob) ->
-      unit ->
-        MetroSettingsFlyoutCell
-
-  /// Mounts a <see cref="MetroSettingsFlyoutCell"/> under stable
-  /// <paramref name="key"/> using the cached <paramref name="factory"/>.
-  val mount:
-    key: string *
-    input: MetroSettingsFlyoutProps *
-    factory: (unit -> MetroSettingsFlyoutCell) ->
+/// Static form of the right-docked Metro settings flyout. `build` makes a
+/// portal without the open and close animation. `mount` mounts an animated
+/// <see cref="MetroSettingsFlyoutCell"/>. Each member takes the data of a
+/// common call as direct arguments and calls the module function. An optional
+/// argument that the host does not supply keeps the value of
+/// <c>MetroSettingsFlyout.defaults</c>.
+[<Sealed; AbstractClass>]
+type MetroSettingsFlyout =
+  /// Builds a portal for a settings flyout with <paramref name="title"/>
+  /// without the open and close animation. A closed flyout builds an empty
+  /// container. The flyout gives each dismiss request to
+  /// <paramref name="onDismiss"/> and builds its content through
+  /// <paramref name="renderContent"/>.
+  static member inline build:
+    [<InlineIfLambda>] onDismiss: (unit -> unit) *
+    [<InlineIfLambda>] renderContent: (unit -> Blob) *
+    title: string *
+    isOpen: bool *
+    [<Struct>] ?width: float *
+    ?accessibilityName: string *
+    [<Struct>] ?animation: MetroAnimation ->
       Blob
 
-/// User action emitted by <see cref="MetroContentDialogCell"/>.
+  /// Mounts an animated settings flyout under <paramref name="key"/>. The
+  /// flyout gives each dismiss request to <paramref name="onDismiss"/> and
+  /// builds its content through <paramref name="renderContent"/>.
+  static member inline mount:
+    key: string *
+    [<InlineIfLambda>] onDismiss: (unit -> unit) *
+    [<InlineIfLambda>] renderContent: (unit -> Blob) *
+    title: string *
+    isOpen: bool *
+    [<Struct>] ?width: float *
+    ?accessibilityName: string *
+    [<Struct>] ?animation: MetroAnimation ->
+      Blob
+
 [<Struct; NoComparison>]
 type MetroContentDialogAction =
   /// The user activated the primary action button.
@@ -161,7 +208,7 @@ type MetroContentDialogProps = {
 /// Stateful full-width Metro content dialog cell that animates open and close
 /// transitions over 280 ms using the compiled 3D perspective swivel shader
 /// when embedded, or a 2D scale, slide, and fade fallback automatically.
-/// <c>MetroContentDialog.create</c> makes the cell.
+/// <c>MetroContentDialog.createCell</c> makes the cell.
 [<AbstractClass>]
 type MetroContentDialogCell =
   inherit Cell<MetroContentDialogProps>
@@ -210,8 +257,8 @@ type MetroContentDialogHandlers = {
   RenderContent: unit -> Blob
 }
 
-/// Full-width Metro content dialog builders and stateful animated cell
-/// constructors backed by <see cref="Portal"/> and a modal focus scope.
+/// Helpers for the full-width Metro content dialog: an animated cell and a
+/// stateless portal, backed by <see cref="Portal"/> and a modal focus scope.
 [<RequireQualifiedAccess>]
 module MetroContentDialog =
 
@@ -223,42 +270,71 @@ module MetroContentDialog =
   /// open and close transitions.
   val transitionSpec: Func<float, float, float, Simulation>
 
-  /// Builds a stateless full-width Metro modal dialog <see cref="Blob"/> for
-  /// <paramref name="props"/> and the callbacks and content in
-  /// <paramref name="handlers"/>, returning a hidden container when closed.
-  val build:
-    props: MetroContentDialogProps * handlers: MetroContentDialogHandlers ->
+  /// Creates an animated <see cref="MetroContentDialogCell"/> that uses the
+  /// embedded 3D perspective shader when available, or the 2D motion
+  /// automatically. The cell gives <paramref name="onAction"/> to the host
+  /// through <c>InvokeInputCallback</c>. The cell uses the embedded 3D
+  /// perspective shader when it is available, or the 2D transition.
+  /// The cell reads its properties at each mount and at each build. A host
+  /// that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  val createCell:
+    onAction: (MetroContentDialogAction -> unit) * renderContent: (unit -> Blob) ->
+      MetroContentDialogCell
+
+  /// Builds a full-width modal dialog portal from <paramref name="props"/>
+  /// without the open and close animation. A closed dialog builds an empty
+  /// container. The dialog calls <paramref name="onPrimary"/>,
+  /// <paramref name="onSecondary"/>, or <paramref name="onDismiss"/> for the
+  /// action of the user. It builds the body through
+  /// <paramref name="renderContent"/>.
+  val create:
+    props: MetroContentDialogProps *
+    onPrimary: (unit -> unit) *
+    onSecondary: (unit -> unit) *
+    onDismiss: (unit -> unit) *
+    renderContent: (unit -> Blob) ->
       Blob
 
-  /// Creates a stateful animated <see cref="MetroContentDialogCell"/> that
-  /// uses the embedded 3D perspective shader when available, or falls back to
-  /// 2D motion automatically. The cell delivers <paramref name="onAction"/>
-  /// through <c>InvokeInputCallback</c>, so the owner rule rebuilds the host
-  /// cell.
-  val create:
-    onAction: (MetroContentDialogAction -> unit) * renderContent: (unit -> Blob) ->
-      MetroContentDialogCell
+/// Static form of the full-width Metro content dialog. `build` makes a portal
+/// without the open and close animation. `mount` mounts an animated
+/// <see cref="MetroContentDialogCell"/>. Each member takes the data of a
+/// common call as direct arguments and calls the module function. An optional
+/// argument that the host does not supply keeps the value of
+/// <c>MetroContentDialog.defaults</c>.
+[<Sealed; AbstractClass>]
+type MetroContentDialog =
+  /// Builds a portal for a modal dialog with <paramref name="title"/> without
+  /// the open and close animation. A closed dialog builds an empty container.
+  /// The dialog calls <paramref name="onPrimary"/>, <paramref name="onSecondary"/>,
+  /// or <paramref name="onDismiss"/> for the action of the user. It builds the
+  /// body through <paramref name="renderContent"/>.
+  static member inline build:
+    [<InlineIfLambda>] onPrimary: (unit -> unit) *
+    [<InlineIfLambda>] onSecondary: (unit -> unit) *
+    [<InlineIfLambda>] onDismiss: (unit -> unit) *
+    [<InlineIfLambda>] renderContent: (unit -> Blob) *
+    title: string *
+    isOpen: bool *
+    ?primaryText: string *
+    ?secondaryText: string *
+    [<Struct>] ?dismissible: bool *
+    ?accessibilityName: string *
+    [<Struct>] ?animation: MetroAnimation ->
+      Blob
 
-  /// Creates a <see cref="MetroContentDialogCell"/> with an explicit optional
-  /// <see cref="ShaderEffect"/>. A host passes its own effect, or
-  /// <c>ValueNone</c> for the 2D transition.
-  val createWithEffect:
-    effect: ShaderEffect voption *
-    onAction: (MetroContentDialogAction -> unit) *
-    renderContent: (unit -> Blob) ->
-      MetroContentDialogCell
-
-  /// Creates a reusable cell factory for <see cref="MetroContentDialogCell"/>.
-  /// Cache the returned factory outside <c>Build</c>.
-  val createFactory:
-    onAction: (MetroContentDialogAction -> unit) * renderContent: (unit -> Blob) ->
-      unit ->
-        MetroContentDialogCell
-
-  /// Mounts a <see cref="MetroContentDialogCell"/> under stable
-  /// <paramref name="key"/> using the cached <paramref name="factory"/>.
-  val mount:
+  /// Mounts an animated modal dialog under <paramref name="key"/>. The dialog
+  /// gives each action to <paramref name="onAction"/> and builds the body
+  /// through <paramref name="renderContent"/>.
+  static member inline mount:
     key: string *
-    input: MetroContentDialogProps *
-    factory: (unit -> MetroContentDialogCell) ->
+    [<InlineIfLambda>] onAction: (MetroContentDialogAction -> unit) *
+    [<InlineIfLambda>] renderContent: (unit -> Blob) *
+    title: string *
+    isOpen: bool *
+    ?primaryText: string *
+    ?secondaryText: string *
+    [<Struct>] ?dismissible: bool *
+    ?accessibilityName: string *
+    [<Struct>] ?animation: MetroAnimation ->
       Blob

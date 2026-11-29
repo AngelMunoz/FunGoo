@@ -33,7 +33,7 @@ module MetroTextBox =
     Width = ValueNone
   }
 
-  let build
+  let create
     (
       props: MetroTextBoxProps,
       onChange: string -> unit,
@@ -96,6 +96,50 @@ module MetroTextBox =
 
     field.Build()
 
+  let inline input
+    ([<InlineIfLambda>] onChange: string -> unit, value: string)
+    : Blob =
+    create(defaults value, onChange, ValueNone)
+
+  let inline passwordInput
+    ([<InlineIfLambda>] onChange: string -> unit, value: string)
+    : Blob =
+    create({ defaults value with Password = true }, onChange, ValueNone)
+
+
+[<Sealed; AbstractClass>]
+type MetroTextBox =
+
+  static member inline build
+    (
+      [<InlineIfLambda>] onChange: string -> unit,
+      value: string,
+      ?label: string,
+      ?placeholder: string,
+      ?error: string,
+      [<Struct>] ?password: bool,
+      [<Struct>] ?revealButton: bool,
+      [<Struct>] ?disabled: bool,
+      [<Struct>] ?width: Length,
+      ?onSubmit: string -> unit,
+      [<Struct>] ?readOnly: bool
+    ) : Blob =
+    MetroTextBox.create(
+      {
+        MetroTextBox.defaults value with
+            Label = label |> Option.toValueOption
+            Placeholder = placeholder |> Option.toValueOption
+            Error = error |> Option.toValueOption
+            Password = ValueOption.defaultValue false password
+            RevealButton = ValueOption.defaultValue false revealButton
+            Disabled = ValueOption.defaultValue false disabled
+            ReadOnly = ValueOption.defaultValue false readOnly
+            Width = width
+      },
+      onChange,
+      onSubmit |> Option.toValueOption
+    )
+
 [<Struct; NoComparison>]
 type MetroToggleSwitchProps = {
   Header: string voption
@@ -123,7 +167,7 @@ module MetroToggleSwitch =
     AccessibilityName = ValueNone
   }
 
-  let build(props: MetroToggleSwitchProps, onChange: bool -> unit) : Blob =
+  let create(props: MetroToggleSwitchProps, onChange: bool -> unit) : Blob =
     let theme = Metro.read()
     let p = theme.Palette
     let a = theme.Accent
@@ -255,6 +299,33 @@ module MetroToggleSwitch =
       :> Blob)
     |> ValueOption.defaultValue(interactiveRow :> Blob)
 
+
+
+[<Sealed; AbstractClass>]
+type MetroToggleSwitch =
+
+  static member inline build
+    (
+      [<InlineIfLambda>] onChange: bool -> unit,
+      isChecked: bool,
+      ?header: string,
+      [<Struct>] ?disabled: bool,
+      ?onLabel: string,
+      ?offLabel: string,
+      ?accessibilityName: string
+    ) : Blob =
+    MetroToggleSwitch.create(
+      {
+        MetroToggleSwitch.defaults isChecked with
+            Header = header |> Option.toValueOption
+            Disabled = ValueOption.defaultValue false disabled
+            OnLabel = Option.defaultValue "On" onLabel
+            OffLabel = Option.defaultValue "Off" offLabel
+            AccessibilityName = accessibilityName |> Option.toValueOption
+      },
+      onChange
+    )
+
 [<Struct; NoComparison>]
 type MetroCheckBoxProps = {
   Label: string
@@ -271,7 +342,7 @@ module MetroCheckBox =
     Disabled = false
   }
 
-  let build(props: MetroCheckBoxProps, onChange: bool -> unit) : Blob =
+  let create(props: MetroCheckBoxProps, onChange: bool -> unit) : Blob =
     let theme = Metro.read()
     let p = theme.Palette
     let a = theme.Accent
@@ -314,6 +385,27 @@ module MetroCheckBox =
 
     cb.Build()
 
+
+
+[<Sealed; AbstractClass>]
+type MetroCheckBox =
+
+  static member inline build
+    (
+      [<InlineIfLambda>] onChange: bool -> unit,
+      label: string,
+      [<Struct>] ?isChecked: bool,
+      [<Struct>] ?disabled: bool
+    ) : Blob =
+    MetroCheckBox.create(
+      {
+        MetroCheckBox.defaults label with
+            Checked = ValueOption.defaultValue false isChecked
+            Disabled = ValueOption.defaultValue false disabled
+      },
+      onChange
+    )
+
 [<Struct; NoComparison>]
 type MetroRadioButtonProps = {
   Label: string
@@ -333,7 +425,7 @@ module MetroRadioButton =
   let metroBorder = Edges(Length.Pixels 2.0)
   let zeroRadius = Length.Pixels 0.0
 
-  let build(props: MetroRadioButtonProps, onSelect: unit -> unit) : Blob =
+  let create(props: MetroRadioButtonProps, onSelect: unit -> unit) : Blob =
     let theme = Metro.read()
     let p = theme.Palette
     let a = theme.Accent
@@ -378,6 +470,27 @@ module MetroRadioButton =
       )
 
     rb.Build()
+
+
+
+[<Sealed; AbstractClass>]
+type MetroRadioButton =
+
+  static member inline build
+    (
+      [<InlineIfLambda>] onSelect: unit -> unit,
+      label: string,
+      [<Struct>] ?selected: bool,
+      [<Struct>] ?disabled: bool
+    ) : Blob =
+    MetroRadioButton.create(
+      {
+        MetroRadioButton.defaults label with
+            Selected = ValueOption.defaultValue false selected
+            Disabled = ValueOption.defaultValue false disabled
+      },
+      onSelect
+    )
 
 [<Struct; NoComparison>]
 type MetroSliderProps = {
@@ -459,3 +572,28 @@ module MetroSlider =
         override _.Mount(key: string, props: MetroSliderProps) : Blob =
           mountWidget(key, props)
     }
+
+
+
+[<Sealed; AbstractClass>]
+type MetroSlider =
+
+  static member inline mount
+    (
+      [<InlineIfLambda>] onChange: float -> unit,
+      key: string,
+      value: float,
+      minValue: float,
+      maxValue: float,
+      ?label: string,
+      [<Struct>] ?step: float,
+      [<Struct>] ?disabled: bool
+    ) : Blob =
+    let props = {
+      MetroSlider.defaults(value, minValue, maxValue) with
+          Label = label |> Option.toValueOption
+          Step = ValueOption.defaultValue 0.0 step
+          Disabled = ValueOption.defaultValue false disabled
+    }
+
+    Cell.Mount(key, props, fun () -> MetroSlider.create(onChange))

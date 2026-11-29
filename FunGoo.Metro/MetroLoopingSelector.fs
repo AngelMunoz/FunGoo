@@ -683,19 +683,40 @@ module MetroLoopingSelector =
     self <- ValueSome cell
     cell
 
-  let createFactory
-    (onSelect: string -> unit)
-    : unit -> MetroLoopingSelectorCell =
-    fun () -> create onSelect
-
-  let mount
+[<Sealed; AbstractClass>]
+type MetroLoopingSelector =
+  static member inline mount
     (
       key: string,
-      input: MetroLoopingSelectorInput,
-      factory: unit -> MetroLoopingSelectorCell
+      [<InlineIfLambda>] onSelect: (string -> unit),
+      items: MetroLoopingItem array,
+      ?selectedId: string,
+      [<Struct>] ?loop: bool,
+      [<Struct>] ?visibleNeighbors: int,
+      [<Struct>] ?itemWidth: float,
+      [<Struct>] ?itemHeight: float,
+      [<Struct>] ?disabled: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
     ) : Blob =
     Cell.Mount<MetroLoopingSelectorInput, MetroLoopingSelectorCell>(
       key,
-      input,
-      factory
+      {
+        MetroLoopingSelector.defaults(items, Option.defaultValue "" selectedId) with
+            Loop = ValueOption.defaultValue true loop
+            VisibleNeighbors = ValueOption.defaultValue 1 visibleNeighbors
+            ItemWidth =
+              ValueOption.defaultValue
+                MetroLoopingSelector.defaultWidthPx
+                itemWidth
+            ItemHeight =
+              ValueOption.defaultValue
+                MetroLoopingSelector.defaultHeightPx
+                itemHeight
+            Disabled = ValueOption.defaultValue false disabled
+            AccessibilityName = accessibilityName |> Option.toValueOption
+            Animation =
+              ValueOption.defaultValue MetroAnimation.Default animation
+      },
+      fun () -> MetroLoopingSelector.create onSelect
     )

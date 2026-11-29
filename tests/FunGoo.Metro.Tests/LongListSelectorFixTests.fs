@@ -86,38 +86,28 @@ let mountCell
   : CaptureCell * MetroLongListSelectorCell * (bool -> unit) =
 
   let mutable jumpOpen = false
-  let mutable cellRef: MetroLongListSelectorCell voption = ValueNone
-
-  let factory() =
-    let cell =
-      MetroLongListSelector.create(function
-        | MetroLongListEvent.JumpOpenChanged isOpen -> jumpOpen <- isOpen
-        | _ -> ())
-
-    cellRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let cell =
+    MetroLongListSelector.create(function
+      | MetroLongListEvent.JumpOpenChanged isOpen -> jumpOpen <- isOpen
+      | _ -> ())
 
   let root =
     CaptureCell.create(fun () ->
-      MetroLongListSelector.mount(
+      Cell.Mount(
         "lls",
         {
           MetroLongListSelector.defaults groups with
               JumpOpen = jumpOpen
               Height = ValueSome(Length.Pixels 240.0)
         },
-        factory
+        fun () -> cell
       ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 3)
-
-  let cell =
-    match cellRef with
-    | ValueSome c -> c
-    | ValueNone -> failwith "Expected MetroLongListSelectorCell to mount."
 
   root, cell, (fun value -> jumpOpen <- value)
 

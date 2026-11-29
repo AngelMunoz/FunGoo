@@ -74,8 +74,8 @@ type MetroFlyoutCell =
   /// <c>InvokeInputCallback</c>, so the owner rule rebuilds the host cell.
   member Raise: callback: Action -> unit
 
-/// Stateless builders and stateful animated cell constructors for anchored
-/// Metro flyouts.
+/// Helpers for anchored Metro flyouts: stateful cells and a stateless portal.
+/// The stateless portal has no open and close animation.
 [<RequireQualifiedAccess>]
 module MetroFlyout =
 
@@ -86,29 +86,65 @@ module MetroFlyout =
   /// <paramref name="anchor"/> with <see cref="MetroFlyoutPlacement.BottomStart"/>.
   val defaults: anchor: ElementHandle * isOpen: bool -> MetroFlyoutProps
 
-  /// Builds a stateless anchored Metro flyout <see cref="Blob"/>.
-  val build:
+  /// Creates an animated <see cref="MetroFlyoutCell"/>. The cell gives
+  /// <paramref name="onDismiss"/> to the host through
+  /// <c>InvokeInputCallback</c>. Callbacks inside <paramref name="renderContent"/>
+  /// belong to this cell. When they change the state of the host, the host
+  /// must rebuild itself. The cell reads its properties at each mount and at
+  /// each build. A host that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  val createCell:
+    onDismiss: (unit -> unit) * renderContent: (unit -> Blob) -> MetroFlyoutCell
+
+  /// Builds a portal for <paramref name="props"/> without the open and close
+  /// animation. The flyout gives each dismiss request to
+  /// <paramref name="onDismiss"/> and builds its content through
+  /// <paramref name="renderContent"/>. A closed flyout builds an empty
+  /// container.
+  val create:
     props: MetroFlyoutProps *
     onDismiss: (unit -> unit) *
     renderContent: (unit -> Blob) ->
       Blob
 
-  /// Creates an animated <see cref="MetroFlyoutCell"/>. Delivers
-  /// <paramref name="onDismiss"/> through <c>InvokeInputCallback</c>. Callbacks
-  /// inside <paramref name="renderContent"/> belong to this cell; when they
-  /// mutate host state, the host must rebuild itself.
-  val create:
-    onDismiss: (unit -> unit) * renderContent: (unit -> Blob) -> MetroFlyoutCell
+/// Static form of the anchored Metro flyout. `build` makes a portal without
+/// the open and close animation. `mount` mounts an animated
+/// <see cref="MetroFlyoutCell"/>. Each member takes the data of a common call
+/// as direct arguments and calls the module function. An optional argument
+/// that the host does not supply keeps the value of
+/// <c>MetroFlyout.defaults</c>.
+[<Sealed; AbstractClass>]
+type MetroFlyout =
+  /// Builds a portal for a flyout anchored to <paramref name="anchor"/>. The
+  /// flyout gives each dismiss request to <paramref name="onDismiss"/> and
+  /// builds its content through <paramref name="renderContent"/>.
+  static member inline build:
+    [<InlineIfLambda>] onDismiss: (unit -> unit) *
+    [<InlineIfLambda>] renderContent: (unit -> Blob) *
+    anchor: ElementHandle *
+    isOpen: bool *
+    [<Struct>] ?placement: MetroFlyoutPlacement *
+    [<Struct>] ?minWidth: float *
+    [<Struct>] ?maxWidth: float *
+    [<Struct>] ?lightDismiss: bool *
+    ?accessibilityName: string *
+    [<Struct>] ?animation: MetroAnimation ->
+      Blob
 
-  /// Creates a reusable cell factory for <see cref="MetroFlyoutCell"/>. Cache
-  /// the returned factory outside <c>Build</c>.
-  val createFactory:
-    onDismiss: (unit -> unit) * renderContent: (unit -> Blob) ->
-      unit ->
-        MetroFlyoutCell
-
-  /// Mounts a <see cref="MetroFlyoutCell"/> under stable <paramref name="key"/>
-  /// using the cached <paramref name="factory"/>.
-  val mount:
-    key: string * input: MetroFlyoutProps * factory: (unit -> MetroFlyoutCell) ->
+  /// Mounts an animated flyout under <paramref name="key"/>. The flyout is
+  /// anchored to <paramref name="anchor"/>. It gives each dismiss request to
+  /// <paramref name="onDismiss"/> and builds its content through
+  /// <paramref name="renderContent"/>.
+  static member inline mount:
+    key: string *
+    [<InlineIfLambda>] onDismiss: (unit -> unit) *
+    [<InlineIfLambda>] renderContent: (unit -> Blob) *
+    anchor: ElementHandle *
+    isOpen: bool *
+    [<Struct>] ?placement: MetroFlyoutPlacement *
+    [<Struct>] ?minWidth: float *
+    [<Struct>] ?maxWidth: float *
+    [<Struct>] ?lightDismiss: bool *
+    ?accessibilityName: string *
+    [<Struct>] ?animation: MetroAnimation ->
       Blob

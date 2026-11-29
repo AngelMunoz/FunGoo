@@ -52,10 +52,12 @@ type MetroIndeterminateBarCell =
   /// The handle of the track.
   abstract TrackHandle: ElementHandle
 
-  /// The tree of the current input. Read it only inside a build, where the Metro theme is readable.
+  /// The tree of the current input. Read it only inside a build, where the
+  /// Metro theme is readable.
   abstract View: Blob
 
-/// Construction of the indeterminate bar cell. <see cref="MetroProgressBar.build"/>
+/// Construction of the indeterminate bar cell. <see
+/// cref="MetroProgressBar.build"/>
 /// mounts it.
 [<RequireQualifiedAccess>]
 module MetroIndeterminateBar =
@@ -76,20 +78,44 @@ module MetroProgressBar =
   /// Default indeterminate <see cref="MetroProgressBarProps"/> with
   /// <c>Value = ValueNone</c>, <c>Maximum = 1.0</c>,
   /// <c>ShowLabel = false</c>, 4 px height, and 100% width.
-  val indeterminate: MetroProgressBarProps
+  val indeterminateProps: MetroProgressBarProps
 
-  /// Builds a determinate bar or mounts the indeterminate 5-dot progress cell
-  /// under stable <paramref name="key"/>.
-  val build: key: string * props: MetroProgressBarProps -> Blob
+  /// Creates a determinate bar, or mounts the indeterminate 5-dot progress
+  /// cell, under <paramref name="key"/> and from the complete
+  /// <paramref name="props"/>.
+  val create: key: string * props: MetroProgressBarProps -> Blob
 
-  /// Builds a determinate bar, or mounts the indeterminate 5-dot progress cell
-  /// that <paramref name="factory"/> creates, under stable
-  /// <paramref name="key"/>. A host passes a factory to keep the cell and read
-  /// its handle.
-  val buildWith:
+/// Static builder for a progress bar. <c>build</c> and <c>indeterminate</c>
+/// make the <see cref="MetroProgressBarProps"/> record from their parameters.
+/// Then each calls <c>MetroProgressBar.create</c>.
+/// Static builder for a progress bar. <c>build</c> and <c>indeterminate</c>
+/// make the <see cref="MetroProgressBarProps"/> record from their parameters.
+/// Then each calls <c>MetroProgressBar.create</c>.
+[<Sealed; AbstractClass>]
+type MetroProgressBar =
+  /// Builds a determinate bar under stable <paramref name="key"/>. The bar
+  /// shows <paramref name="value"/> and has the properties of
+  /// <c>determinate</c>. Each optional parameter replaces one property.
+  static member inline build:
     key: string *
-    props: MetroProgressBarProps *
-    factory: (unit -> MetroIndeterminateBarCell) ->
+    value: float *
+    [<Struct>] ?maximum: float *
+    [<Struct>] ?showLabel: bool *
+    [<Struct>] ?height: float *
+    [<Struct>] ?width: Length *
+    ?accessibilityName: string *
+    [<Struct>] ?animation: MetroAnimation ->
+      Blob
+
+  /// Mounts the indeterminate 5-dot progress cell under stable
+  /// <paramref name="key"/>. The cell has the properties of
+  /// <c>indeterminate</c>. Each optional parameter replaces one property.
+  static member inline indeterminate:
+    key: string *
+    [<Struct>] ?height: float *
+    [<Struct>] ?width: Length *
+    ?accessibilityName: string *
+    [<Struct>] ?animation: MetroAnimation ->
       Blob
 
 /// Size preset for <see cref="MetroProgressRing"/>.
@@ -128,7 +154,8 @@ type MetroProgressRingProps = {
 type MetroProgressRingCell =
   inherit Cell<MetroProgressRingProps>
 
-  /// The tree of the current input. Read it only inside a build, where the Metro theme is readable.
+  /// The tree of the current input. Read it only inside a build, where the
+  /// Metro theme is readable.
   abstract View: Blob
 
 /// Orbiting 5-dot Metro progress ring driven by paint-bound animations without
@@ -143,15 +170,23 @@ module MetroProgressRing =
   /// Creates the orbiting 5-dot progress ring cell.
   val create: unit -> MetroProgressRingCell
 
+/// Static builder for a progress ring. <c>mount</c> makes the
+/// <see cref="MetroProgressRingProps"/> record from its parameters. Then
+/// <c>mount</c> calls <c>Cell.Mount</c> with <c>MetroProgressRing.create</c>.
+/// Static builder for a progress ring. <c>mount</c> makes the
+/// <see cref="MetroProgressRingProps"/> record from its parameters. Then
+/// <c>mount</c> calls <c>Cell.Mount</c> with <c>MetroProgressRing.create</c>.
+[<Sealed; AbstractClass>]
+type MetroProgressRing =
   /// Mounts the orbiting 5-dot progress ring cell under stable
-  /// <paramref name="key"/>.
-  val mount: key: string * props: MetroProgressRingProps -> Blob
-
-  /// Mounts the orbiting 5-dot progress ring cell that <paramref name="factory"/>
-  /// creates, under stable <paramref name="key"/>. A host passes a factory to
-  /// keep the cell and read its handles.
-  val mountWith:
+  /// <paramref name="key"/>. The ring animates when <paramref name="active"/>
+  /// is <c>true</c>. The ring has the properties of <c>defaults</c>. Each
+  /// optional parameter replaces one property.
+  static member inline mount:
     key: string *
-    props: MetroProgressRingProps *
-    factory: (unit -> MetroProgressRingCell) ->
+    active: bool *
+    [<Struct>] ?size: MetroProgressRingSize *
+    [<Struct>] ?color: Color *
+    ?accessibilityName: string *
+    [<Struct>] ?animation: MetroAnimation ->
       Blob

@@ -47,13 +47,13 @@ let private setUpDialog(animation: MetroAnimation) : DialogHarness =
   let mutable cellRef: MetroMessageDialogCell voption = ValueNone
 
   let factory() =
-    let cell = MetroMessageDialog.create ignore
+    let cell = MetroMessageDialog.createCell ignore
     cellRef <- ValueSome cell
     cell
 
   let root =
     CaptureCell.create(fun () ->
-      MetroMessageDialog.mount(
+      Cell.Mount(
         "anim-dialog",
         {
           MetroMessageDialog.defaults(ValueNone, "Body.", false) with
@@ -139,13 +139,13 @@ let ``Instant flyout close removes the portal``() =
   let mutable cellRef: MetroFlyoutCell voption = ValueNone
 
   let factory() =
-    let cell = MetroFlyout.create(ignore, fun () -> MetroText.body "Body.")
+    let cell = MetroFlyout.createCell(ignore, fun () -> MetroText.body "Body.")
     cellRef <- ValueSome cell
     cell
 
   let root =
     CaptureCell.create(fun () ->
-      MetroFlyout.mount(
+      Cell.Mount(
         "anim-flyout",
         {
           MetroFlyout.defaults(anchor, isOpen) with
@@ -183,7 +183,7 @@ let ``Instant toast entrance keeps one active toast``() =
 
   let root =
     CaptureCell.create(fun () ->
-      MetroToast.mountHost(
+      Cell.Mount(
         "anim-toast",
         {
           MetroToast.hostDefaults items with
@@ -358,8 +358,7 @@ let private setUpPicker(animation: MetroAnimation) : PickerHarness =
     cell
 
   let root =
-    CaptureCell.create(fun () ->
-      MetroListPicker.mount("anim-picker", input, factory))
+    CaptureCell.create(fun () -> Cell.Mount("anim-picker", input, factory))
 
   let host = createHost(600, 400)
   let window = Window(Root = root)
@@ -436,8 +435,7 @@ let private setUpLongList(animation: MetroAnimation) : LongListHarness =
     cell
 
   let root =
-    CaptureCell.create(fun () ->
-      MetroLongListSelector.mount("anim-lls", input, factory))
+    CaptureCell.create(fun () -> Cell.Mount("anim-lls", input, factory))
 
   let host = createHost(600, 400)
   let window = Window(Root = root)
@@ -499,18 +497,17 @@ let private setUpRoller(animation: MetroAnimation) : RollerHarness =
         Animation = animation
   }
 
-  let factory = MetroLoopingSelector.createFactory ignore
 
   let mutable cellRef: MetroLoopingSelectorCell voption = ValueNone
 
   let captureFactory() =
-    let cell = factory()
+    let cell = MetroLoopingSelector.create ignore
     cellRef <- ValueSome cell
     cell
 
   let root =
     CaptureCell.create(fun () ->
-      MetroLoopingSelector.mount("anim-roller", input, captureFactory))
+      Cell.Mount("anim-roller", input, captureFactory))
 
   let host = createHost(400, 400)
   let window = Window(Root = root)
@@ -574,18 +571,16 @@ let private setUpFlip(animation: MetroAnimation) : FlipHarness =
         Animation = animation
   }
 
-  let factory = MetroFlipTile.createFactory ignore
 
   let mutable cellRef: MetroFlipTileCell voption = ValueNone
 
   let captureFactory() =
-    let cell = factory()
+    let cell = MetroFlipTile.create ignore
     cellRef <- ValueSome cell
     cell
 
   let root =
-    CaptureCell.create(fun () ->
-      MetroFlipTile.mount("anim-flip", input, captureFactory))
+    CaptureCell.create(fun () -> Cell.Mount("anim-flip", input, captureFactory))
 
   let host = createHost(400, 400)
   let window = Window(Root = root)
@@ -697,8 +692,7 @@ let private setUpEntryLongList
     cell
 
   let root =
-    CaptureCell.create(fun () ->
-      MetroLongListSelector.mount("anim-entry-lls", input, factory))
+    CaptureCell.create(fun () -> Cell.Mount("anim-entry-lls", input, factory))
 
   let host = createHost(600, 400)
   let window = Window(Root = root)

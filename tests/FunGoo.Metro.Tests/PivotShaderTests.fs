@@ -1,7 +1,6 @@
 module FunGoo.Metro.Tests.PivotShaderTests
 
 open System
-open System.IO
 open Xunit
 open Goo
 open FunGoo.Children
@@ -14,28 +13,6 @@ let private darkConfig = {
       Mode = MetroMode.Dark
       Accent = MetroAccentKind.Blue
 }
-
-let private writeMinimalEffectBytes() : byte array =
-  use ms = new MemoryStream()
-  use bw = new BinaryWriter(ms)
-  // Header: Magic ("GEFF"), Schema 2, 1 artifact.
-  bw.Write(0x46464547u)
-  bw.Write(2u)
-  bw.Write(1u)
-  // Artifact record: Vulkan SPIR-V kind, 20-byte header payload.
-  bw.Write(0x56505356u)
-  bw.Write(20u)
-  // Minimal valid SPIR-V 1.5 header (magic, version, generator, bound, schema).
-  bw.Write(0x07230203u)
-  bw.Write(0x00010500u)
-  bw.Write(0u)
-  bw.Write(1u)
-  bw.Write(0u)
-  bw.Flush()
-  ms.ToArray()
-
-let private createSyntheticEffect() : ShaderEffect =
-  ShaderEffect(ShaderEffectProgram(writeMinimalEffectBytes()))
 
 let private items = [|
   { Id = "one"; Header = "overview" }
@@ -50,9 +27,7 @@ type private MountedPivot = {
   mutable SelectedId: string
 }
 
-let private mountPivot
-  (host: HeadlessWindowHost, effect: ShaderEffect voption)
-  : MountedPivot =
+let private mountPivot(host: HeadlessWindowHost) : MountedPivot =
   let mounted = {
     Root = Unchecked.defaultof<CaptureCell>
     Cell = Unchecked.defaultof<MetroPivotCell>
@@ -61,8 +36,7 @@ let private mountPivot
 
   let pivotFactory() =
     let cell =
-      MetroPivot.createWithEffect(
-        effect,
+      MetroPivot.create(
         (fun nextId -> mounted.SelectedId <- nextId),
         fun id -> MetroText.body $"Panel-{id}"
       )
@@ -72,7 +46,7 @@ let private mountPivot
 
   let root =
     CaptureCell.create(fun () ->
-      MetroPivot.mount(
+      Cell.Mount(
         "pivot-shader",
         MetroPivot.defaults(items, mounted.SelectedId),
         pivotFactory
@@ -102,36 +76,19 @@ let private selectTab
   pumpFrames(host, 2)
 
 [<Fact>]
-let ``Pivot turnstile engages the injected effect and skips the 2D slide``() =
+let ``Pivot tab click reports the selection and shows the content panel``() =
   use host = createHost(800, 600)
-  let effect = createSyntheticEffect()
-  let mounted = mountPivot(host, ValueSome effect)
+  let mounted = mountPivot(host)
 
   selectTab(mounted, host, "two")
 
-  // The 3D path attaches the injected effect to the content panel.
-  Assert.Equal(MetroTiltMode.Perspective3D, mounted.Cell.Mode)
-  Assert.True(mounted.Cell.IsShaderAttached)
   Assert.Equal("two", mounted.SelectedId)
   Assert.NotNull(contentPanel(mounted, host))
 
 [<Fact>]
-let ``Pivot without an effect keeps the 2D slide``() =
+let ``Pivot attaches no shader under reduced motion``() =
   use host = createHost(800, 600)
-  let mounted = mountPivot(host, ValueNone)
-
-  selectTab(mounted, host, "two")
-
-  Assert.Equal(MetroTiltMode.Fallback2D, mounted.Cell.Mode)
-  Assert.False(mounted.Cell.IsShaderAttached)
-  Assert.Equal("two", mounted.SelectedId)
-  Assert.NotNull(contentPanel(mounted, host))
-
-[<Fact>]
-let ``Pivot with an effect attaches no shader under reduced motion``() =
-  use host = createHost(800, 600)
-  let effect = createSyntheticEffect()
-  let mounted = mountPivot(host, ValueSome effect)
+  let mounted = mountPivot(host)
 
   host.UpdatePreferences(
     PlatformPreferences(Theme = SystemTheme.Dark, ReducedMotion = Nullable true)
@@ -140,7 +97,6 @@ let ``Pivot with an effect attaches no shader under reduced motion``() =
   pumpFrames(host, 2)
   selectTab(mounted, host, "two")
 
-  Assert.Equal(MetroTiltMode.Perspective3D, mounted.Cell.Mode)
   Assert.False(mounted.Cell.IsShaderAttached)
   Assert.Equal("two", mounted.SelectedId)
   Assert.NotNull(contentPanel(mounted, host))

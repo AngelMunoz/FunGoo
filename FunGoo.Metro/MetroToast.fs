@@ -102,9 +102,9 @@ module MetroToast =
     Animation = MetroAnimation.Default
   }
 
-  let buildCard
+  let create
     (toast: MetroToastItem, onEvent: MetroToastEvent -> unit)
-    : Blob =
+    : Container =
     let theme = Metro.read()
     let p = theme.Palette
     let stripeColor = MetroInfoBar.severityColor(toast.Severity, theme)
@@ -250,7 +250,7 @@ module MetroToast =
 
       card.Add(closeBtn)
 
-    card :> Blob
+    card
 
   [<Struct; NoComparison>]
   type ScheduledTimer = {
@@ -414,7 +414,7 @@ module MetroToast =
         )
 
       for i = 0 to items.Length - 1 do
-        stack.Add(buildCard(items[i], emit))
+        stack.Add(create(items[i], emit))
 
       let portal: Portal =
         Portal(
@@ -491,15 +491,53 @@ module MetroToast =
     self <- ValueSome cell
     cell
 
-  let createHostFactory
-    (onEvent: MetroToastEvent -> unit)
-    : unit -> MetroToastHostCell =
-    fun () -> createHost onEvent
+/// Static builder for a Metro toast item and for the Metro toast host.
+/// `toast` makes a <see cref="MetroToastItem"/>. `mountHost` makes the
+/// <see cref="MetroToastHostInput"/> record from its parameters. Then `mountHost`
+/// calls `Cell.Mount` with `MetroToast.createHost`.
+[<Sealed; AbstractClass>]
+type MetroToast =
 
-  let mountHost
+  static member inline toast
+    (
+      id: string,
+      message: string,
+      ?title: string,
+      [<Struct>] ?severity: MetroInfoBarSeverity,
+      ?actionText: string,
+      [<Struct>] ?durationMs: float,
+      [<Struct>] ?closable: bool
+    ) : MetroToastItem = {
+    MetroToast.item(id, message) with
+        Title = title |> Option.toValueOption
+        Severity =
+          ValueOption.defaultValue MetroInfoBarSeverity.Informational severity
+        ActionText = actionText |> Option.toValueOption
+        DurationMs =
+          ValueOption.orElseWith
+            (fun () -> ValueSome MetroToast.defaultDurationMs)
+            durationMs
+        Closable = ValueOption.defaultValue true closable
+  }
+
+  static member inline mountHost
     (
       key: string,
-      input: MetroToastHostInput,
-      factory: unit -> MetroToastHostCell
+      [<InlineIfLambda>] onEvent: MetroToastEvent -> unit,
+      items: MetroToastItem array,
+      [<Struct>] ?alignment: MetroToastAlignment,
+      [<Struct>] ?zIndex: int,
+      [<Struct>] ?animation: MetroAnimation
     ) : Blob =
-    Cell.Mount<MetroToastHostInput, MetroToastHostCell>(key, input, factory)
+    Cell.Mount<MetroToastHostInput, MetroToastHostCell>(
+      key,
+      {
+        MetroToast.hostDefaults items with
+            Alignment =
+              ValueOption.defaultValue MetroToastAlignment.TopEnd alignment
+            ZIndex = ValueOption.defaultValue 40 zIndex
+            Animation =
+              ValueOption.defaultValue MetroAnimation.Default animation
+      },
+      fun () -> MetroToast.createHost onEvent
+    )

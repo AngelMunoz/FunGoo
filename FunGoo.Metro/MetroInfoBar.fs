@@ -86,16 +86,15 @@ module MetroInfoBar =
   let error(title: string, message: string) : MetroInfoBarProps =
     withSeverity(MetroInfoBarSeverity.Error, title, message)
 
-  let build
+  let create
     (props: MetroInfoBarProps, onEvent: MetroInfoBarEvent -> unit)
-    : Blob =
+    : Container =
     if not props.Open then
       Container(
         Display = Display.None,
         Accessibility =
           Accessibility(Role = AccessibilityRole.None, Hidden = true)
       )
-      :> Blob
     else
       let theme = Metro.read()
       let p = theme.Palette
@@ -248,4 +247,35 @@ module MetroInfoBar =
 
         row.Add(closeBtn)
 
-      row :> Blob
+      row
+
+[<Sealed; AbstractClass>]
+type MetroInfoBar =
+  static member inline build
+    (
+      [<InlineIfLambda>] onEvent: MetroInfoBarEvent -> unit,
+      message: string,
+      [<Struct>] ?severity: MetroInfoBarSeverity,
+      ?title: string,
+      ?actionText: string,
+      [<Struct>] ?closable: bool,
+      [<Struct>] ?isOpen: bool,
+      ?accessibilityName: string
+    ) : Container =
+    let d = MetroInfoBar.defaults(message)
+
+    MetroInfoBar.create(
+      {
+        d with
+            Severity = ValueOption.defaultValue d.Severity severity
+            Title = Option.toValueOption title |> ValueOption.orElse d.Title
+            ActionText =
+              Option.toValueOption actionText |> ValueOption.orElse d.ActionText
+            Closable = ValueOption.defaultValue d.Closable closable
+            Open = ValueOption.defaultValue d.Open isOpen
+            AccessibilityName =
+              Option.toValueOption accessibilityName
+              |> ValueOption.orElse d.AccessibilityName
+      },
+      onEvent
+    )

@@ -471,18 +471,41 @@ module MetroSplitView =
     self <- ValueSome cell
     cell
 
-  let createFactory
-    (
-      onOpenChange: bool -> unit,
-      renderPane: unit -> Blob,
-      renderContent: unit -> Blob
-    ) : unit -> MetroSplitViewCell =
-    fun () -> create(onOpenChange, renderPane, renderContent)
 
-  let mount
+
+[<Sealed; AbstractClass>]
+type MetroSplitView =
+  static member inline mount
     (
       key: string,
-      input: MetroSplitViewInput,
-      factory: unit -> MetroSplitViewCell
+      [<InlineIfLambda>] onOpenChange: bool -> unit,
+      [<InlineIfLambda>] renderPane: unit -> Blob,
+      [<InlineIfLambda>] renderContent: unit -> Blob,
+      isOpen: bool,
+      [<Struct>] ?displayMode: MetroSplitViewMode,
+      [<Struct>] ?panePlacement: MetroSplitViewPlacement,
+      [<Struct>] ?openPaneLength: float,
+      [<Struct>] ?compactPaneLength: float,
+      [<Struct>] ?lightDismissOverlay: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
     ) : Blob =
-    Cell.Mount<MetroSplitViewInput, MetroSplitViewCell>(key, input, factory)
+    let props = {
+      MetroSplitView.defaults(isOpen) with
+          DisplayMode =
+            ValueOption.defaultValue MetroSplitViewMode.Overlay displayMode
+          PanePlacement =
+            ValueOption.defaultValue MetroSplitViewPlacement.Start panePlacement
+          OpenPaneLength = ValueOption.defaultValue 280.0 openPaneLength
+          CompactPaneLength = ValueOption.defaultValue 48.0 compactPaneLength
+          LightDismissOverlay =
+            ValueOption.defaultValue true lightDismissOverlay
+          AccessibilityName = accessibilityName |> Option.toValueOption
+          Animation = ValueOption.defaultValue MetroAnimation.Default animation
+    }
+
+    Cell.Mount(
+      key,
+      props,
+      fun () -> MetroSplitView.create(onOpenChange, renderPane, renderContent)
+    )

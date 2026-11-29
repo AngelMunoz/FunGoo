@@ -294,9 +294,9 @@ module MetroTeachingTip =
 
     panel
 
-  let buildSurface
+  let createSurface
     (props: MetroTeachingTipProps, onEvent: MetroTeachingTipEvent -> unit)
-    : Blob =
+    : Container =
     buildSurfaceCore(
       {
         Props = props
@@ -306,7 +306,6 @@ module MetroTeachingTip =
       },
       onEvent
     )
-    :> Blob
 
   let wrapInPortal
     (props: MetroTeachingTipProps, panel: Container, dismissOpt: Action voption)
@@ -346,7 +345,7 @@ module MetroTeachingTip =
     portal.Add(panel)
     portal :> Blob
 
-  let build
+  let create
     (props: MetroTeachingTipProps, onEvent: MetroTeachingTipEvent -> unit)
     : Blob =
     if not props.Open then
@@ -544,23 +543,97 @@ module MetroTeachingTip =
     self <- ValueSome cell
     cell
 
-  let create(onEvent: MetroTeachingTipEvent -> unit) : MetroTeachingTipCell =
+  let createCell
+    (onEvent: MetroTeachingTipEvent -> unit)
+    : MetroTeachingTipCell =
     createInternal(onEvent, ValueNone)
 
-  let createWithContent
+  let createCellWithContent
     (onEvent: MetroTeachingTipEvent -> unit, renderContent: unit -> Blob)
     : MetroTeachingTipCell =
     createInternal(onEvent, ValueSome renderContent)
 
-  let createFactory
-    (onEvent: MetroTeachingTipEvent -> unit)
-    : unit -> MetroTeachingTipCell =
-    fun () -> create onEvent
+[<Sealed; AbstractClass>]
+type MetroTeachingTip =
 
-  let mount
+  static member inline build
     (
-      key: string,
-      props: MetroTeachingTipProps,
-      factory: unit -> MetroTeachingTipCell
+      [<InlineIfLambda>] onEvent: MetroTeachingTipEvent -> unit,
+      title: string,
+      isOpen: bool,
+      ?anchor: ElementHandle,
+      [<Struct>] ?placement: MetroFlyoutPlacement,
+      ?subtitle: string,
+      ?body: string,
+      ?actionText: string,
+      [<Struct>] ?closable: bool,
+      [<Struct>] ?lightDismiss: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?minWidth: float,
+      [<Struct>] ?maxWidth: float,
+      [<Struct>] ?animation: MetroAnimation
     ) : Blob =
-    Cell.Mount<MetroTeachingTipProps, MetroTeachingTipCell>(key, props, factory)
+    let d = MetroTeachingTip.defaults(title, isOpen)
+
+    MetroTeachingTip.create(
+      {
+        d with
+            Anchor = Option.toValueOption anchor |> ValueOption.orElse d.Anchor
+            Placement = ValueOption.defaultValue d.Placement placement
+            Subtitle =
+              Option.toValueOption subtitle |> ValueOption.orElse d.Subtitle
+            Body = Option.toValueOption body |> ValueOption.orElse d.Body
+            ActionText =
+              Option.toValueOption actionText |> ValueOption.orElse d.ActionText
+            Closable = ValueOption.defaultValue d.Closable closable
+            LightDismiss = ValueOption.defaultValue d.LightDismiss lightDismiss
+            AccessibilityName =
+              Option.toValueOption accessibilityName
+              |> ValueOption.orElse d.AccessibilityName
+            MinWidth = ValueOption.defaultValue d.MinWidth minWidth
+            MaxWidth = ValueOption.defaultValue d.MaxWidth maxWidth
+            Animation = ValueOption.defaultValue d.Animation animation
+      },
+      onEvent
+    )
+
+  static member inline buildSurface
+    (
+      [<InlineIfLambda>] onEvent: MetroTeachingTipEvent -> unit,
+      title: string,
+      isOpen: bool,
+      ?anchor: ElementHandle,
+      [<Struct>] ?placement: MetroFlyoutPlacement,
+      ?subtitle: string,
+      ?body: string,
+      ?actionText: string,
+      [<Struct>] ?closable: bool,
+      [<Struct>] ?lightDismiss: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?minWidth: float,
+      [<Struct>] ?maxWidth: float,
+      [<Struct>] ?animation: MetroAnimation
+    ) : Container =
+    let d = MetroTeachingTip.defaults(title, isOpen)
+
+    MetroTeachingTip.createSurface(
+      {
+        d with
+            Anchor = Option.toValueOption anchor |> ValueOption.orElse d.Anchor
+            Placement = ValueOption.defaultValue d.Placement placement
+            Subtitle =
+              Option.toValueOption subtitle |> ValueOption.orElse d.Subtitle
+            Body = Option.toValueOption body |> ValueOption.orElse d.Body
+            ActionText =
+              Option.toValueOption actionText |> ValueOption.orElse d.ActionText
+            Closable = ValueOption.defaultValue d.Closable closable
+            LightDismiss = ValueOption.defaultValue d.LightDismiss lightDismiss
+            AccessibilityName =
+              Option.toValueOption accessibilityName
+              |> ValueOption.orElse d.AccessibilityName
+            MinWidth = ValueOption.defaultValue d.MinWidth minWidth
+            MaxWidth = ValueOption.defaultValue d.MaxWidth maxWidth
+            Animation = ValueOption.defaultValue d.Animation animation
+      },
+      onEvent
+    )

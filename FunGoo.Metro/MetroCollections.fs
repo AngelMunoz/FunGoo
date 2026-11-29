@@ -6,14 +6,15 @@ open Goo.Widgets.Data
 open Goo.Widgets.Icons
 open FunGoo.Children
 
+/// Bordered Metro list box. `MetroListBox.create` builds it.
 [<RequireQualifiedAccess>]
 module MetroListBox =
 
   let borderWidthPx: float = 2.0
 
-  let build
-    (key: string, props: MetroListViewProps, factory: IMetroListViewFactory)
-    : Blob =
+  let create
+    (key: string, props: MetroListViewProps, onEvent: MetroListEvent -> unit)
+    : Container =
     let theme = Metro.read()
     let p = theme.Palette
 
@@ -30,7 +31,44 @@ module MetroListBox =
         ),
       BoxShadows = Array.empty
     )
-      .Children(factory.Mount(key, props))
+      .Children(
+        Cell.Mount<MetroListViewProps, MetroListViewCell>(
+          key,
+          props,
+          fun () -> MetroListView.create onEvent
+        )
+      )
+
+[<Sealed; AbstractClass>]
+type MetroListBox =
+  static member inline build
+    (
+      [<InlineIfLambda>] onEvent: MetroListEvent -> unit,
+      key: string,
+      items: MetroListItem array,
+      ?selectedIds: string array,
+      [<Struct>] ?mode: MetroListSelectionMode,
+      [<Struct>] ?rowHeight: float,
+      [<Struct>] ?height: Length,
+      ?accessibilityName: string,
+      ?groupKey: (MetroListItem -> string)
+    ) : Container =
+    MetroListBox.create(
+      key,
+      {
+        MetroListView.defaults(items) with
+            SelectedIds = Option.defaultValue Array.empty selectedIds
+            Mode = ValueOption.defaultValue MetroListSelectionMode.Single mode
+            RowHeight =
+              ValueOption.defaultValue
+                MetroListView.defaultRowHeightPx
+                rowHeight
+            Height = height
+            AccessibilityName = accessibilityName |> Option.toValueOption
+            GroupKey = ValueOption.ofOption groupKey
+      },
+      onEvent
+    )
 
 [<Struct; NoComparison>]
 type MetroGridViewItem = {
@@ -49,23 +87,17 @@ type MetroGridViewProps = {
   AccessibilityName: string voption
 }
 
-/// Factory for Metro grid views: a virtual wrapped grid of square tiles. Each
-/// tile is a sharp button. A selected tile shows a 2 px accent border and an
-/// accent tint. The host owns the selection. Create one factory per owner cell,
-/// outside <c>Build</c>, so that the virtual collection keeps its key and
-/// builder delegates.
-type IMetroGridViewFactory =
+/// Stateful Metro grid view cell. `MetroGridView.create` makes the cell.
+[<AbstractClass>]
+type MetroGridViewCell() =
+  inherit Cell<MetroGridViewProps>()
 
-  /// Builds one tile of edge length <paramref name="tileSize"/>. The latest
-  /// <see cref="Build"/> of this factory supplies the selection behavior for
-  /// the activation of the tile.
-  abstract BuildItem:
-    item: MetroGridViewItem * selected: bool * tileSize: float -> Blob
+  abstract View: Blob
 
-  /// Builds the grid for <paramref name="props"/>. The grid scrolls vertically
-  /// and mounts only the tiles near the viewport. Call it inside a
-  /// <c>Cell.Build</c>, because it reads the active Metro theme.
-  abstract Build: props: MetroGridViewProps -> Blob
+  // Gives an event of this cell to the host cell, as a Goo.Widgets control
+  // does. The owner rule then rebuilds the host cell.
+  member this.Raise(callback: Action<MetroListEvent>, value: MetroListEvent) =
+    this.InvokeInputCallback(callback, value)
 
 [<RequireQualifiedAccess>]
 module MetroGridView =
@@ -91,21 +123,22 @@ module MetroGridView =
     Selected: bool
   }
 
-  /// State of a grid view factory. One mutable field per concern.
+  // State of a grid view cell. One mutable field per concern.
   type GridState = {
     mutable SelectedIds: string array
     mutable Mode: MetroListSelectionMode
     mutable TileSize: float
   }
 
-  /// The values that the functions of a grid view factory work on.
+  // The values that the functions of a grid view cell work on. The cell
+  // closure keeps them across the builds of the host.
   type GridContext = {
     State: GridState
-    /// Raises the events of the grid.
-    Raise: MetroListEvent -> unit
+    // Raises the events of the grid.
+    mutable Raise: MetroListEvent -> unit
   }
 
-  /// The key and the builder delegates of the virtual collection.
+  // The key and the builder delegates of the virtual collection.
   type GridDelegates = {
     ItemKey: Func<GridTile, string>
     ItemBuilder: Func<GridTile, Blob>
@@ -143,7 +176,7 @@ module MetroGridView =
         Selected = isSelected(props.SelectedIds, item.Id)
       })
 
-  // The latest Build of the factory supplies the selection behavior of the
+  // The latest build of the cell supplies the selection behavior of the
   // activation of a tile.
   let request(ctx: GridContext, id: string) : unit =
     let selectedIds = ctx.State.SelectedIds
@@ -298,17 +331,17 @@ module MetroGridView =
 
     grid
 
-  let createFactory(onEvent: MetroListEvent -> unit) : IMetroGridViewFactory =
+  let create(onEvent: MetroListEvent -> unit) : MetroGridViewCell =
     let ctx: GridContext = {
       State = {
         SelectedIds = Array.empty
         Mode = MetroListSelectionMode.Single
         TileSize = defaultTilePx
       }
-      Raise = onEvent
+      Raise = Unchecked.defaultof<_>
     }
 
-    // One instance each: every Build of this factory gives the virtual
+    // One instance each: every build of the cell gives the virtual
     // collection the same key and builder delegates.
     let delegates: GridDelegates = {
       ItemKey = Func<GridTile, string>(fun tile -> tile.Item.Id)
@@ -318,10 +351,44 @@ module MetroGridView =
           buildTile(ctx, tile, ctx.State.TileSize))
     }
 
-    {
-      new IMetroGridViewFactory with
-        member _.BuildItem(item, selected, tileSize) =
-          buildTile(ctx, { Item = item; Selected = selected }, tileSize)
+    let callback = Action<MetroListEvent>(onEvent)
 
-        member _.Build(props) = buildGrid(ctx, props, delegates)
+    // The cell exists now: each delegate gives its event to the host cell
+    // through it, so the owner rule rebuilds the host with the new props.
+    let cell = {
+      new MetroGridViewCell() with
+        override this.View = buildGrid(ctx, this.Input, delegates)
+
+        override _.Build(input) : Blob = buildGrid(ctx, input, delegates)
     }
+
+    ctx.Raise <- (fun event -> cell.Raise(callback, event))
+
+    cell
+
+[<Sealed; AbstractClass>]
+type MetroGridView =
+  static member inline mount
+    (
+      [<InlineIfLambda>] onEvent: MetroListEvent -> unit,
+      key: string,
+      items: MetroGridViewItem array,
+      ?selectedIds: string array,
+      [<Struct>] ?mode: MetroListSelectionMode,
+      [<Struct>] ?tileSize: float,
+      [<Struct>] ?height: Length,
+      ?accessibilityName: string
+    ) : Blob =
+    Cell.Mount<MetroGridViewProps, MetroGridViewCell>(
+      key,
+      {
+        MetroGridView.defaults(items) with
+            SelectedIds = Option.defaultValue Array.empty selectedIds
+            Mode = ValueOption.defaultValue MetroListSelectionMode.Multiple mode
+            TileSize =
+              ValueOption.defaultValue MetroGridView.defaultTilePx tileSize
+            Height = height
+            AccessibilityName = accessibilityName |> Option.toValueOption
+      },
+      fun () -> MetroGridView.create onEvent
+    )

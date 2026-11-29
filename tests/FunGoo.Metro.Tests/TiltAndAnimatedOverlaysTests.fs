@@ -1,7 +1,6 @@
 module FunGoo.Metro.Tests.TiltAndAnimatedOverlaysTests
 
 open System
-open System.IO
 open Xunit
 open Goo
 open FunGoo.Children
@@ -15,27 +14,6 @@ let darkConfig = {
       Accent = MetroAccentKind.Blue
 }
 
-let writeMinimalEffectBytes() : byte array =
-  use ms = new MemoryStream()
-  use bw = new BinaryWriter(ms)
-  // Header: Magic ("GEFF"), Schema 2, 1 artifact.
-  bw.Write(0x46464547u)
-  bw.Write(2u)
-  bw.Write(1u)
-  // Artifact record: Vulkan SPIR-V kind, 20-byte header payload.
-  bw.Write(0x56505356u)
-  bw.Write(20u)
-  // Minimal valid SPIR-V 1.5 header (magic, version, generator, bound, schema).
-  bw.Write(0x07230203u)
-  bw.Write(0x00010500u)
-  bw.Write(0u)
-  bw.Write(1u)
-  bw.Write(0u)
-  bw.Flush()
-  ms.ToArray()
-
-let createSyntheticEffect() : ShaderEffect =
-  ShaderEffect(ShaderEffectProgram(writeMinimalEffectBytes()))
 
 let pointerAt(x: float, y: float) : PointerEvent =
   PointerEvent(IsPrimary = true, Position = Point(X = x, Y = y))
@@ -102,39 +80,28 @@ let ``MetroTiltCell wraps the child, exposes press handlers and passes the child
   ()
   =
   use host = createHost(400, 300)
-  let mutable tiltRef: MetroTiltCell voption = ValueNone
   let mutable clicks = 0
 
-  let tiltFactory() =
-    let cell = MetroTilt.createWithEffect ValueNone
-    tiltRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let tiltCell = MetroTilt.create()
 
   let root =
     CaptureCell.create(fun () ->
       let child =
-        MetroIconicTile.build(
-          MetroIconicTile.defaults("Mail", "mail"),
-          fun () -> clicks <- clicks + 1
-        )
+        MetroIconicTile.build((fun () -> clicks <- clicks + 1), "Mail", "mail")
 
       Container(
         FlexDirection = FlexDirection.Row,
         AlignItems = AlignItems.FlexStart
       )
         .Children(
-          MetroTilt.mountWith("tilt-2d", MetroTilt.defaults child, tiltFactory)
+          Cell.Mount("tilt-2d", MetroTilt.defaults child, fun () -> tiltCell)
         ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let tiltCell =
-    match tiltRef with
-    | ValueSome cell -> cell
-    | ValueNone -> failwith "Expected MetroTiltCell to mount."
 
   let mutable wrapper: Container = null
   root.DuringBuild(host, fun () -> wrapper <- tiltCell.View :?> Container)
@@ -172,15 +139,10 @@ let ``MetroTiltCell wraps the child, exposes press handlers and passes the child
   Assert.Equal(1, clicks)
 
 [<Fact>]
-let ``MetroLiveTileCell takes a press in 3D and 2D modes and rebuilds host on click``
-  ()
-  =
+let ``MetroLiveTileCell takes a press and rebuilds host on click``() =
   use host = createHost(600, 400)
-  let effect = createSyntheticEffect()
   let mutable clicks = 0
   let mutable hostBuilds = 0
-  let mutable tile3dRef: MetroLiveTileCell voption = ValueNone
-  let mutable tile2dRef: MetroLiveTileCell voption = ValueNone
 
   let faces = [|
     {
@@ -191,22 +153,8 @@ let ``MetroLiveTileCell takes a press in 3D and 2D modes and rebuilds host on cl
     }
   |]
 
-  let factory3d() =
-    let cell =
-      MetroLiveTile.createWithEffect(
-        ValueSome effect,
-        fun () -> clicks <- clicks + 1
-      )
-
-    tile3dRef <- ValueSome cell
-    cell
-
-  let factory2d() =
-    let cell =
-      MetroLiveTile.createWithEffect(ValueNone, fun () -> clicks <- clicks + 1)
-
-    tile2dRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let tile = MetroLiveTile.create(fun () -> clicks <- clicks + 1)
 
   let root =
     CaptureCell.create(fun () ->
@@ -214,16 +162,7 @@ let ``MetroLiveTileCell takes a press in 3D and 2D modes and rebuilds host on cl
 
       Container(FlexDirection = FlexDirection.Row, Gap = Length.Pixels 16.0)
         .Children(
-          MetroLiveTile.mount(
-            "live-3d",
-            MetroLiveTile.defaults faces,
-            factory3d
-          ),
-          MetroLiveTile.mount(
-            "live-2d",
-            MetroLiveTile.defaults faces,
-            factory2d
-          )
+          Cell.Mount("live", MetroLiveTile.defaults faces, fun () -> tile)
         ))
 
   let window = Window(Root = root)
@@ -231,30 +170,19 @@ let ``MetroLiveTileCell takes a press in 3D and 2D modes and rebuilds host on cl
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
-  let tile3d = tile3dRef.Value
-  let tile2d = tile2dRef.Value
+  let mutable tileButton: Button = null
 
-  let mutable btn3d: Button = null
-  let mutable btn2d: Button = null
+  root.DuringBuild(host, fun () -> tileButton <- tile.View :?> Button)
 
-  root.DuringBuild(
-    host,
-    fun () ->
-      btn3d <- tile3d.View :?> Button
-      btn2d <- tile2d.View :?> Button
-  )
-
-  // Each tile is a button that takes a press in both modes.
-  Assert.NotNull(btn3d.OnPointerDown)
-  Assert.NotNull(btn2d.OnPointerDown)
-  btn3d.OnPointerDown.Invoke(pointerAt(10.0, 10.0))
-  btn2d.OnPointerDown.Invoke(pointerAt(10.0, 10.0))
+  // The tile is a button that takes a press.
+  Assert.NotNull(tileButton.OnPointerDown)
+  tileButton.OnPointerDown.Invoke(pointerAt(10.0, 10.0))
   pumpFrames(host, 1)
   Assert.Equal(0, clicks)
 
   // Clicking delivers the callback to the host and rebuilds the host.
   let buildsBefore = hostBuilds
-  btn3d.OnClick.Invoke()
+  tileButton.OnClick.Invoke()
   pumpFrames(host, 1)
   Assert.Equal(1, clicks)
   Assert.Equal(buildsBefore + 1, hostBuilds)
@@ -265,28 +193,23 @@ let ``MetroSettingsFlyoutCell shows and hides and delivers dismiss to host``() =
   let mutable isOpen = false
   let mutable dismisses = 0
   let mutable hostBuilds = 0
-  let mutable flyoutRef: MetroSettingsFlyoutCell voption = ValueNone
-
-  let flyoutFactory() =
-    let cell =
-      MetroSettingsFlyout.create(
-        (fun () ->
-          dismisses <- dismisses + 1
-          isOpen <- false),
-        fun () -> MetroText.body "Theme controls"
-      )
-
-    flyoutRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let flyout =
+    MetroSettingsFlyout.createCell(
+      (fun () ->
+        dismisses <- dismisses + 1
+        isOpen <- false),
+      fun () -> MetroText.body "Theme controls"
+    )
 
   let root =
     CaptureCell.create(fun () ->
       hostBuilds <- hostBuilds + 1
 
-      MetroSettingsFlyout.mount(
+      Cell.Mount(
         "test-flyout",
         MetroSettingsFlyout.defaults("Settings", isOpen),
-        flyoutFactory
+        fun () -> flyout
       ))
 
   let window = Window(Root = root)
@@ -294,7 +217,6 @@ let ``MetroSettingsFlyoutCell shows and hides and delivers dismiss to host``() =
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
-  let flyout = flyoutRef.Value
   Assert.False(flyout.IsVisible)
 
   // Open shows the flyout.
@@ -325,43 +247,20 @@ let ``MetroSettingsFlyoutCell shows and hides and delivers dismiss to host``() =
   Assert.False(flyout.IsVisible)
 
 [<Fact>]
-let ``MetroContentDialogCell opens in 3D and 2D modes and delivers actions to host``
-  ()
-  =
+let ``MetroContentDialogCell opens in 2D mode and delivers actions to host``() =
   use host = createHost(900, 600)
-  let effect = createSyntheticEffect()
-  let mutable open3d = false
-  let mutable open2d = false
+  let mutable isOpen = false
   let mutable hostBuilds = 0
   let mutable lastAction: MetroContentDialogAction voption = ValueNone
-  let mutable dialog3dRef: MetroContentDialogCell voption = ValueNone
-  let mutable dialog2dRef: MetroContentDialogCell voption = ValueNone
 
-  let factory3d() =
-    let cell =
-      MetroContentDialog.createWithEffect(
-        ValueSome effect,
-        (fun action ->
-          lastAction <- ValueSome action
-          open3d <- false),
-        fun () -> MetroText.body "3D body"
-      )
-
-    dialog3dRef <- ValueSome cell
-    cell
-
-  let factory2d() =
-    let cell =
-      MetroContentDialog.createWithEffect(
-        ValueNone,
-        (fun action ->
-          lastAction <- ValueSome action
-          open2d <- false),
-        fun () -> MetroText.body "2D body"
-      )
-
-    dialog2dRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let dialog =
+    MetroContentDialog.createCell(
+      (fun action ->
+        lastAction <- ValueSome action
+        isOpen <- false),
+      fun () -> MetroText.body "2D body"
+    )
 
   let root =
     CaptureCell.create(fun () ->
@@ -369,22 +268,13 @@ let ``MetroContentDialogCell opens in 3D and 2D modes and delivers actions to ho
 
       Container(Width = Length.Percent 100.0, Height = Length.Percent 100.0)
         .Children(
-          MetroContentDialog.mount(
-            "dlg-3d",
-            {
-              MetroContentDialog.defaults("3D Dialog", open3d) with
-                  PrimaryText = ValueSome "Confirm"
-                  SecondaryText = ValueSome "Cancel"
-            },
-            factory3d
-          ),
-          MetroContentDialog.mount(
+          Cell.Mount(
             "dlg-2d",
             {
-              MetroContentDialog.defaults("2D Dialog", open2d) with
+              MetroContentDialog.defaults("2D Dialog", isOpen) with
                   PrimaryText = ValueSome "OK"
             },
-            factory2d
+            fun () -> dialog
           )
         ))
 
@@ -393,57 +283,49 @@ let ``MetroContentDialogCell opens in 3D and 2D modes and delivers actions to ho
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
-  let dlg3d = dialog3dRef.Value
-  let dlg2d = dialog2dRef.Value
-  Assert.Equal(MetroTiltMode.Perspective3D, dlg3d.Mode)
-  Assert.Equal(MetroTiltMode.Fallback2D, dlg2d.Mode)
-  Assert.False(dlg3d.IsVisible)
-  Assert.False(dlg2d.IsVisible)
+  Assert.Equal(MetroTiltMode.Fallback2D, dialog.Mode)
+  Assert.False(dialog.IsVisible)
 
-  // Open both dialogs: 3D attaches the shader, 2D has no shader.
-  open3d <- true
-  open2d <- true
+  // Open the dialog: the 2D mode attaches no shader.
+  isOpen <- true
   root.Rebuild()
   pumpFrames(host, 2)
 
-  Assert.True(dlg3d.IsVisible)
-  Assert.True(dlg3d.IsShaderAttached)
+  Assert.True(dialog.IsVisible)
+  Assert.False(dialog.IsShaderAttached)
 
-  Assert.True(dlg2d.IsVisible)
-  Assert.False(dlg2d.IsShaderAttached)
-
-  // Activating the primary action rebuilds the host without Rebuild() in handler.
+  // Activating the primary action rebuilds the host without Rebuild() in
+  // the handler.
   let buildsBefore = hostBuilds
-  dlg3d.Handle MetroContentDialogAction.Primary
+  dialog.Handle MetroContentDialogAction.Primary
   pumpFrames(host, 2)
 
   Assert.Equal(ValueSome MetroContentDialogAction.Primary, lastAction)
-  Assert.False(open3d)
+  Assert.False(isOpen)
   Assert.Equal(buildsBefore + 1, hostBuilds)
-  Assert.True(dlg3d.IsVisible)
-  Assert.True(dlg3d.IsShaderAttached)
 
-  // Dismissing the 2D dialog through Portal.OnDismiss also rebuilds the host.
-  let mutable portal2d: Portal = null
-  root.DuringBuild(host, fun () -> portal2d <- dlg2d.View :?> Portal)
-  let buildsBefore2d = hostBuilds
-  portal2d.OnDismiss.Invoke(PopupDismissReason.Escape)
+  // Dismissing the dialog through Portal.OnDismiss also rebuilds the host.
+  isOpen <- true
+  root.Rebuild()
+  pumpFrames(host, 2)
+
+  let mutable portal: Portal = null
+  root.DuringBuild(host, fun () -> portal <- dialog.View :?> Portal)
+  let buildsBeforeDismiss = hostBuilds
+  portal.OnDismiss.Invoke(PopupDismissReason.Escape)
   pumpFrames(host, 2)
   Assert.Equal(ValueSome MetroContentDialogAction.Dismiss, lastAction)
-  Assert.False(open2d)
-  Assert.Equal(buildsBefore2d + 1, hostBuilds)
-  Assert.True(dlg2d.IsVisible)
+  Assert.False(isOpen)
+  Assert.Equal(buildsBeforeDismiss + 1, hostBuilds)
 
-  // Reduced motion snaps closed immediately and detaches the 3D shader.
+  // Reduced motion snaps the dialog closed immediately.
   host.UpdatePreferences(
     PlatformPreferences(Theme = SystemTheme.Dark, ReducedMotion = Nullable true)
   )
 
   root.Rebuild()
   pumpFrames(host, 2)
-  Assert.False(dlg3d.IsVisible)
-  Assert.False(dlg3d.IsShaderAttached)
-  Assert.False(dlg2d.IsVisible)
+  Assert.False(dialog.IsVisible)
 
 [<Fact>]
 let ``MetroTilt keeps the child click per tile and removes handlers for a disabled child``
@@ -451,69 +333,47 @@ let ``MetroTilt keeps the child click per tile and removes handlers for a disabl
   =
   use host = createHost(900, 600)
   let mutable tapCount = 0
-  let mutable photosRef: MetroTiltCell voption = ValueNone
-  let mutable settingsRef: MetroTiltCell voption = ValueNone
-  let mutable disabledRef: MetroTiltCell voption = ValueNone
-
-  let photosFactory() =
-    let cell = MetroTilt.createWithEffect ValueNone
-    photosRef <- ValueSome cell
-    cell
-
-  let settingsFactory() =
-    let cell = MetroTilt.createWithEffect ValueNone
-    settingsRef <- ValueSome cell
-    cell
-
-  let disabledFactory() =
-    let cell = MetroTilt.createWithEffect ValueNone
-    disabledRef <- ValueSome cell
-    cell
+  // The host keeps each cell and mounts it with the input of each build.
+  let photosCell = MetroTilt.create()
+  let settingsCell = MetroTilt.create()
+  let disabledCell = MetroTilt.create()
 
   let root =
     CaptureCell.create(fun () ->
       Container(FlexDirection = FlexDirection.Row, Gap = Length.Pixels 8.0)
         .Children(
-          MetroTilt.mountWith(
+          Cell.Mount(
             "iso-photos",
             MetroTilt.defaults(
               MetroIconicTile.build(
-                {
-                  MetroIconicTile.defaults("Photos", "photo") with
-                      Size = MetroTileSize.Small
-                      AccentOverride = ValueSome(Color.Rgb(162, 0, 255))
-                },
-                fun () -> tapCount <- tapCount + 1
+                (fun () -> tapCount <- tapCount + 1),
+                "Photos",
+                "photo",
+                ?size = ValueSome MetroTileSize.Small,
+                ?accentOverride = ValueSome(Color.Rgb(162, 0, 255))
               )
             ),
-            photosFactory
+            fun () -> photosCell
           ),
-          MetroTilt.mountWith(
+          Cell.Mount(
             "iso-settings",
             MetroTilt.defaults(
               MetroIconicTile.build(
-                {
-                  MetroIconicTile.defaults("Settings", "settings") with
-                      Size = MetroTileSize.Small
-                      AccentOverride = ValueSome(Color.Rgb(100, 118, 135))
-                },
-                fun () -> tapCount <- tapCount + 1
+                (fun () -> tapCount <- tapCount + 1),
+                "Settings",
+                "settings",
+                ?size = ValueSome MetroTileSize.Small,
+                ?accentOverride = ValueSome(Color.Rgb(100, 118, 135))
               )
             ),
-            settingsFactory
+            fun () -> settingsCell
           ),
-          MetroTilt.mountWith(
+          Cell.Mount(
             "iso-disabled",
             MetroTilt.defaults(
-              MetroButton.build(
-                {
-                  MetroButton.defaults "Disabled" with
-                      Disabled = true
-                },
-                ignore
-              )
+              MetroButton.build(ignore, "Disabled", ?disabled = ValueSome true)
             ),
-            disabledFactory
+            fun () -> disabledCell
           )
         ))
 
@@ -521,10 +381,6 @@ let ``MetroTilt keeps the child click per tile and removes handlers for a disabl
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
-
-  let photosCell = photosRef.Value
-  let settingsCell = settingsRef.Value
-  let disabledCell = disabledRef.Value
 
   let mutable photosWrap: Container = null
   let mutable settingsWrap: Container = null
@@ -551,12 +407,8 @@ let ``MetroTilt keeps the child click per tile and removes handlers for a disabl
 let ``ReducedMotion tooltip still waits for DelayMs before showing``() =
   use host = createHost(500, 400)
 
-  let mutable tipRef: MetroTooltipCell voption = ValueNone
-
-  let factory() =
-    let cell = MetroTooltip.create()
-    tipRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let tip = MetroTooltip.create()
 
   let input = {
     MetroTooltip.defaults(Container(), "Delayed tip") with
@@ -564,7 +416,7 @@ let ``ReducedMotion tooltip still waits for DelayMs before showing``() =
   }
 
   let root =
-    CaptureCell.create(fun () -> MetroTooltip.mountWith("tip", input, factory))
+    CaptureCell.create(fun () -> Cell.Mount("tip", input, fun () -> tip))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
@@ -577,7 +429,6 @@ let ``ReducedMotion tooltip still waits for DelayMs before showing``() =
 
   pumpFrames(host, 2)
 
-  let tip = tipRef.Value
   Assert.False(tip.IsVisible)
 
   let mutable target: Container = null
@@ -605,82 +456,23 @@ let ``ReducedMotion tooltip still waits for DelayMs before showing``() =
   Assert.True(tip.IsVisible)
 
 [<Fact>]
-let ``MetroContentDialog 3D reopen mid-close stays visible with its shader``() =
-  use host = createHost(900, 600)
-  let effect = createSyntheticEffect()
-  let mutable isOpen = false
-  let mutable dialogRef: MetroContentDialogCell voption = ValueNone
-
-  let factory() =
-    let cell =
-      MetroContentDialog.createWithEffect(
-        ValueSome effect,
-        (fun _ -> isOpen <- false),
-        fun () -> MetroText.body "3D body"
-      )
-
-    dialogRef <- ValueSome cell
-    cell
-
-  let root =
-    CaptureCell.create(fun () ->
-      MetroContentDialog.mount(
-        "dlg-3d-reopen",
-        MetroContentDialog.defaults("3D Dialog", isOpen),
-        factory
-      ))
-
-  let window = Window(Root = root)
-  Metro.attach(window, darkConfig)
-  window.Attach(host) |> ignore
-  pumpFrames(host, 2)
-
-  let dlg = dialogRef.Value
-  Assert.False(dlg.IsVisible)
-
-  isOpen <- true
-  root.Rebuild()
-  pumpFrames(host, 25)
-  Assert.True(dlg.IsVisible)
-  Assert.Equal(MetroTiltMode.Perspective3D, dlg.Mode)
-  Assert.True(dlg.IsShaderAttached)
-
-  // Start closing, then reopen mid-close. The dialog stays visible and keeps
-  // its shader.
-  isOpen <- false
-  root.Rebuild()
-  pumpFrames(host, 10)
-  Assert.True(dlg.IsVisible)
-
-  isOpen <- true
-  root.Rebuild()
-  pumpFrames(host, 1)
-  Assert.True(dlg.IsVisible)
-  Assert.True(dlg.IsShaderAttached)
-
-[<Fact>]
 let ``MetroContentDialog 2D reopen mid-close stays visible``() =
   use host = createHost(900, 600)
   let mutable isOpen = false
-  let mutable dialogRef: MetroContentDialogCell voption = ValueNone
 
-  let factory() =
-    let cell =
-      MetroContentDialog.createWithEffect(
-        ValueNone,
-        (fun _ -> isOpen <- false),
-        fun () -> MetroText.body "2D body"
-      )
-
-    dialogRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let dialog =
+    MetroContentDialog.createCell(
+      (fun _ -> isOpen <- false),
+      fun () -> MetroText.body "2D body"
+    )
 
   let root =
     CaptureCell.create(fun () ->
-      MetroContentDialog.mount(
+      Cell.Mount(
         "dlg-2d-reopen",
         MetroContentDialog.defaults("2D Dialog", isOpen),
-        factory
+        fun () -> dialog
       ))
 
   let window = Window(Root = root)
@@ -688,7 +480,7 @@ let ``MetroContentDialog 2D reopen mid-close stays visible``() =
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
-  let dlg = dialogRef.Value
+  let dlg = dialog
   Assert.False(dlg.IsVisible)
 
   isOpen <- true

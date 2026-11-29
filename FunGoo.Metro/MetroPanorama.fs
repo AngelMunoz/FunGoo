@@ -202,7 +202,7 @@ module MetroPanorama =
         .Children(
           Container(TranslateAnim = state.TitleTranslate, FlexShrink = 0.0)
             .Children(
-              MetroText.build {
+              MetroText.create {
                 MetroText.defaults(titleText, MetroTextRole.Hero) with
                     Wrap = TextWrap.NoWrap
               }
@@ -323,18 +323,40 @@ module MetroPanorama =
     state.TitleTranslate <- cell.AnimateValue(PanoramaInternals.zeroPoint)
     cell
 
-  let create(renderSection: string -> Blob) : MetroPanoramaCell =
-    createInternal(ValueNone, renderSection)
-
-  let createWithBackground
-    (renderBackground: unit -> Blob, renderSection: string -> Blob)
+  let create
+    (renderBackground: (unit -> Blob) voption, renderSection: string -> Blob)
     : MetroPanoramaCell =
-    createInternal(ValueSome renderBackground, renderSection)
+    createInternal(renderBackground, renderSection)
 
-  let createFactory(renderSection: string -> Blob) : unit -> MetroPanoramaCell =
-    fun () -> create renderSection
 
-  let mount
-    (key: string, input: MetroPanoramaInput, factory: unit -> MetroPanoramaCell)
-    : Blob =
-    Cell.Mount<MetroPanoramaInput, MetroPanoramaCell>(key, input, factory)
+[<Sealed; AbstractClass>]
+type MetroPanorama =
+  static member inline mount
+    (
+      key: string,
+      [<InlineIfLambda>] renderSection: string -> Blob,
+      title: string,
+      sections: MetroPanoramaSection array,
+      [<Struct>] ?backgroundParallax: float,
+      [<Struct>] ?titleParallax: float,
+      [<Struct>] ?sectionGap: float,
+      ?accessibilityName: string,
+      ?renderBackground: (unit -> Blob)
+    ) : Blob =
+    let props = {
+      MetroPanorama.defaults(title, sections) with
+          BackgroundParallax = ValueOption.defaultValue 0.15 backgroundParallax
+          TitleParallax = ValueOption.defaultValue 0.35 titleParallax
+          SectionGap = ValueOption.defaultValue 28.0 sectionGap
+          AccessibilityName = accessibilityName |> Option.toValueOption
+    }
+
+    Cell.Mount(
+      key,
+      props,
+      fun () ->
+        MetroPanorama.create(
+          renderBackground |> Option.toValueOption,
+          renderSection
+        )
+    )

@@ -51,17 +51,16 @@ let flightTarget(state: DemoState, theme: MetroTheme) : Blob =
     OpacityAnim = state.Opacity
   )
     .Children(
-      MetroText.build {
-        MetroText.defaults("Shared Element", MetroTextRole.Subtitle) with
-            Tone = MetroTextTone.OnAccent
-      },
-      MetroText.build {
-        MetroText.defaults(
-          "Continuum exponential ease-out",
-          MetroTextRole.Caption
-        ) with
-            Tone = MetroTextTone.OnAccent
-      }
+      MetroText.build(
+        "Shared Element",
+        MetroTextRole.Subtitle,
+        tone = MetroTextTone.OnAccent
+      ),
+      MetroText.build(
+        "Continuum exponential ease-out",
+        MetroTextRole.Caption,
+        tone = MetroTextTone.OnAccent
+      )
     )
 
 let view(state: DemoState) : Blob =

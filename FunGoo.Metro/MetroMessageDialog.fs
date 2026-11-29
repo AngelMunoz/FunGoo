@@ -113,9 +113,9 @@ module MessageDialogInternals =
       }
 
       let btn =
-        MetroButton.build(
+        MetroButton.create(
           btnProps,
-          fun () -> onResult(MetroMessageDialogResult.CommandInvoked cmdId)
+          (fun () -> onResult(MetroMessageDialogResult.CommandInvoked cmdId))
         )
 
       btn.Key <- $"msg-dialog-cmd-{cmdId}"
@@ -271,19 +271,7 @@ module MetroMessageDialog =
     Animation = MetroAnimation.Default
   }
 
-  let buildContent
-    (props: MetroMessageDialogProps, onResult: MetroMessageDialogResult -> unit)
-    : struct (Blob * Blob) =
-    MessageDialogInternals.buildContent(
-      {
-        Props = props
-        Scale = ValueNone
-        Backdrop = ValueNone
-      },
-      onResult
-    )
-
-  let build
+  let create
     (props: MetroMessageDialogProps, onResult: MetroMessageDialogResult -> unit)
     : Blob =
     if not props.Open then
@@ -441,7 +429,7 @@ module MetroMessageDialog =
     else
       ValueSome(Metro.readWindow(host).ReducedMotion)
 
-  let create
+  let createCell
     (onResult: MetroMessageDialogResult -> unit)
     : MetroMessageDialogCell =
     let state = initialState()
@@ -461,7 +449,6 @@ module MetroMessageDialog =
     let cell = {
       new MetroMessageDialogCell() with
         override _.IsVisible = isVisible state
-
 
         override _.View = view context
         override _.Handle(result) = raiseResult result
@@ -488,19 +475,54 @@ module MetroMessageDialog =
     self <- ValueSome cell
     cell
 
-  let createFactory
-    (onResult: MetroMessageDialogResult -> unit)
-    : unit -> MetroMessageDialogCell =
-    fun () -> create onResult
 
-  let mount
+[<Sealed; AbstractClass>]
+type MetroMessageDialog =
+  static member inline build
+    (
+      [<InlineIfLambda>] onResult: MetroMessageDialogResult -> unit,
+      message: string,
+      isOpen: bool,
+      ?commands: MetroDialogCommand array,
+      [<Struct>] ?dismissible: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation,
+      ?title: string
+    ) : Blob =
+    let baseProps = MetroMessageDialog.defaults(ValueNone, message, isOpen)
+
+    let props = {
+      baseProps with
+          Title = title |> Option.toValueOption
+          Commands = Option.defaultValue baseProps.Commands commands
+          Dismissible = ValueOption.defaultValue true dismissible
+          AccessibilityName = accessibilityName |> Option.toValueOption
+          Animation = ValueOption.defaultValue MetroAnimation.Default animation
+    }
+
+    MetroMessageDialog.create(props, onResult)
+
+  static member inline mount
     (
       key: string,
-      input: MetroMessageDialogProps,
-      factory: unit -> MetroMessageDialogCell
+      [<InlineIfLambda>] onResult: MetroMessageDialogResult -> unit,
+      message: string,
+      isOpen: bool,
+      ?commands: MetroDialogCommand array,
+      [<Struct>] ?dismissible: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation,
+      ?title: string
     ) : Blob =
-    Cell.Mount<MetroMessageDialogProps, MetroMessageDialogCell>(
-      key,
-      input,
-      factory
-    )
+    let baseProps = MetroMessageDialog.defaults(ValueNone, message, isOpen)
+
+    let props = {
+      baseProps with
+          Title = title |> Option.toValueOption
+          Commands = Option.defaultValue baseProps.Commands commands
+          Dismissible = ValueOption.defaultValue true dismissible
+          AccessibilityName = accessibilityName |> Option.toValueOption
+          Animation = ValueOption.defaultValue MetroAnimation.Default animation
+    }
+
+    Cell.Mount(key, props, fun () -> MetroMessageDialog.createCell(onResult))

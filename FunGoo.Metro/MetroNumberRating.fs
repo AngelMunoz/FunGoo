@@ -79,6 +79,38 @@ module MetroNumberBox =
           mountWidget(key, props)
     }
 
+
+
+
+[<Sealed; AbstractClass>]
+type MetroNumberBox =
+
+  static member inline mount
+    (
+      [<InlineIfLambda>] onChange: float -> unit,
+      key: string,
+      value: float,
+      [<Struct>] ?minimum: float,
+      [<Struct>] ?maximum: float,
+      [<Struct>] ?step: float,
+      ?label: string,
+      [<Struct>] ?disabled: bool,
+      [<Struct>] ?readOnly: bool,
+      [<Struct>] ?width: Length
+    ) : Blob =
+    let props = {
+      MetroNumberBox.defaults value with
+          Minimum = minimum
+          Maximum = maximum
+          Step = step
+          Label = label |> Option.toValueOption
+          Disabled = ValueOption.defaultValue false disabled
+          ReadOnly = ValueOption.defaultValue false readOnly
+          Width = width
+    }
+
+    Cell.Mount(key, props, fun () -> MetroNumberBox.create(onChange))
+
 [<Struct; NoComparison>]
 type MetroRatingProps = {
   Value: float
@@ -147,3 +179,30 @@ module MetroRating =
         override _.Mount(key: string, props: MetroRatingProps) : Blob =
           mountWidget(key, props)
     }
+
+
+
+[<Sealed; AbstractClass>]
+type MetroRating =
+
+  static member inline mount
+    (
+      [<InlineIfLambda>] onChange: float -> unit,
+      key: string,
+      value: float,
+      [<Struct>] ?maximum: int,
+      [<Struct>] ?step: float,
+      ?accessibilityName: string,
+      [<Struct>] ?readOnly: bool,
+      [<Struct>] ?disabled: bool
+    ) : Blob =
+    let props = {
+      MetroRating.defaults value with
+          Maximum = ValueOption.defaultValue 5 maximum
+          Step = ValueOption.defaultValue 1.0 step
+          AccessibilityName = accessibilityName |> Option.toValueOption
+          ReadOnly = ValueOption.defaultValue false readOnly
+          Disabled = ValueOption.defaultValue false disabled
+    }
+
+    Cell.Mount(key, props, fun () -> MetroRating.create(onChange))

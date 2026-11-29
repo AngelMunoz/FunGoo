@@ -351,19 +351,26 @@ module MetroSemanticZoom =
     self <- ValueSome cell
     cell
 
-  let createFactory
-    (onEvent: MetroSemanticZoomEvent -> unit, render: bool -> Blob)
-    : unit -> MetroSemanticZoomCell =
-    fun () -> create(onEvent, render)
-
-  let mount
+[<Sealed; AbstractClass>]
+type MetroSemanticZoom =
+  static member inline mount
     (
       key: string,
-      input: MetroSemanticZoomInput,
-      factory: unit -> MetroSemanticZoomCell
+      [<InlineIfLambda>] onEvent: (MetroSemanticZoomEvent -> unit),
+      [<InlineIfLambda>] render: (bool -> Blob),
+      isZoomedOut: bool,
+      [<Struct>] ?showToggleButton: bool,
+      ?accessibilityName: string,
+      [<Struct>] ?animation: MetroAnimation
     ) : Blob =
     Cell.Mount<MetroSemanticZoomInput, MetroSemanticZoomCell>(
       key,
-      input,
-      factory
+      {
+        MetroSemanticZoom.defaults(isZoomedOut) with
+            ShowToggleButton = ValueOption.defaultValue true showToggleButton
+            AccessibilityName = accessibilityName |> Option.toValueOption
+            Animation =
+              ValueOption.defaultValue MetroAnimation.Default animation
+      },
+      fun () -> MetroSemanticZoom.create(onEvent, render)
     )

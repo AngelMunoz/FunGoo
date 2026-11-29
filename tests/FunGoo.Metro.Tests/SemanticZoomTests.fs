@@ -18,12 +18,8 @@ let ``MetroSemanticZoom shows one view and a zoom toggle``() =
 
   let mutable isZoomedOut = false
   let mutable showToggle = true
-  let mutable cellRef: MetroSemanticZoomCell voption = ValueNone
-
-  let factory() : MetroSemanticZoomCell =
-    let cell = MetroSemanticZoom.create(events.Add, render)
-    cellRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let cell = MetroSemanticZoom.create(events.Add, render)
 
   let input() : MetroSemanticZoomInput = {
     MetroSemanticZoom.defaults isZoomedOut with
@@ -32,8 +28,7 @@ let ``MetroSemanticZoom shows one view and a zoom toggle``() =
   }
 
   let root =
-    CaptureCell.create(fun () ->
-      MetroSemanticZoom.mount("zoom", input(), factory))
+    CaptureCell.create(fun () -> Cell.Mount("zoom", input(), fun () -> cell))
 
   use host = createHost(800, 600)
   let window = Window(Root = root)
@@ -45,7 +40,7 @@ let ``MetroSemanticZoom shows one view and a zoom toggle``() =
   let mutable tree: Blob = null
 
   let view() : Blob =
-    root.DuringBuild(host, fun () -> tree <- cellRef.Value.View)
+    root.DuringBuild(host, fun () -> tree <- cell.View)
     tree
 
   // Zoomed in: the detail view and a toggle that offers to zoom out.
@@ -94,7 +89,6 @@ let ``MetroSemanticZoom shows one view and a zoom toggle``() =
 [<Fact>]
 let ``MetroSemanticZoomCell zooms on request and honors reduced motion``() =
   let mutable zoomedOut = false
-  let mutable zoomRef: MetroSemanticZoomCell voption = ValueNone
   let events = ResizeArray<MetroSemanticZoomEvent>()
 
   // The handler writes the state only. The zoom cell gives each zoom
@@ -106,18 +100,12 @@ let ``MetroSemanticZoomCell zooms on request and honors reduced motion``() =
   let render(isZoomedOut: bool) : Blob =
     Container(Key = (if isZoomedOut then "overview" else "detail"))
 
-  let factory() : MetroSemanticZoomCell =
-    let cell = MetroSemanticZoom.create(onEvent, render)
-    zoomRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let cell = MetroSemanticZoom.create(onEvent, render)
 
   let root =
     CaptureCell.create(fun () ->
-      MetroSemanticZoom.mount(
-        "zoom",
-        MetroSemanticZoom.defaults zoomedOut,
-        factory
-      ))
+      Cell.Mount("zoom", MetroSemanticZoom.defaults zoomedOut, fun () -> cell))
 
   use host = createHost(800, 600)
   let window = Window(Root = root)
@@ -125,7 +113,6 @@ let ``MetroSemanticZoomCell zooms on request and honors reduced motion``() =
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
-  let cell = zoomRef.Value
   Assert.False(cell.IsZoomedOut)
 
   let mutable tree: Blob = null
@@ -190,7 +177,6 @@ let ``A tile of a zoom view belongs to the zoom cell so the host rebuilds itself
   let mutable hostZoomedOut = false
   let mutable hostRebuildsItself = false
   let mutable hostRef: CaptureCell voption = ValueNone
-  let mutable zoomRef: MetroSemanticZoomCell voption = ValueNone
   let mutable lastTile: Blob = null
 
   // The handler writes the state only. The zoom cell gives each zoom request
@@ -214,17 +200,15 @@ let ``A tile of a zoom view belongs to the zoom cell so the host rebuilds itself
     lastTile <- tile
     tile
 
-  let factory() : MetroSemanticZoomCell =
-    let cell = MetroSemanticZoom.create(onEvent, render)
-    zoomRef <- ValueSome cell
-    cell
+  // The host keeps the cell and mounts it with the input of each build.
+  let cell = MetroSemanticZoom.create(onEvent, render)
 
   let host =
     CaptureCell.create(fun () ->
-      MetroSemanticZoom.mount(
+      Cell.Mount(
         "zoom",
         MetroSemanticZoom.defaults hostZoomedOut,
-        factory
+        fun () -> cell
       ))
 
   hostRef <- ValueSome host
@@ -235,7 +219,6 @@ let ``A tile of a zoom view belongs to the zoom cell so the host rebuilds itself
   window.Attach(windowHost) |> ignore
   pumpFrames(windowHost, 2)
 
-  let cell = zoomRef.Value
   cell.Handle(MetroSemanticZoomEvent.ZoomOut)
   pumpFrames(windowHost, 1)
   Assert.True(cell.IsZoomedOut)

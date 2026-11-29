@@ -1,5 +1,6 @@
 module MetroGallery.Pages.NavigatePage
 
+open System
 open Goo
 open Goo.Widgets.Navigation
 open FunGoo.Children
@@ -123,18 +124,22 @@ type NavigateState = {
   mutable ExpanderOpen: bool
   mutable GridOrientation: MetroWrapOrientation
   mutable ViewboxStretch: MetroStretch
-  mutable LastTabInput: TabBarInput
-  mutable LastBreadcrumbInput: BreadcrumbInput
+  mutable PanoramaRef: MetroPanoramaCell voption
+  mutable ViewboxRef: MetroViewboxCell voption
+  mutable TabRef: MetroTabViewCell voption
+  mutable BreadcrumbRef: MetroBreadcrumbCell voption
   mutable LastAction: string
   mutable Builds: int
 }
 
+/// The factories of the panorama cell and of the responsive viewbox cell.
+/// Goo disposes a cell when this page unmounts, so each mount makes a fresh
+/// cell. `create` makes each factory once.
 type NavigateFactories = {
-  Pivot: unit -> MetroPivotCell
-  SplitView: unit -> MetroSplitViewCell
   Panorama: unit -> MetroPanoramaCell
-  TabView: IMetroTabViewFactory
-  Breadcrumb: IMetroBreadcrumbFactory
+  Viewbox: unit -> MetroViewboxCell
+  TabView: unit -> MetroTabViewCell
+  Breadcrumb: unit -> MetroBreadcrumbCell
 }
 
 /// The navigate page. The headless check of the gallery reads the move and
@@ -143,17 +148,21 @@ type NavigateFactories = {
 type NavigatePageCell() =
   inherit Cell()
 
-  /// The mounted split view.
-  abstract SplitView: MetroSplitViewCell voption
-
   /// The mounted panorama.
   abstract Panorama: MetroPanoramaCell voption
 
-  /// Widget input of the tab view.
-  abstract TabBarInput: TabBarInput
+  /// The mounted document tab view cell. The headless check gives events to
+  /// it.
+  abstract TabCell: MetroTabViewCell voption
 
-  /// Widget input of the breadcrumb bar.
-  abstract BreadcrumbInput: BreadcrumbInput
+  /// The delegate of the tab view events, for the headless check.
+  abstract TabHandler: Action<MetroTabViewEvent>
+
+  /// The mounted breadcrumb bar cell. The headless check gives events to it.
+  abstract BreadcrumbCell: MetroBreadcrumbCell voption
+
+  /// The delegate of the breadcrumb events, for the headless check.
+  abstract BreadcrumbHandler: Action<string>
 
   /// Identifier of the active document tab.
   abstract ActiveSubTab: string
@@ -274,7 +283,7 @@ let buildPanoramaSection(secId: string) : Blob =
   :> Blob
 
 /// The pivot demo of the move section: the shell frame at glance size.
-let pivotBlock(state: NavigateState, factories: NavigateFactories) : Blob =
+let pivotBlock(state: NavigateState) : Blob =
   block(
     "pivot",
     Container(
@@ -286,19 +295,31 @@ let pivotBlock(state: NavigateState, factories: NavigateFactories) : Blob =
       .Children(
         MetroPivot.mount(
           "navigate-pivot-demo",
-          MetroPivot.defaults(Content.pivotItems, state.PivotSelected),
-          factories.Pivot
+          (fun id ->
+            state.PivotSelected <- id
+            state.LastAction <- $"Pivot: {id}"),
+          (fun tabId -> MetroText.body(Content.pivotTextOf tabId) :> Blob),
+          Content.pivotItems,
+          state.PivotSelected
         )
       )
   )
+
+/// Applies one selection of the breadcrumb bar. The bar keeps the crumbs
+/// up to the selected one.
+let breadcrumbSelect(state: NavigateState) : string -> unit =
+  fun id ->
+    let idxOpt = state.Crumbs |> Array.tryFindIndex(fun c -> c.Id = id)
+
+    idxOpt
+    |> Option.iter(fun idx ->
+      state.Crumbs <- state.Crumbs[0..idx]
+      state.LastAction <- $"Breadcrumb: {id}")
 
 /// The breadcrumb and app bar strip of the move section.
 let stripBlock(state: NavigateState, factories: NavigateFactories) : Blob =
   let theme = Metro.read()
   let p = theme.Palette
-
-  let crumbProps = MetroBreadcrumbBar.defaults state.Crumbs
-  state.LastBreadcrumbInput <- factories.Breadcrumb.CreateInput crumbProps
 
   block(
     "breadcrumb & app bar",
@@ -314,7 +335,12 @@ let stripBlock(state: NavigateState, factories: NavigateFactories) : Blob =
       .Children(
         Container(FlexGrow = 1.0, MinWidth = Length.Pixels 0.0)
           .Children(
-            factories.Breadcrumb.Mount("gallery-breadcrumb", crumbProps)
+            // The headless check gives events to the breadcrumb cell.
+            Cell.Mount(
+              "gallery-breadcrumb",
+              MetroBreadcrumbBar.defaults state.Crumbs,
+              factories.Breadcrumb
+            )
           ),
         Container(
           FlexDirection = FlexDirection.Row,
@@ -324,55 +350,71 @@ let stripBlock(state: NavigateState, factories: NavigateFactories) : Blob =
         )
           .Children(
             MetroAppBarButton.build(
-              MetroAppBarButton.defaults("Play", "play_arrow"),
-              fun () -> state.LastAction <- "AppBar: Play"
+              (fun () -> state.LastAction <- "AppBar: Play"),
+              "Play",
+              "play_arrow"
             ),
             MetroAppBarButton.build(
-              MetroAppBarButton.compact("Skip", "skip_next"),
-              fun () -> state.LastAction <- "AppBar: Skip"
+              (fun () -> state.LastAction <- "AppBar: Skip"),
+              "Skip",
+              "skip_next",
+              compact = true
             ),
             MetroAppBarSeparator.standard(),
             MetroAppBarToggleButton.build(
-              MetroAppBarToggleButton.defaults(
-                "Pin",
-                "push_pin",
-                state.PinChecked
-              ),
-              fun next ->
+              (fun next ->
                 state.PinChecked <- next
-                state.LastAction <- $"Pin toggled: {next}"
+                state.LastAction <- $"Pin toggled: {next}"),
+              "Pin",
+              "push_pin",
+              state.PinChecked
             ),
             MetroAppBarToggleButton.build(
-              MetroAppBarToggleButton.defaults(
-                "Shuffle",
-                "shuffle",
-                state.ShuffleChecked
-              ),
-              fun next ->
+              (fun next ->
                 state.ShuffleChecked <- next
-                state.LastAction <- $"Shuffle toggled: {next}"
+                state.LastAction <- $"Shuffle toggled: {next}"),
+              "Shuffle",
+              "shuffle",
+              state.ShuffleChecked
             )
           )
       )
   )
 
+/// Applies one event of the document tab view to the page state.
+let tabViewEvent(state: NavigateState) : MetroTabViewEvent -> unit =
+  function
+  | MetroTabViewEvent.Selected id ->
+    state.ActiveSubTab <- id
+    state.LastAction <- $"Tab selected: {id}"
+  | MetroTabViewEvent.Closed id ->
+    let remaining = state.Tabs |> Array.filter(fun t -> t.Id <> id)
+
+    if remaining.Length > 0 then
+      state.Tabs <- remaining
+
+      if state.ActiveSubTab = id then
+        state.ActiveSubTab <- remaining[remaining.Length - 1].Id
+
+      state.LastAction <- $"Tab closed: {id}"
+  | MetroTabViewEvent.AddRequested ->
+    let n = state.NextTabSeq
+    state.NextTabSeq <- n + 1
+    let id = $"tab-{n}"
+
+    state.Tabs <-
+      Array.append state.Tabs [| MetroTabView.item(id, $"Tab {n}") |]
+
+    state.ActiveSubTab <- id
+    state.LastAction <- $"Tab added: {id}"
+
 /// The split view and tab view content of the move section.
-let splitContent(state: NavigateState, factories: NavigateFactories) : Blob =
-  let tabProps = {
-    MetroTabView.defaults(state.Tabs, state.ActiveSubTab) with
-        ShowAddButton = true
-  }
-
-  state.LastTabInput <- factories.TabView.CreateInput tabProps
-
-  let splitInput = {
-    MetroSplitView.defaults state.SplitOpen with
-        DisplayMode = state.SplitMode
-        PanePlacement = state.SplitPlacement
-        OpenPaneLength = 180.0
-        CompactPaneLength = 44.0
-  }
-
+let splitContent
+  (
+    state: NavigateState,
+    factories: NavigateFactories,
+    onSelectSplitNav: string -> unit
+  ) : Blob =
   Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 12.0)
     .Children(
       Container(
@@ -416,16 +458,26 @@ let splitContent(state: NavigateState, factories: NavigateFactories) : Blob =
         .Children(
           MetroSplitView.mount(
             "gallery-split-view",
-            splitInput,
-            factories.SplitView
+            (fun isOpen ->
+              state.SplitOpen <- isOpen
+              state.LastAction <- $"SplitView open: {isOpen}"),
+            (fun () -> buildSplitPane(state, onSelectSplitNav)),
+            (fun () -> buildSplitContent state),
+            state.SplitOpen,
+            displayMode = state.SplitMode,
+            panePlacement = state.SplitPlacement,
+            openPaneLength = 180.0,
+            compactPaneLength = 44.0
           )
         ),
-      factories.TabView.Build(
+      // The headless check gives events to the tab view cell.
+      Cell.Mount(
         "gallery-tab-view",
-        tabProps,
-        fun selectedId ->
-          MetroText.body
-            $"Active document tab: '{selectedId}' ({state.Tabs.Length} open tabs)."
+        {
+          MetroTabView.defaults(state.Tabs, state.ActiveSubTab) with
+              ShowAddButton = true
+        },
+        factories.TabView
       )
     )
 
@@ -441,7 +493,9 @@ let panoramaContent(factories: NavigateFactories) : Blob =
     BackgroundColor = theme.Palette.BackgroundAlt
   )
     .Children(
-      MetroPanorama.mount(
+      // The headless check reads the scroll handle of the cell, so the
+      // mount gives the cell of the current mount to Goo.
+      Cell.Mount(
         "gallery-panorama",
         MetroPanorama.defaults("zune media", Content.panoramaSections),
         factories.Panorama
@@ -503,7 +557,7 @@ let rampTile(roleName: string, role: MetroTextRole) : Blob =
     Gap = Length.Pixels 4.0
   )
     .Children(
-      MetroText.build(MetroText.defaults("Ag", role)),
+      MetroText.build("Ag", role),
       MetroText.caption $"{roleName} · {px}"
     )
   :> Blob
@@ -550,29 +604,23 @@ let chip(label: string) : Blob =
   let theme = Metro.read()
 
   MetroBorder.build(
-    {
-      MetroBorder.defaults() with
-          Thickness = Edges(Length.Pixels 1.0)
-          BorderColor = ValueSome theme.Palette.Border
-          Background = ValueSome theme.Palette.BackgroundAlt
-          Padding = Edges(Length.Pixels 4.0, Length.Pixels 10.0)
-    },
-    MetroText.caption label
+    MetroText.caption label,
+    thickness = Edges(Length.Pixels 1.0),
+    borderColor = theme.Palette.Border,
+    background = theme.Palette.BackgroundAlt,
+    padding = Edges(Length.Pixels 4.0, Length.Pixels 10.0)
   )
 
 let chipRounded(label: string) : Blob =
   let theme = Metro.read()
 
   MetroBorder.build(
-    {
-      MetroBorder.defaults() with
-          Thickness = Edges(Length.Pixels 1.0)
-          BorderColor = ValueSome theme.Palette.Border
-          Background = ValueSome theme.Palette.BackgroundAlt
-          Padding = Edges(Length.Pixels 4.0, Length.Pixels 10.0)
-          CornerRadius = 8.0
-    },
-    MetroText.caption label
+    MetroText.caption label,
+    thickness = Edges(Length.Pixels 1.0),
+    borderColor = theme.Palette.Border,
+    background = theme.Palette.BackgroundAlt,
+    padding = Edges(Length.Pixels 4.0, Length.Pixels 10.0),
+    cornerRadius = 8.0
   )
 
 // The natural 200x48 stamp that both viewboxes scale. A plain function, so
@@ -586,10 +634,11 @@ let viewboxStamp() : Blob =
     JustifyContent = JustifyContent.Center
   )
     .Children(
-      MetroText.build {
-        MetroText.defaults("METRO VIEWBOX", MetroTextRole.Subtitle) with
-            Wrap = TextWrap.NoWrap
-      }
+      MetroText.build(
+        "METRO VIEWBOX",
+        MetroTextRole.Subtitle,
+        wrap = TextWrap.NoWrap
+      )
     )
   :> Blob
 
@@ -603,52 +652,50 @@ let primitivesCol(state: NavigateState) : Blob =
       Gap = Length.Pixels 14.0
     )
       .Children(
-        MetroIcon.build(MetroIcon.sized("explore", MetroIconSize.Small)),
-        MetroIcon.build(MetroIcon.sized("bolt", MetroIconSize.Normal)),
-        MetroIcon.build {
-          MetroIcon.sized("verified", MetroIconSize.Large) with
-              Tone = MetroTextTone.Accent
-        },
-        MetroIcon.build(MetroIcon.sized("auto_awesome", MetroIconSize.XLarge)),
-        MetroPersonPicture.build {
-          MetroPersonPicture.defaults "Ada Lovelace" with
-              AvatarSize = MetroAvatarSize.Small
-              Presence = MetroPresence.Available
-        },
-        MetroPersonPicture.build {
-          MetroPersonPicture.defaults "Grace Hopper" with
-              AvatarSize = MetroAvatarSize.Normal
-              Presence = MetroPresence.Busy
-              AccentOverride = ValueSome(Color.Rgb(216, 0, 115))
-        },
-        MetroPersonPicture.build {
-          MetroPersonPicture.defaults "Alan Turing" with
-              AvatarSize = MetroAvatarSize.Large
-              Presence = MetroPresence.Away
-              AccentOverride = ValueSome(Color.Rgb(0, 163, 0))
-        },
-        MetroImage.build {
-          MetroImage.defaults(
-            ValueSome(Assets.sampleBitmap :> ImageSourceProvider)
-          ) with
-              Width = ValueSome(Length.Pixels 64.0)
-              Height = ValueSome(Length.Pixels 64.0)
-              Bordered = true
-              AccessibilityLabel = ValueSome "Metro mosaic sample"
-        },
-        MetroImage.build {
-          MetroImage.defaults ValueNone with
-              Width = ValueSome(Length.Pixels 64.0)
-              Height = ValueSome(Length.Pixels 64.0)
-              Bordered = true
-              Placeholder = ValueSome(MetroIcon.named "image")
-              Fallback = ValueSome(MetroIcon.named "broken_image")
-        }
+        MetroIcon.build("explore", size = MetroIconSize.Small),
+        MetroIcon.build("bolt", size = MetroIconSize.Normal),
+        MetroIcon.build(
+          "verified",
+          size = MetroIconSize.Large,
+          tone = MetroTextTone.Accent
+        ),
+        MetroIcon.build("auto_awesome", size = MetroIconSize.XLarge),
+        MetroPersonPicture.build(
+          "Ada Lovelace",
+          avatarSize = MetroAvatarSize.Small,
+          presence = MetroPresence.Available
+        ),
+        MetroPersonPicture.build(
+          "Grace Hopper",
+          avatarSize = MetroAvatarSize.Normal,
+          presence = MetroPresence.Busy,
+          accentOverride = Color.Rgb(216, 0, 115)
+        ),
+        MetroPersonPicture.build(
+          "Alan Turing",
+          avatarSize = MetroAvatarSize.Large,
+          presence = MetroPresence.Away,
+          accentOverride = Color.Rgb(0, 163, 0)
+        ),
+        MetroImage.build(
+          (Assets.sampleBitmap :> ImageSourceProvider),
+          width = Length.Pixels 64.0,
+          height = Length.Pixels 64.0,
+          bordered = true,
+          accessibilityLabel = "Metro mosaic sample"
+        ),
+        MetroImage.build(
+          width = Length.Pixels 64.0,
+          height = Length.Pixels 64.0,
+          bordered = true,
+          placeholder = MetroIcon.named "image",
+          fallback = MetroIcon.named "broken_image"
+        )
       )
 
   let richBlock =
     MetroRichTextBlock.build(
-      MetroRichTextBlock.defaults [|
+      [|
         MetroRichTextBlock.bold "Fierce reduction: "
         MetroRichTextBlock.plain "combine "
         MetroRichTextBlock.italic "expressive typography"
@@ -662,15 +709,14 @@ let primitivesCol(state: NavigateState) : Blob =
 
   let expander =
     MetroExpander.build(
-      MetroExpander.defaults(
-        "Metro Design Metadata (Expander)",
-        state.ExpanderOpen
-      ),
+      (MetroText.secondary
+        "Sharp 0 px disclosure container preserving mounted child state while collapsed."
+      :> Blob),
       (fun next ->
         state.ExpanderOpen <- next
         state.LastAction <- $"Expander expanded: {next}"),
-      MetroText.secondary
-        "Sharp 0 px disclosure container preserving mounted child state while collapsed."
+      "Metro Design Metadata (Expander)",
+      state.ExpanderOpen
     )
 
   column(
@@ -687,9 +733,7 @@ let primitivesCol(state: NavigateState) : Blob =
   )
 
 /// The layout column of the arrange section.
-let layoutCol
-  (state: NavigateState, viewboxFactory: unit -> MetroViewboxCell)
-  : Blob =
+let layoutCol(state: NavigateState, factories: NavigateFactories) : Blob =
   let gridItems =
     Assets.gridColors
     |> Array.mapi(fun idx (lbl, col) ->
@@ -703,10 +747,11 @@ let layoutCol
         BackgroundColor = col
       )
         .Children(
-          MetroText.build {
-            MetroText.defaults(lbl, MetroTextRole.Caption) with
-                Tone = MetroTextTone.Custom(Color.Rgb(255, 255, 255))
-          }
+          MetroText.build(
+            lbl,
+            MetroTextRole.Caption,
+            tone = MetroTextTone.Custom(Color.Rgb(255, 255, 255))
+          )
         )
       :> Blob)
 
@@ -724,15 +769,16 @@ let layoutCol
 
   let viewboxBox =
     MetroViewbox.build(
-      {
-        MetroViewbox.defaults(LayoutSize(260.0, 76.0), LayoutSize(200.0, 48.0)) with
-            Stretch = state.ViewboxStretch
-      },
-      viewboxStamp()
+      viewboxStamp(),
+      viewportSize = LayoutSize(260.0, 76.0),
+      contentSize = LayoutSize(200.0, 48.0),
+      stretch = state.ViewboxStretch
     )
 
+  // The headless check reads the scale of the cell, so the mount gives the
+  // cell of the current mount to Goo.
   let responsiveViewbox =
-    MetroViewbox.mount(
+    Cell.Mount(
       "navigate-viewbox-responsive",
       {
         MetroViewbox.inputDefaults(LayoutSize(200.0, 48.0)) with
@@ -740,7 +786,7 @@ let layoutCol
             Width = Length.Pixels 260.0
             Height = Length.Pixels 76.0
       },
-      viewboxFactory
+      factories.Viewbox
     )
 
   column(
@@ -784,10 +830,9 @@ let layoutCol
                 state.LastAction <- "Viewbox: None"
             )
           ),
-        MetroVariableSizedWrapGrid.build(gridArgs, gridItems),
+        MetroVariableSizedWrapGrid.buildWith(gridArgs, gridItems),
         MetroText.caption "WRAP PANEL",
         MetroWrapPanel.build(
-          MetroWrapPanel.defaults(),
           [|
             chip " SHARP 0 PX "
             chip " TYPOGRAPHY "
@@ -805,16 +850,18 @@ let layoutCol
 
 /// The tree of the page: the page title, the move section, then the
 /// arrange section. The controls keep their sizes, order, and demo data.
+/// <paramref name="onSelectSplitNav"/> applies one navigation item of the
+/// split view pane.
 let view
   (
     state: NavigateState,
     factories: NavigateFactories,
-    viewboxFactory: unit -> MetroViewboxCell
+    onSelectSplitNav: string -> unit
   ) : Blob =
   state.Builds <- state.Builds + 1
 
+  // The page scrolls vertically only.
   MetroScrollViewer.build(
-    MetroScrollViewer.vertical(),
     Container(
       FlexDirection = FlexDirection.Column,
       Width = Length.Percent 100.0,
@@ -830,7 +877,7 @@ let view
       .Children(
         MetroText.title "navigate",
         MetroText.header "move",
-        pivotBlock(state, factories),
+        pivotBlock state,
         stripBlock(state, factories),
         Container(
           FlexDirection = FlexDirection.Row,
@@ -839,7 +886,10 @@ let view
           Gap = Length.Pixels 28.0
         )
           .Children(
-            column("split view & tab view", splitContent(state, factories)),
+            column(
+              "split view & tab view",
+              splitContent(state, factories, onSelectSplitNav)
+            ),
             column("panorama parallax", panoramaContent factories)
           ),
         MetroText.header "arrange",
@@ -850,9 +900,10 @@ let view
           FlexShrink = 0.0,
           Gap = Length.Pixels 32.0
         )
-          .Children(primitivesCol state, layoutCol(state, viewboxFactory)),
+          .Children(primitivesCol state, layoutCol(state, factories)),
         MetroText.caption state.LastAction
-      )
+      ),
+    horizontalMode = MetroScrollMode.Disabled
   )
 
 /// Creates the navigate page. The page owns the move and the arrange state.
@@ -871,16 +922,15 @@ let create() : NavigatePageCell =
     ExpanderOpen = true
     GridOrientation = MetroWrapOrientation.Horizontal
     ViewboxStretch = MetroStretch.Uniform
-    LastTabInput = Unchecked.defaultof<TabBarInput>
-    LastBreadcrumbInput = Unchecked.defaultof<BreadcrumbInput>
+    PanoramaRef = ValueNone
+    ViewboxRef = ValueNone
+    TabRef = ValueNone
+    BreadcrumbRef = ValueNone
     LastAction = "Ready"
     Builds = 0
   }
 
   let mutable self: NavigatePageCell voption = ValueNone
-  let mutable splitRef: MetroSplitViewCell voption = ValueNone
-  let mutable panoramaRef: MetroPanoramaCell voption = ValueNone
-  let mutable viewboxRef: MetroViewboxCell voption = ValueNone
 
   // SplitView builds its pane inside its own Build, so selecting an item
   // inside the pane rebuilds this page explicitly via `self`.
@@ -888,92 +938,63 @@ let create() : NavigatePageCell =
     state.LastAction <- $"SplitView nav: {name}"
     self |> ValueOption.iter(fun page -> page.Rebuild())
 
-  // Created once: every Build reuses the same factories.
+  // The cell and the headless check give each event through the same
+  // delegate.
+  let tabHandler = Action<MetroTabViewEvent>(tabViewEvent state)
+
+  let breadcrumbHandler = Action<string>(breadcrumbSelect state)
+
+  // Each factory makes a fresh cell at each mount and keeps it for the
+  // headless check.
   let factories: NavigateFactories = {
-    Pivot =
-      MetroPivot.createFactory(
-        (fun id ->
-          state.PivotSelected <- id
-          state.LastAction <- $"Pivot: {id}"),
-        fun tabId -> MetroText.body(Content.pivotTextOf tabId) :> Blob
-      )
-    SplitView =
+    TabView =
       fun () ->
         let c =
-          MetroSplitView.create(
-            (fun isOpen ->
-              state.SplitOpen <- isOpen
-              state.LastAction <- $"SplitView open: {isOpen}"),
-            (fun () -> buildSplitPane(state, onSelectSplitNav)),
-            fun () -> buildSplitContent state
+          MetroTabView.create(
+            tabHandler.Invoke,
+            fun selectedId ->
+              MetroText.body
+                $"Active document tab: '{selectedId}' ({state.Tabs.Length} open tabs)."
           )
 
-        splitRef <- ValueSome c
+        state.TabRef <- ValueSome c
+        c
+    Breadcrumb =
+      fun () ->
+        let c = MetroBreadcrumbBar.create breadcrumbHandler.Invoke
+        state.BreadcrumbRef <- ValueSome c
         c
     Panorama =
       fun () ->
         let c =
-          MetroPanorama.createWithBackground(
-            buildPanoramaBackground,
+          MetroPanorama.create(
+            ValueSome buildPanoramaBackground,
             buildPanoramaSection
           )
 
-        panoramaRef <- ValueSome c
+        state.PanoramaRef <- ValueSome c
         c
-    TabView =
-      MetroTabView.createFactory(function
-        | MetroTabViewEvent.Selected id ->
-          state.ActiveSubTab <- id
-          state.LastAction <- $"Tab selected: {id}"
-        | MetroTabViewEvent.Closed id ->
-          let remaining = state.Tabs |> Array.filter(fun t -> t.Id <> id)
-
-          if remaining.Length > 0 then
-            state.Tabs <- remaining
-
-            if state.ActiveSubTab = id then
-              state.ActiveSubTab <- remaining[remaining.Length - 1].Id
-
-            state.LastAction <- $"Tab closed: {id}"
-        | MetroTabViewEvent.AddRequested ->
-          let n = state.NextTabSeq
-          state.NextTabSeq <- n + 1
-          let id = $"tab-{n}"
-
-          state.Tabs <-
-            Array.append state.Tabs [| MetroTabView.item(id, $"Tab {n}") |]
-
-          state.ActiveSubTab <- id
-          state.LastAction <- $"Tab added: {id}")
-    Breadcrumb =
-      MetroBreadcrumbBar.createFactory(fun id ->
-        let idxOpt = state.Crumbs |> Array.tryFindIndex(fun c -> c.Id = id)
-
-        idxOpt
-        |> Option.iter(fun idx ->
-          state.Crumbs <- state.Crumbs[0..idx]
-          state.LastAction <- $"Breadcrumb: {id}"))
+    Viewbox =
+      fun () ->
+        let c = MetroViewbox.createCell viewboxStamp
+        state.ViewboxRef <- ValueSome c
+        c
   }
-
-  // Created once: every Build reuses the same factory.
-  let viewboxFactory() : MetroViewboxCell =
-    let cell = MetroViewbox.create viewboxStamp
-    viewboxRef <- ValueSome cell
-    cell
 
   let page = {
     new NavigatePageCell() with
-      override _.SplitView = splitRef
-      override _.Panorama = panoramaRef
-      override _.TabBarInput = state.LastTabInput
-      override _.BreadcrumbInput = state.LastBreadcrumbInput
+      override _.Panorama = state.PanoramaRef
+      override _.TabCell = state.TabRef
+      override _.TabHandler = tabHandler
+      override _.BreadcrumbCell = state.BreadcrumbRef
+      override _.BreadcrumbHandler = breadcrumbHandler
       override _.ActiveSubTab = state.ActiveSubTab
       override _.TabCount = state.Tabs.Length
       override _.LastAction = state.LastAction
       override _.ExpanderOpen = state.ExpanderOpen
       override _.GridOrientation = state.GridOrientation
       override _.ViewboxStretch = state.ViewboxStretch
-      override _.ViewboxCell = viewboxRef
+      override _.ViewboxCell = state.ViewboxRef
       override _.Builds = state.Builds
 
       override _.SetExpanderOpen(expanded) =
@@ -988,7 +1009,8 @@ let create() : NavigatePageCell =
         state.ViewboxStretch <- stretch
         self |> ValueOption.iter(fun page -> page.Rebuild())
 
-      override _.Build() : Blob = view(state, factories, viewboxFactory)
+      override _.Build() : Blob =
+        view(state, factories, onSelectSplitNav)
   }
 
   self <- ValueSome page

@@ -60,7 +60,8 @@ type MetroSemanticZoomCell =
 [<RequireQualifiedAccess>]
 module MetroSemanticZoom =
 
-  /// Creates <see cref="MetroSemanticZoomInput"/> for <paramref name="isZoomedOut"/>
+  /// Creates <see cref="MetroSemanticZoomInput"/> for <paramref
+  /// name="isZoomedOut"/>
   /// with the zoom toggle button shown.
   val defaults: isZoomedOut: bool -> MetroSemanticZoomInput
 
@@ -77,17 +78,24 @@ module MetroSemanticZoom =
     onEvent: (MetroSemanticZoomEvent -> unit) * render: (bool -> Blob) ->
       MetroSemanticZoomCell
 
-  /// Creates a reusable cell factory for <see cref="MetroSemanticZoomCell"/>.
-  /// Create the factory once, outside <c>Build</c>.
-  val createFactory:
-    onEvent: (MetroSemanticZoomEvent -> unit) * render: (bool -> Blob) ->
-      unit ->
-        MetroSemanticZoomCell
-
-  /// Mounts a <see cref="MetroSemanticZoomCell"/> under the stable
-  /// <paramref name="key"/> with <paramref name="input"/>.
-  val mount:
+/// Static builder for a semantic zoom. <c>mount</c> makes the
+/// <see cref="MetroSemanticZoomInput"/> record from its parameters. Then
+/// <c>mount</c> calls
+/// <c>Cell.Mount</c> with <c>MetroSemanticZoom.create</c>.
+[<Sealed; AbstractClass>]
+type MetroSemanticZoom =
+  /// Mounts a semantic zoom under <paramref name="key"/>.
+  /// Each zoom request goes to <paramref name="onEvent"/>. <paramref
+  /// name="render"/> builds the active view. <c>true</c> selects the
+  /// zoomed-out overview. <c>false</c> selects the zoomed-in detail.
+  /// A parameter that the host does not set keeps the value of
+  /// <c>MetroSemanticZoom.defaults</c>.
+  static member inline mount:
     key: string *
-    input: MetroSemanticZoomInput *
-    factory: (unit -> MetroSemanticZoomCell) ->
+    [<InlineIfLambda>] onEvent: (MetroSemanticZoomEvent -> unit) *
+    [<InlineIfLambda>] render: (bool -> Blob) *
+    isZoomedOut: (bool) *
+    [<Struct>] ?showToggleButton: (bool) *
+    ?accessibilityName: (string) *
+    [<Struct>] ?animation: (MetroAnimation) ->
       Blob

@@ -572,13 +572,17 @@ module MetroDatePickerRoller =
         FlexShrink = 0.0
       )
         .Children(
-          MetroLoopingSelector.mount(
+          Cell.Mount<MetroLoopingSelectorInput, MetroLoopingSelectorCell>(
             "date-roller-month",
             monthInput,
             factories.Month
           ),
-          MetroLoopingSelector.mount("date-roller-day", dayInput, factories.Day),
-          MetroLoopingSelector.mount(
+          Cell.Mount<MetroLoopingSelectorInput, MetroLoopingSelectorCell>(
+            "date-roller-day",
+            dayInput,
+            factories.Day
+          ),
+          Cell.Mount<MetroLoopingSelectorInput, MetroLoopingSelectorCell>(
             "date-roller-year",
             yearInput,
             factories.Year
@@ -695,21 +699,30 @@ module MetroDatePickerRoller =
     self <- ValueSome cell
     cell
 
-  let createFactory
-    (onChange: DateOnly -> unit)
-    : unit -> MetroDatePickerRollerCell =
-    fun () -> create onChange
-
-  let mount
+[<Sealed; AbstractClass>]
+type MetroDatePickerRoller =
+  static member inline mount
     (
       key: string,
-      input: MetroDatePickerRollerInput,
-      factory: unit -> MetroDatePickerRollerCell
+      [<InlineIfLambda>] onChange: (DateOnly -> unit),
+      value: DateOnly,
+      [<Struct>] ?minYear: int,
+      [<Struct>] ?maxYear: int,
+      ?label: string,
+      [<Struct>] ?disabled: bool,
+      ?accessibilityName: string
     ) : Blob =
     Cell.Mount<MetroDatePickerRollerInput, MetroDatePickerRollerCell>(
       key,
-      input,
-      factory
+      {
+        MetroDatePickerRoller.defaults(value) with
+            MinYear = ValueOption.defaultValue 1950 minYear
+            MaxYear = ValueOption.defaultValue 2050 maxYear
+            Label = label |> Option.toValueOption
+            Disabled = ValueOption.defaultValue false disabled
+            AccessibilityName = accessibilityName |> Option.toValueOption
+      },
+      fun () -> MetroDatePickerRoller.create onChange
     )
 
 [<RequireQualifiedAccess>]
@@ -804,12 +817,12 @@ module MetroTimePickerRoller =
         FlexShrink = 0.0
       )
         .Children(
-          MetroLoopingSelector.mount(
+          Cell.Mount<MetroLoopingSelectorInput, MetroLoopingSelectorCell>(
             "time-roller-hour",
             hourInput,
             factories.Hour
           ),
-          MetroLoopingSelector.mount(
+          Cell.Mount<MetroLoopingSelectorInput, MetroLoopingSelectorCell>(
             "time-roller-minute",
             minuteInput,
             factories.Minute
@@ -828,7 +841,7 @@ module MetroTimePickerRoller =
       }
 
       columns.Add(
-        MetroLoopingSelector.mount(
+        Cell.Mount<MetroLoopingSelectorInput, MetroLoopingSelectorCell>(
           "time-roller-period",
           periodInput,
           factories.Period
@@ -983,21 +996,31 @@ module MetroTimePickerRoller =
     self <- ValueSome cell
     cell
 
-  let createFactory
-    (onChange: TimeOnly -> unit)
-    : unit -> MetroTimePickerRollerCell =
-    fun () -> create onChange
-
-  let mount
+[<Sealed; AbstractClass>]
+type MetroTimePickerRoller =
+  static member inline mount
     (
       key: string,
-      input: MetroTimePickerRollerInput,
-      factory: unit -> MetroTimePickerRollerCell
+      [<InlineIfLambda>] onChange: (TimeOnly -> unit),
+      value: TimeOnly,
+      [<Struct>] ?format: MetroClockFormat,
+      [<Struct>] ?minuteIncrement: int,
+      ?label: string,
+      [<Struct>] ?disabled: bool,
+      ?accessibilityName: string
     ) : Blob =
     Cell.Mount<MetroTimePickerRollerInput, MetroTimePickerRollerCell>(
       key,
-      input,
-      factory
+      {
+        MetroTimePickerRoller.defaults(value) with
+            Format =
+              ValueOption.defaultValue MetroClockFormat.TwentyFourHour format
+            MinuteIncrement = ValueOption.defaultValue 1 minuteIncrement
+            Label = label |> Option.toValueOption
+            Disabled = ValueOption.defaultValue false disabled
+            AccessibilityName = accessibilityName |> Option.toValueOption
+      },
+      fun () -> MetroTimePickerRoller.create onChange
     )
 
 [<RequireQualifiedAccess>]
@@ -1114,7 +1137,7 @@ module MetroDatePicker =
       }
 
       let roller =
-        MetroDatePickerRoller.mount(
+        Cell.Mount<MetroDatePickerRollerInput, MetroDatePickerRollerCell>(
           "date-picker-popup-roller",
           rollerInput,
           rollerFactory
@@ -1163,7 +1186,7 @@ module MetroDatePicker =
     // MetroDatePickerRollerCell delivers draft changes through InvokeInputCallback
     // so the owner rule rebuilds this cell automatically.
     let rollerFactory =
-      MetroDatePickerRoller.createFactory(fun next -> state.Draft <- next)
+      fun () -> MetroDatePickerRoller.create(fun next -> state.Draft <- next)
 
     let cell = {
       new MetroDatePickerCell() with
@@ -1196,18 +1219,40 @@ module MetroDatePicker =
     self <- ValueSome cell
     cell
 
-  let createFactory
-    (onEvent: MetroDatePickerEvent -> unit)
-    : unit -> MetroDatePickerCell =
-    fun () -> create onEvent
-
-  let mount
+[<Sealed; AbstractClass>]
+type MetroDatePicker =
+  static member inline mount
     (
       key: string,
-      input: MetroDatePickerInput,
-      factory: unit -> MetroDatePickerCell
+      [<InlineIfLambda>] onEvent: (MetroDatePickerEvent -> unit),
+      [<Struct>] ?value: DateOnly,
+      [<Struct>] ?isOpen: bool,
+      [<Struct>] ?fallbackDate: DateOnly,
+      ?label: string,
+      ?placeholder: string,
+      [<Struct>] ?disabled: bool,
+      [<Struct>] ?width: Length,
+      ?accessibilityName: string,
+      [<Struct>] ?minYear: int,
+      [<Struct>] ?maxYear: int
     ) : Blob =
-    Cell.Mount<MetroDatePickerInput, MetroDatePickerCell>(key, input, factory)
+    Cell.Mount<MetroDatePickerInput, MetroDatePickerCell>(
+      key,
+      {
+        MetroDatePicker.defaults(value) with
+            Open = ValueOption.defaultValue false isOpen
+            FallbackDate =
+              ValueOption.defaultValue (DateOnly(2026, 1, 1)) fallbackDate
+            Label = label |> Option.toValueOption
+            Placeholder = placeholder |> Option.toValueOption
+            Disabled = ValueOption.defaultValue false disabled
+            Width = width
+            AccessibilityName = accessibilityName |> Option.toValueOption
+            MinYear = ValueOption.defaultValue 1950 minYear
+            MaxYear = ValueOption.defaultValue 2050 maxYear
+      },
+      fun () -> MetroDatePicker.create onEvent
+    )
 
 [<RequireQualifiedAccess>]
 module MetroTimePicker =
@@ -1337,7 +1382,7 @@ module MetroTimePicker =
       }
 
       let roller =
-        MetroTimePickerRoller.mount(
+        Cell.Mount<MetroTimePickerRollerInput, MetroTimePickerRollerCell>(
           "time-picker-popup-roller",
           rollerInput,
           rollerFactory
@@ -1384,7 +1429,7 @@ module MetroTimePicker =
         self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev)))
 
     let rollerFactory =
-      MetroTimePickerRoller.createFactory(fun next -> state.Draft <- next)
+      fun () -> MetroTimePickerRoller.create(fun next -> state.Draft <- next)
 
     let cell = {
       new MetroTimePickerCell() with
@@ -1419,15 +1464,38 @@ module MetroTimePicker =
     self <- ValueSome cell
     cell
 
-  let createFactory
-    (onEvent: MetroTimePickerEvent -> unit)
-    : unit -> MetroTimePickerCell =
-    fun () -> create onEvent
-
-  let mount
+[<Sealed; AbstractClass>]
+type MetroTimePicker =
+  static member inline mount
     (
       key: string,
-      input: MetroTimePickerInput,
-      factory: unit -> MetroTimePickerCell
+      [<InlineIfLambda>] onEvent: (MetroTimePickerEvent -> unit),
+      [<Struct>] ?value: TimeOnly,
+      [<Struct>] ?isOpen: bool,
+      [<Struct>] ?fallbackTime: TimeOnly,
+      ?label: string,
+      ?placeholder: string,
+      [<Struct>] ?disabled: bool,
+      [<Struct>] ?width: Length,
+      ?accessibilityName: string,
+      [<Struct>] ?format: MetroClockFormat,
+      [<Struct>] ?minuteIncrement: int
     ) : Blob =
-    Cell.Mount<MetroTimePickerInput, MetroTimePickerCell>(key, input, factory)
+    Cell.Mount<MetroTimePickerInput, MetroTimePickerCell>(
+      key,
+      {
+        MetroTimePicker.defaults(value) with
+            Open = ValueOption.defaultValue false isOpen
+            FallbackTime =
+              ValueOption.defaultValue (TimeOnly(9, 0)) fallbackTime
+            Label = label |> Option.toValueOption
+            Placeholder = placeholder |> Option.toValueOption
+            Disabled = ValueOption.defaultValue false disabled
+            Width = width
+            AccessibilityName = accessibilityName |> Option.toValueOption
+            Format =
+              ValueOption.defaultValue MetroClockFormat.TwentyFourHour format
+            MinuteIncrement = ValueOption.defaultValue 1 minuteIncrement
+      },
+      fun () -> MetroTimePicker.create onEvent
+    )

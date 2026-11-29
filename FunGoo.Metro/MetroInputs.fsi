@@ -25,7 +25,7 @@ type MetroTextBoxProps = {
   Width: Length voption
 }
 
-/// Metro text box builder wrapping <see cref="Goo.Widgets.Inputs.TextField"/>.
+/// Helpers for the Metro text box on <see cref="Goo.Widgets.Inputs.TextField"/>.
 [<RequireQualifiedAccess>]
 module MetroTextBox =
 
@@ -33,13 +33,23 @@ module MetroTextBox =
   /// <paramref name="value"/>.
   val defaults: value: string -> MetroTextBoxProps
 
-  /// Builds a Metro-styled text input <see cref="Blob"/> bound to the active
-  /// <see cref="MetroTheme"/>.
-  val build:
+  /// Builds a Metro text box from <paramref name="props"/>. The box reports
+  /// each text change to <paramref name="onChange"/>. The box reports each
+  /// submit to <paramref name="onSubmit"/>, when it is <c>ValueSome</c>.
+  val create:
     props: MetroTextBoxProps *
     onChange: (string -> unit) *
     onSubmit: (string -> unit) voption ->
       Blob
+
+  /// Builds a text box for <paramref name="value"/> with default properties.
+  val inline input:
+    [<InlineIfLambda>] onChange: (string -> unit) * value: string -> Blob
+
+  /// Builds a text box for <paramref name="value"/> that masks each entered
+  /// character.
+  val inline passwordInput:
+    [<InlineIfLambda>] onChange: (string -> unit) * value: string -> Blob
 
 /// Data-only properties for a sharp rectangular Metro toggle switch.
 [<Struct; NoComparison>]
@@ -60,7 +70,7 @@ type MetroToggleSwitchProps = {
   AccessibilityName: string voption
 }
 
-/// Native sharp rectangular Metro toggle switch builder.
+/// Helpers for the native sharp rectangular Metro toggle switch.
 [<RequireQualifiedAccess>]
 module MetroToggleSwitch =
 
@@ -68,8 +78,9 @@ module MetroToggleSwitch =
   /// <paramref name="isChecked"/> with <c>"On"</c> and <c>"Off"</c> labels.
   val defaults: isChecked: bool -> MetroToggleSwitchProps
 
-  /// Builds a sharp rectangular Metro toggle switch <see cref="Blob"/>.
-  val build: props: MetroToggleSwitchProps * onChange: (bool -> unit) -> Blob
+  /// Builds a toggle switch from <paramref name="props"/>. The switch reports
+  /// each change to <paramref name="onChange"/>.
+  val create: props: MetroToggleSwitchProps * onChange: (bool -> unit) -> Blob
 
 /// Data-only properties for a sharp, 2 px bordered Metro checkbox.
 [<Struct; NoComparison>]
@@ -82,7 +93,7 @@ type MetroCheckBoxProps = {
   Disabled: bool
 }
 
-/// Metro checkbox builder wrapping <see cref="Goo.Widgets.Inputs.Checkbox"/>.
+/// Helpers for the Metro checkbox on <see cref="Goo.Widgets.Inputs.Checkbox"/>.
 [<RequireQualifiedAccess>]
 module MetroCheckBox =
 
@@ -90,9 +101,9 @@ module MetroCheckBox =
   /// <paramref name="label"/>: unchecked and enabled.
   val defaults: label: string -> MetroCheckBoxProps
 
-  /// Builds a Metro-styled checkbox <see cref="Blob"/> with zero corner radius
-  /// and 2 px borders.
-  val build: props: MetroCheckBoxProps * onChange: (bool -> unit) -> Blob
+  /// Builds a checkbox from <paramref name="props"/>. The checkbox reports
+  /// each change to <paramref name="onChange"/>.
+  val create: props: MetroCheckBoxProps * onChange: (bool -> unit) -> Blob
 
 /// Data-only properties for a Metro radio button.
 [<Struct; NoComparison>]
@@ -105,8 +116,7 @@ type MetroRadioButtonProps = {
   Disabled: bool
 }
 
-/// Metro radio button builder wrapping
-/// <see cref="Goo.Widgets.Inputs.RadioButton"/>.
+/// Helpers for the Metro radio button on <see cref="Goo.Widgets.Inputs.RadioButton"/>.
 [<RequireQualifiedAccess>]
 module MetroRadioButton =
 
@@ -114,9 +124,9 @@ module MetroRadioButton =
   /// <paramref name="label"/>: unselected and enabled.
   val defaults: label: string -> MetroRadioButtonProps
 
-  /// Builds a Metro-styled radio button <see cref="Blob"/> with 2 px indicator
-  /// borders and theme accent selection colors.
-  val build: props: MetroRadioButtonProps * onSelect: (unit -> unit) -> Blob
+  /// Builds a radio button from <paramref name="props"/>. The button reports
+  /// each selection to <paramref name="onSelect"/>.
+  val create: props: MetroRadioButtonProps * onSelect: (unit -> unit) -> Blob
 
 /// Data-only properties for a sharp rectangular Metro slider.
 [<Struct; NoComparison>]
@@ -157,10 +167,99 @@ module MetroSlider =
   val defaults:
     value: float * minValue: float * maxValue: float -> MetroSliderProps
 
-  /// Creates a <see cref="MetroSliderCell"/> delivering value changes to
-  /// <paramref name="onChange"/>. Create the cell once, outside
-  /// <c>Build</c>, and mount through <see cref="MetroSliderCell.Mount"/>.
-  /// Because the widget delivers its callbacks through
-  /// <c>InvokeInputCallback</c>, the owner rule rebuilds the host cell
-  /// automatically.
+  /// Creates a <see cref="MetroSliderCell"/> that reports each value change to
+  /// <paramref name="onChange"/>. The cell reads its input at each mount and
+  /// at each build. A host that keeps the cell mounts it with the Goo call
+  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
   val create: onChange: (float -> unit) -> MetroSliderCell
+
+/// Static form of the Metro text box. `build` takes the data of a common
+/// call as direct arguments and calls `MetroTextBox.create` in the module.
+[<Sealed; AbstractClass>]
+type MetroTextBox =
+  /// Builds a Metro text box for <paramref name="value"/>. The box reports
+  /// each text change to <paramref name="onChange"/>. Each optional argument
+  /// sets one property of the box. An argument that the host does not supply
+  /// keeps the value of <c>MetroTextBox.defaults</c>.
+  static member inline build:
+    [<InlineIfLambda>] onChange: (string -> unit) *
+    value: string *
+    ?label: string *
+    ?placeholder: string *
+    ?error: string *
+    [<Struct>] ?password: bool *
+    [<Struct>] ?revealButton: bool *
+    [<Struct>] ?disabled: bool *
+    [<Struct>] ?width: Length *
+    ?onSubmit: (string -> unit) *
+    [<Struct>] ?readOnly: bool ->
+      Blob
+
+/// Static form of the component. The short form takes the data of a common
+/// call as direct arguments and calls `MetroToggleSwitch.create` in the module.
+[<Sealed; AbstractClass>]
+type MetroToggleSwitch =
+  /// Builds a toggle switch for <paramref name="isChecked"/>. The switch
+  /// reports each change to <paramref name="onChange"/>. Each optional
+  /// argument sets one property of the switch. An argument that the host does
+  /// not supply keeps the value of <c>MetroToggleSwitch.defaults</c>.
+  static member inline build:
+    [<InlineIfLambda>] onChange: (bool -> unit) *
+    isChecked: bool *
+    ?header: string *
+    [<Struct>] ?disabled: bool *
+    ?onLabel: string *
+    ?offLabel: string *
+    ?accessibilityName: string ->
+      Blob
+
+/// Static form of the Metro checkbox on <c>Goo.Widgets.Inputs.Checkbox</c>.
+/// `build` takes the data of a common call as direct arguments and calls
+/// `MetroCheckBox.create` in the module.
+[<Sealed; AbstractClass>]
+type MetroCheckBox =
+  /// Builds a checkbox for <paramref name="label"/>. The checkbox reports
+  /// each change to <paramref name="onChange"/>. An optional argument that the
+  /// host does not supply keeps the value of <c>MetroCheckBox.defaults</c>.
+  static member inline build:
+    [<InlineIfLambda>] onChange: (bool -> unit) *
+    label: string *
+    [<Struct>] ?isChecked: bool *
+    [<Struct>] ?disabled: bool ->
+      Blob
+
+/// Static form of the Metro radio button on <c>Goo.Widgets.Inputs.RadioButton</c>.
+/// `build` takes the data of a common call as direct arguments and calls
+/// `MetroRadioButton.create` in the module.
+[<Sealed; AbstractClass>]
+type MetroRadioButton =
+  /// Builds a radio button for <paramref name="label"/>. The button reports
+  /// each selection to <paramref name="onSelect"/>. An optional argument that
+  /// the host does not supply keeps the value of
+  /// <c>MetroRadioButton.defaults</c>.
+  static member inline build:
+    [<InlineIfLambda>] onSelect: (unit -> unit) *
+    label: string *
+    [<Struct>] ?selected: bool *
+    [<Struct>] ?disabled: bool ->
+      Blob
+
+/// Static form of the component. The short form takes the data of a common
+/// call as direct arguments and calls the module function of the same name.
+[<Sealed; AbstractClass>]
+type MetroSlider =
+  /// Mounts a slider under <paramref name="key"/>. The slider shows
+  /// <paramref name="value"/> in <c>[minValue, maxValue]</c> and reports each
+  /// change to <paramref name="onChange"/>. Each optional parameter sets one
+  /// property of the slider. An omitted parameter keeps the value of
+  /// <c>MetroSlider.defaults</c>.
+  static member inline mount:
+    [<InlineIfLambda>] onChange: (float -> unit) *
+    key: string *
+    value: float *
+    minValue: float *
+    maxValue: float *
+    ?label: string *
+    [<Struct>] ?step: float *
+    [<Struct>] ?disabled: bool ->
+      Blob
