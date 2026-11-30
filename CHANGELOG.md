@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-29
+
 ### Added
 
 - **Metro:** New `FunGoo.Metro` package: Microsoft's native Metro design system for Goo and FunGoo, with reactive dark, light, and system theming, 21 built-in accents, high contrast and reduced motion support, and a flat `Goo.Widgets` theme bridge.
