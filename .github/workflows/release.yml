@@ -115,7 +115,20 @@ jobs:
           METRO_NUPKG="$(ls "$GITHUB_WORKSPACE/nupkgs"/FunGoo.Metro.*.nupkg | head -n 1)"
           METRO_VERSION="$(basename "$METRO_NUPKG" | sed -E 's/^FunGoo\.Metro\.(.*)\.nupkg$/\1/')"
           echo "Probing FunGoo.Metro $METRO_VERSION from $METRO_NUPKG"
-          dotnet add "$PROBE" package FunGoo.Metro --version "$METRO_VERSION" --source "$GITHUB_WORKSPACE/nupkgs" --source https://api.nuget.org/v3/index.json
+          # dotnet add takes one --source; a nuget.config carries both the
+          # local nupkgs folder (FunGoo.Metro is not on nuget.org yet) and
+          # nuget.org for the Goo dependencies.
+          cat > "$PROBE/nuget.config" <<EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="local-nupkgs" value="$GITHUB_WORKSPACE/nupkgs" />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+          </configuration>
+          EOF
+          dotnet add "$PROBE" package FunGoo.Metro --version "$METRO_VERSION"
           cat > "$PROBE/Program.fs" <<'EOF'
           open FunGoo.Metro
 
