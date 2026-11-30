@@ -29,6 +29,13 @@
 - **Metro:** Menus gain a `Submenu` entry case, so `MetroMenuEntry.Submenu(command, children)` groups a submenu parent with its children and `MetroMenuCommand` no longer holds them.
 - **Samples:** The Metro gallery now shows seven Pivot pages (`hub`, `type`, `input`, `collections`, `navigate`, `dialogs`, `motion`), one file per page: dialogs merges the flyout, message dialog, menu, tooltip, info bar, toast, and teaching tip surfaces, and motion pairs the Pivot turnstile shader demo with the Continuum and Stagger demos. The pages use the short control calls.
 
+### Changed
+
+- **Core:** The Goo dependency is now 0.32.10 (was 0.31.0). Goo replaces its layout engine with its own CSS-true flex engine, adds Grid, Overlay, and Dock layout algorithms, decodes WebP images, copies pixels out of an `ImageSource`, moves and resizes windows from handlers, and extends the properties that can transition. The generated surface gains the `Image.KeepPreviousWhilePending` and `Window.LayerImage` setters; no existing FunGoo call site must change.
+- **Core:** Generated parameters that collide with words the F# compiler reserves for future use are now escaped, so the new `Accessibility.Checked` setter takes a ``checked`` parameter instead of warning FS0046.
+- **Widgets:** **Breaking (behavioral):** The Goo.Widgets dependency is now 0.23.2 (was 0.22.2). Upstream dims disabled controls once and removes `Checkbox.DisabledOpacity`, `SliderInput.DisabledOpacity`, `Chip.DisabledOpacity`, and `Disclosure.DisabledOpacity`; apps that set those fields must delete the setting or use the widgets theme instead. Focus rings, disabled colors, DataGrid cell placement, and TokenInput editing improve upstream.
+- **Metro:** The checkbox and the slider follow the disabled-dimming change: they no longer set a per-widget disabled opacity, and the widgets theme bridge keeps the 0.4 disabled opacity for slot content.
+
 ### Fixed
 
 - **Samples:** The overview start section of the Metro gallery lays out without overlap again: the tile grid slots follow the mount order of the start tiles, and the secondary cycle tile runs on a calmer 6 s cadence so the two wide cycling tiles no longer fight the telemetry live tile.

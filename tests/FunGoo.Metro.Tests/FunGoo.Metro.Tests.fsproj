@@ -51,8 +51,8 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Goo" Version="0.31.0" />
-    <PackageReference Include="Goo.Widgets" Version="0.22.2" />
+    <PackageReference Include="Goo" Version="0.32.10" />
+    <PackageReference Include="Goo.Widgets" Version="0.23.2" />
   </ItemGroup>
 
 </Project>

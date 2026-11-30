@@ -471,14 +471,6 @@ module Widgets =
       copy
 
     [<Extension>]
-    static member inline disabledOpacity
-      (this: Goo.Widgets.Data.Chip, [<Struct>] ?value: float)
-      : Goo.Widgets.Data.Chip =
-      let mutable copy = this
-      copy.DisabledOpacity <- ValueOption.toNullable value
-      copy
-
-    [<Extension>]
     static member inline focusBorderColor
       (this: Goo.Widgets.Data.Chip, [<Struct>] ?value: Goo.Color)
       : Goo.Widgets.Data.Chip =
@@ -2432,14 +2424,6 @@ module Widgets =
       copy
 
     [<Extension>]
-    static member inline disabledOpacity
-      (this: Goo.Widgets.Inputs.Checkbox, [<Struct>] ?value: float)
-      : Goo.Widgets.Inputs.Checkbox =
-      let mutable copy = this
-      copy.DisabledOpacity <- ValueOption.toNullable value
-      copy
-
-    [<Extension>]
     static member inline hitSize
       (this: Goo.Widgets.Inputs.Checkbox, [<Struct>] ?value: float)
       : Goo.Widgets.Inputs.Checkbox =
@@ -2849,14 +2833,6 @@ module Widgets =
       : Goo.Widgets.Inputs.SliderInput =
       let mutable copy = this
       copy.BackgroundColor <- ValueOption.toNullable value
-      copy
-
-    [<Extension>]
-    static member inline disabledOpacity
-      (this: Goo.Widgets.Inputs.SliderInput, [<Struct>] ?value: float)
-      : Goo.Widgets.Inputs.SliderInput =
-      let mutable copy = this
-      copy.DisabledOpacity <- ValueOption.toNullable value
       copy
 
     [<Extension>]
@@ -4014,14 +3990,6 @@ module Widgets =
       : Goo.Widgets.Layout.Disclosure =
       let mutable copy = this
       copy.ContentPadding <- ValueOption.toNullable value
-      copy
-
-    [<Extension>]
-    static member inline disabledOpacity
-      (this: Goo.Widgets.Layout.Disclosure, [<Struct>] ?value: float)
-      : Goo.Widgets.Layout.Disclosure =
-      let mutable copy = this
-      copy.DisabledOpacity <- ValueOption.toNullable value
       copy
 
     [<Extension>]

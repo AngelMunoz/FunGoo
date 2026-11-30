@@ -1,19 +1,20 @@
 // Generates the FunGoo F# helper surface from the Goo public API.
 // Plan: docs/codegen-plan.md. Run: dotnet fsi codegen/Generate.fsx
-// Preconditions:
-//   - Goo is built (Goo/Goo/bin/Debug/net10.0/Goo.dll exists).
-//   - goo-widgets is built (goo-widgets/src/Goo.Widgets/bin/Debug/net10.0/Goo.Widgets.dll exists).
+// Preconditions: none beyond NuGet access. The script reflects over the
+// published Goo and Goo.Widgets packages pinned below (transitive
+// dependencies resolve through NuGet), so the generated surface matches the
+// packages the projects compile against. The Goo and goo-widgets submodules
+// are a source reference only; they pin an SDK patch the local machine may
+// not have (global.json rollForward: disable), so they are not built here.
 // The reflection scans below are the single source of truth: new Goo setters,
 // children-bearing widgets, Try methods and implicit operators flow through
 // on the next run. Generated files overwrite idempotently.
 #r "nuget: Fabulous.AST, 2.0.0-pre08"
-#r "nuget: Hexa.NET.SDL3, 1.2.17"
-#r "nuget: HexaGen.Runtime, 1.1.24"
-#r "nuget: Unicode.Bidi, 0.4.0"
-
-#I __SOURCE_DIRECTORY__
-#r "../Goo/Goo/bin/Debug/net10.0/Yoga.Net.dll"
-#r "../Goo/Goo/bin/Debug/net10.0/Goo.dll"
+// Bump these two together with the PackageReference versions on each sync.
+// The Goo.Widgets version repeats at the packageDll call below: the #r only
+// restores the package, the call loads it for reflection.
+#r "nuget: Goo, 0.32.10"
+#r "nuget: Goo.Widgets, 0.23.2"
 
 open System
 open System.IO
@@ -39,22 +40,46 @@ let exportedTypes =
   with :? ReflectionTypeLoadException as e ->
     e.Types |> Array.filter(fun t -> not(isNull(box t)))
 
-// Goo.Widgets, built from the goo-widgets submodule. LoadFrom keeps the
-// generator decoupled from any concrete widget type name.
-let widgetsAsm =
-  Assembly.LoadFrom(
+// Goo.Widgets, restored into the global package cache by the nuget reference
+// above but loaded lazily by fsi: no compiled code in this script names a
+// widget type, so nothing pulls the assembly in. Load it from the cache by
+// package identity instead; this keeps the generator decoupled from any
+// concrete widget type name.
+let nugetRoot =
+  let configured = Environment.GetEnvironmentVariable("NUGET_PACKAGES")
+
+  if String.IsNullOrEmpty configured then
     Path.Combine(
-      __SOURCE_DIRECTORY__,
-      "..",
-      "goo-widgets",
-      "src",
-      "Goo.Widgets",
-      "bin",
-      "Debug",
-      "net10.0",
-      "Goo.Widgets.dll"
+      Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+      ".nuget",
+      "packages"
     )
-  )
+  else
+    configured
+
+let packageDll (packageId: string) (version: string) =
+  let libDir =
+    Path.Combine(nugetRoot, packageId.ToLowerInvariant(), version, "lib")
+
+  Directory.GetDirectories(libDir)
+  |> Array.choose(fun tfmDir ->
+    let m =
+      System.Text.RegularExpressions.Regex.Match(
+        Path.GetFileName(tfmDir),
+        @"^net(\d+)"
+      )
+
+    if m.Success then
+      Some(int m.Groups[1].Value, Path.Combine(tfmDir, packageId + ".dll"))
+    else
+      None)
+  |> Array.sortByDescending fst
+  |> Array.tryPick(snd >> fun dll -> if File.Exists dll then Some dll else None)
+  |> Option.defaultWith(fun () ->
+    failwith
+      $"package %s{packageId} %s{version} is not restored under %s{libDir}")
+
+let widgetsAsm = Assembly.LoadFrom(packageDll "Goo.Widgets" "0.23.2")
 
 let widgetTypes =
   widgetsAsm.GetExportedTypes()
@@ -189,7 +214,9 @@ let camelCase(name: string) =
     string(Char.ToLower name[0]) + name.Substring(1)
 
 // Lowercase-initial member names would collide with the language when the
-// field name lowercases to an F# keyword (e.g. Open -> open). Escape those.
+// field name lowercases to an F# keyword (e.g. Open -> open), or with an
+// identifier the compiler reserves for future use (FS0046: Checked -> checked,
+// Sealed -> sealed). Escape both classes.
 let fsharpKeywords =
   set [
     "abstract"
@@ -198,7 +225,12 @@ let fsharpKeywords =
     "assert"
     "base"
     "begin"
+    "break"
+    "checked"
     "class"
+    "component"
+    "constraint"
+    "continue"
     "default"
     "delegate"
     "do"
@@ -241,6 +273,7 @@ let fsharpKeywords =
     "public"
     "rec"
     "return"
+    "sealed"
     "select"
     "static"
     "struct"

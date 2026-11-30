@@ -303,11 +303,6 @@ module Widgets =
         Goo.Widgets.Data.Chip
 
     [<Extension>]
-    static member inline disabledOpacity:
-      this: Goo.Widgets.Data.Chip * [<Struct>] ?value: float ->
-        Goo.Widgets.Data.Chip
-
-    [<Extension>]
     static member inline focusBorderColor:
       this: Goo.Widgets.Data.Chip * [<Struct>] ?value: Goo.Color ->
         Goo.Widgets.Data.Chip
@@ -1538,11 +1533,6 @@ module Widgets =
         Goo.Widgets.Inputs.Checkbox
 
     [<Extension>]
-    static member inline disabledOpacity:
-      this: Goo.Widgets.Inputs.Checkbox * [<Struct>] ?value: float ->
-        Goo.Widgets.Inputs.Checkbox
-
-    [<Extension>]
     static member inline hitSize:
       this: Goo.Widgets.Inputs.Checkbox * [<Struct>] ?value: float ->
         Goo.Widgets.Inputs.Checkbox
@@ -1803,11 +1793,6 @@ module Widgets =
     [<Extension>]
     static member inline backgroundColor:
       this: Goo.Widgets.Inputs.SliderInput * [<Struct>] ?value: Goo.Color ->
-        Goo.Widgets.Inputs.SliderInput
-
-    [<Extension>]
-    static member inline disabledOpacity:
-      this: Goo.Widgets.Inputs.SliderInput * [<Struct>] ?value: float ->
         Goo.Widgets.Inputs.SliderInput
 
     [<Extension>]
@@ -2538,11 +2523,6 @@ module Widgets =
 
     [<Extension>]
     static member inline contentPadding:
-      this: Goo.Widgets.Layout.Disclosure * [<Struct>] ?value: float ->
-        Goo.Widgets.Layout.Disclosure
-
-    [<Extension>]
-    static member inline disabledOpacity:
       this: Goo.Widgets.Layout.Disclosure * [<Struct>] ?value: float ->
         Goo.Widgets.Layout.Disclosure
 

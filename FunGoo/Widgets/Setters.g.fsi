@@ -23,7 +23,7 @@ module Setters =
 
     [<Extension>]
     static member inline Checked:
-      this: Goo.Accessibility * checked: Goo.AccessibilityChecked ->
+      this: Goo.Accessibility * ``checked``: Goo.AccessibilityChecked ->
         Goo.Accessibility
 
     [<Extension>]
@@ -426,6 +426,10 @@ module Setters =
 
     [<Extension>]
     static member inline Fit: this: Goo.Image * fit: Goo.ImageFit -> Goo.Image
+
+    [<Extension>]
+    static member inline KeepPreviousWhilePending:
+      this: Goo.Image * keepPreviousWhilePending: bool -> Goo.Image
 
     [<Extension>]
     static member inline PixelsPerUnit:
@@ -1302,6 +1306,10 @@ module Setters =
     [<Extension>]
     static member inline InitiallyVisible:
       this: Goo.Window * initiallyVisible: bool -> Goo.Window
+
+    [<Extension>]
+    static member inline LayerImage:
+      this: Goo.Window * layerImage: Goo.LayerWindowImage -> Goo.Window
 
     [<Extension>]
     static member inline MacOSBackdrop:

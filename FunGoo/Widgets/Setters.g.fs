@@ -31,9 +31,9 @@ module Setters =
 
     [<Extension>]
     static member inline Checked
-      (this: Goo.Accessibility, checked: Goo.AccessibilityChecked)
+      (this: Goo.Accessibility, ``checked``: Goo.AccessibilityChecked)
       : Goo.Accessibility =
-      this.Checked <- checked
+      this.Checked <- ``checked``
       this
 
     [<Extension>]
@@ -678,6 +678,13 @@ module Setters =
     [<Extension>]
     static member inline Fit(this: Goo.Image, fit: Goo.ImageFit) : Goo.Image =
       this.Fit <- fit
+      this
+
+    [<Extension>]
+    static member inline KeepPreviousWhilePending
+      (this: Goo.Image, keepPreviousWhilePending: bool)
+      : Goo.Image =
+      this.KeepPreviousWhilePending <- keepPreviousWhilePending
       this
 
     [<Extension>]
@@ -2135,6 +2142,13 @@ module Setters =
       (this: Goo.Window, initiallyVisible: bool)
       : Goo.Window =
       this.InitiallyVisible <- initiallyVisible
+      this
+
+    [<Extension>]
+    static member inline LayerImage
+      (this: Goo.Window, layerImage: Goo.LayerWindowImage)
+      : Goo.Window =
+      this.LayerImage <- layerImage
       this
 
     [<Extension>]

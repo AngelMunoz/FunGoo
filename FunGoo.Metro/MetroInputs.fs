@@ -377,7 +377,6 @@ module MetroCheckBox =
           Nullable(
             MetroTypography.size MetroTextRole.Body * theme.TextScaleFactor
           ),
-        DisabledOpacity = Nullable(if theme.HighContrast then 1.0 else 0.4),
         TransitionMs =
           Nullable(MetroTheme.effectiveMs(theme, MetroTiming.fastMs)),
         TransitionEasing = Nullable Easing.EaseOut
@@ -554,8 +553,7 @@ module MetroSlider =
         Nullable(
           MetroTypography.size MetroTextRole.Body * theme.TextScaleFactor
         ),
-      FocusOutlineColor = Nullable p.Foreground,
-      DisabledOpacity = Nullable(if theme.HighContrast then 1.0 else 0.4)
+      FocusOutlineColor = Nullable p.Foreground
     )
 
   let create(onChange: float -> unit) : MetroSliderCell =
