@@ -13,7 +13,7 @@
 // Bump these two together with the PackageReference versions on each sync.
 // The Goo.Widgets version repeats at the packageDll call below: the #r only
 // restores the package, the call loads it for reflection.
-#r "nuget: Goo, 0.32.10"
+#r "nuget: Goo, 0.32.13"
 #r "nuget: Goo.Widgets, 0.23.2"
 
 open System

@@ -26,9 +26,8 @@ let private makeTheme(reducedMotion: bool) : MetroTheme = {
 let private writeMinimalEffectBytes() : byte array =
   use ms = new MemoryStream()
   use bw = new BinaryWriter(ms)
-  // Header: Magic ("GEFF"), Schema 2, 1 artifact.
+  // Header: Magic ("GEFF"), 1 artifact.
   bw.Write(0x46464547u)
-  bw.Write(2u)
   bw.Write(1u)
   // Artifact record: Vulkan SPIR-V kind, 20-byte header payload.
   bw.Write(0x56505356u)

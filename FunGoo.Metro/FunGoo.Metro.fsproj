@@ -123,7 +123,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Goo" Version="0.32.10" />
+    <PackageReference Include="Goo" Version="0.32.13" />
     <PackageReference Include="Goo.Widgets" Version="0.23.2" />
     <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>

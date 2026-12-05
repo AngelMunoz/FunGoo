@@ -28,7 +28,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Goo" Version="0.32.10" />
+    <PackageReference Include="Goo" Version="0.32.13" />
     <PackageReference Include="Goo.Widgets" Version="0.23.2" />
     <PackageReference Include="Elmish" Version="5.0.2" />
   </ItemGroup>

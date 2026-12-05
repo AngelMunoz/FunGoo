@@ -10,7 +10,7 @@
       "rollForward": false
     },
     "goo.devtools": {
-      "version": "0.32.10",
+      "version": "0.32.13",
       "commands": [
         "goo"
       ],
