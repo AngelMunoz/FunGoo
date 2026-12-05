@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-05
+
 ### Changed
 
 - **Core:** The Goo dependency is now 0.32.13 (was 0.32.10). Goo adds Grid, Overlay, and Dock layout algorithms, overhauls the Vulkan UI pipeline with analytic clipping and batched rendering, improves text shaping and emoji handling, decouples ShaderEffect from internal buffers, restores Windows DirectComposition presentation, reports correct native metrics on HiDPI hosts, and fixes TextEditor damage and rich-text LetterSpacing. The generated binding surface is unchanged; no existing FunGoo call site must change.
