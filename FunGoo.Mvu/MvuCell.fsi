@@ -9,7 +9,12 @@ open Goo
 /// The cell holds one mutable value: the latest model and dispatch pair
 /// that the Elmish loop publishes through setState. setState replaces the
 /// pair, then the cell rebuilds, and Build reads the pair. That field is
-/// the MVU store, and it is the only reassignment in the adapter.
+/// the MVU store, and it is the only reassignment in the adapter. The
+/// dispatch handed to view calls SkipRebuild first: dispatch only posts,
+/// so the automatic post-callback rebuild would render the stale model
+/// and setState would rebuild again. The setState rebuild stays the
+/// single trigger for view, command, and subscription messages alike:
+/// exactly one rebuild per model change.
 ///
 /// Dispatch serialization: every dispatch posts the message through the
 /// post function given at creation (the Window.Post shape), so update

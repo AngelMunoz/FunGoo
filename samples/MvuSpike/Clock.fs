@@ -4,6 +4,7 @@ open System
 open Elmish
 open Goo
 open FunGoo.Children
+open FunGoo.Setters
 open FunGoo.Mvu
 
 // One independent MVU program: model, messages, subscription, and view.
@@ -48,7 +49,9 @@ let view (model: Model) (dispatch: Dispatch<Msg>) : Blob =
   Container(Gap = 8)
     .Children(
       Text(Content = $"Time: {model.TimeText}"),
-      Button(OnClick = fun _ -> dispatch Toggle).Children(Text(Content = label))
+      Button()
+        .Children(Text(Content = label))
+        .OnClick(fun () -> dispatch Toggle)
     )
 
 let program: Program<unit, Model, Msg, Blob> =

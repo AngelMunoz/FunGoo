@@ -4,6 +4,7 @@ open System.Threading.Tasks
 open Elmish
 open Goo
 open FunGoo.Children
+open FunGoo.Setters
 
 // One independent MVU program: model, messages, commands, and view.
 type Model = { Count: int }
@@ -43,12 +44,15 @@ let view (model: Model) (dispatch: Dispatch<Msg>) : Blob =
   Container(Gap = 8)
     .Children(
       Text(Content = $"Count: {model.Count}"),
-      Button(OnClick = fun _ -> dispatch Increment)
-        .Children(Text(Content = "Add one")),
-      Button(OnClick = fun _ -> dispatch Reset)
-        .Children(Text(Content = "Reset")),
-      Button(OnClick = fun _ -> dispatch AddLater)
+      Button()
+        .Children(Text(Content = "Add one"))
+        .OnClick(fun () -> dispatch Increment),
+      Button()
+        .Children(Text(Content = "Reset"))
+        .OnClick(fun () -> dispatch Reset),
+      Button()
         .Children(Text(Content = "Add five later"))
+        .OnClick(fun () -> dispatch AddLater)
     )
 
 let program: Program<int, Model, Msg, Blob> =
