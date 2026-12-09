@@ -1141,6 +1141,27 @@ module Setters =
     static member inline ZIndex:
       this: Goo.Element * [<Struct>] ?zIndex: int -> Goo.Element
 
+    [<Extension>]
+    static member inline Size:
+      this: Goo.Element *
+      [<Struct>] ?width: Goo.Length *
+      [<Struct>] ?height: Goo.Length ->
+        Goo.Element
+
+    [<Extension>]
+    static member inline MinSize:
+      this: Goo.Element *
+      [<Struct>] ?minWidth: Goo.Length *
+      [<Struct>] ?minHeight: Goo.Length ->
+        Goo.Element
+
+    [<Extension>]
+    static member inline MaxSize:
+      this: Goo.Element *
+      [<Struct>] ?maxWidth: Goo.Length *
+      [<Struct>] ?maxHeight: Goo.Length ->
+        Goo.Element
+
   [<Extension; Sealed>]
   type GpuSurfaceExtensions =
     [<Extension>]

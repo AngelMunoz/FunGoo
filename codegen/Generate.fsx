@@ -793,29 +793,105 @@ let setterSpecs(p: PropertyInfo) =
 
   primary @ callbackSpecs p @ seqSpecs
 
+// Grouped DSL setters (D9, D18): Element only, beside the one-to-one
+// setters. Two struct-optional Length parameters; each side assigns
+// ValueOption.toNullable so it can be set or cleared on its own.
+let groupedSetter
+  (t: Type, memberName: string, assignments: (string * string)[])
+  =
+  let parameters =
+    assignments
+    |> Array.map(fun (_, paramName) ->
+      (ParameterPat($"?{paramName}", LongIdent(fsType typeof<Goo.Length>)))
+      |> _.attributes([ Attribute("Struct") ]))
+    |> Array.toList
+
+  let body =
+    (assignments
+     |> Array.map(fun (prop, paramName) ->
+       OtherExpr(
+         SetExpr($"this.{prop}", $"ValueOption.toNullable {paramName}")
+       ))
+     |> Array.toList)
+    @ [ OtherExpr("this") ]
+
+  Member(
+    memberName,
+    [
+      ParenPat(
+        TuplePat(ParameterPat("this", LongIdent(gooTypeOf t)) :: parameters)
+      )
+    ],
+    CompExprBodyExpr body,
+    gooTypeOf t
+  )
+  |> _.attribute(Attribute("Extension"))
+  |> _.toStatic()
+  |> _.toInlined()
+
+let groupedFsiSlot(t: Type, memberName: string, paramNames: string[]) =
+  fsiMemberSlot
+    memberName
+    [
+      yield SignatureParameter("this", LongIdent(gooTypeOf t))
+
+      for paramName in paramNames do
+        yield
+          (SignatureParameter($"?{paramName}", fsiType typeof<Goo.Length>))
+          |> _.attribute(Attribute("Struct"))
+    ]
+    (LongIdent(gooTypeOf t))
+
+let groupedSetters(t: Type) =
+  if t = typeof<Goo.Element> then
+    [
+      groupedSetter(t, "Size", [| "Width", "width"; "Height", "height" |])
+      groupedSetter(
+        t,
+        "MinSize",
+        [| "MinWidth", "minWidth"; "MinHeight", "minHeight" |]
+      )
+      groupedSetter(
+        t,
+        "MaxSize",
+        [| "MaxWidth", "maxWidth"; "MaxHeight", "maxHeight" |]
+      )
+    ]
+  else
+    []
+
+let groupedFsiSlots(t: Type) =
+  if t = typeof<Goo.Element> then
+    [
+      groupedFsiSlot(t, "Size", [| "width"; "height" |])
+      groupedFsiSlot(t, "MinSize", [| "minWidth"; "minHeight" |])
+      groupedFsiSlot(t, "MaxSize", [| "maxWidth"; "maxHeight" |])
+    ]
+  else
+    []
+
 let setterType(t: Type, props: PropertyInfo[]) =
-  let specs =
+  let members =
     props
     |> Array.collect(fun p ->
-      setterSpecs p |> List.map(fun spec -> p.Name, spec) |> List.toArray)
+      setterSpecs p
+      |> List.map(fun (paramName, paramType, _, rhs, structOptional) ->
+        setterLikeMember(t, p.Name, paramName, paramType, rhs, structOptional))
+      |> List.toArray)
+    |> Array.toList
 
-  extensionClass
-    $"{t.Name}Extensions"
-    specs
-    (fun (memberName, (paramName, paramType, _, rhs, structOptional)) ->
-      setterLikeMember(
-        t,
-        memberName,
-        paramName,
-        paramType,
-        rhs,
-        structOptional
-      ))
+  TypeDefn($"{t.Name}Extensions") {
+    for memberDef in members @ groupedSetters t do
+      memberDef
+  }
+  |> _.attributes([ Attribute("Extension"); Attribute("Sealed") ])
 
 let setterFsiType(t: Type, props: PropertyInfo[]) =
-  TypeDefn($"{t.Name}Extensions") {
-    for p in props do
-      for (paramName, _, fsiParamType, _, structOptional) in setterSpecs p do
+  let slots =
+    props
+    |> Array.collect(fun p ->
+      setterSpecs p
+      |> List.map(fun (paramName, _, fsiParamType, _, structOptional) ->
         let parameter =
           let name = if structOptional then $"?{paramName}" else paramName
 
@@ -829,7 +905,13 @@ let setterFsiType(t: Type, props: PropertyInfo[]) =
         fsiMemberSlot
           p.Name
           [ SignatureParameter("this", LongIdent(gooTypeOf t)); parameter ]
-          (LongIdent(gooTypeOf t))
+          (LongIdent(gooTypeOf t)))
+      |> List.toArray)
+    |> Array.toList
+
+  TypeDefn($"{t.Name}Extensions") {
+    for slot in slots @ groupedFsiSlots t do
+      slot
   }
   |> _.attributes([ Attribute("Extension"); Attribute("Sealed") ])
 

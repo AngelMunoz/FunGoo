@@ -1833,6 +1833,39 @@ module Setters =
       this.ZIndex <- ValueOption.toNullable zIndex
       this
 
+    [<Extension>]
+    static member inline Size
+      (
+        this: Goo.Element,
+        [<Struct>] ?width: Goo.Length,
+        [<Struct>] ?height: Goo.Length
+      ) : Goo.Element =
+      this.Width <- ValueOption.toNullable width
+      this.Height <- ValueOption.toNullable height
+      this
+
+    [<Extension>]
+    static member inline MinSize
+      (
+        this: Goo.Element,
+        [<Struct>] ?minWidth: Goo.Length,
+        [<Struct>] ?minHeight: Goo.Length
+      ) : Goo.Element =
+      this.MinWidth <- ValueOption.toNullable minWidth
+      this.MinHeight <- ValueOption.toNullable minHeight
+      this
+
+    [<Extension>]
+    static member inline MaxSize
+      (
+        this: Goo.Element,
+        [<Struct>] ?maxWidth: Goo.Length,
+        [<Struct>] ?maxHeight: Goo.Length
+      ) : Goo.Element =
+      this.MaxWidth <- ValueOption.toNullable maxWidth
+      this.MaxHeight <- ValueOption.toNullable maxHeight
+      this
+
   [<Extension; Sealed>]
   type GpuSurfaceExtensions =
     [<Extension>]
