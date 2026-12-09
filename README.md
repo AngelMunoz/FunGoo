@@ -31,13 +31,15 @@ Describe your UI with plain F# values:
 ```fsharp
 open Goo
 open FunGoo.Children
+open FunGoo.Setters
 
 let view =
-  Container(Width = Length.Percent 100, Padding = 24, Gap = 12)
+  Container(Width = Length.Percent 100.0, Padding = 24, Gap = Length.Px 12.0)
     .Children(
       Text(Content = "Hello from F#", FontSize = 24),
-      Button(OnClick = fun _ -> printfn "clicked")
+      Button()
         .Children(Text(Content = "Click me"))
+        .OnClick(fun () -> printfn "clicked")
     )
 ```
 
