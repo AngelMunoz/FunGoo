@@ -37,8 +37,8 @@ let run() =
   // The composition cell owns no model. It mounts the MVU cells through
   // factories made once, beside the cells they return, so a child rebuild
   // never runs this cell build and one child never touches the other.
-  let counterFactory = Func<Cell>(fun () -> counter)
-  let clockFactory = Func<Cell>(fun () -> clock)
+  let counterFactory: unit -> Cell = fun () -> counter
+  let clockFactory: unit -> Cell = fun () -> clock
 
   let root = {
     new Cell() with
