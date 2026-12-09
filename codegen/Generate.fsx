@@ -1275,7 +1275,7 @@ renderFsiFile
   [ for group in setterGroups -> setterFsiType group ]
   Seq.empty
 
-writeFile "Interop.g.fs" (header "Interop" [ "3391" ] + renderInterop())
+writeFile "Interop.g.fs" (renderInterop())
 
 renderFsiFile
   widgetsDir
