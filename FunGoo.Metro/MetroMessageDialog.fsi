@@ -68,7 +68,7 @@ type MetroMessageDialogCell =
   /// Gives one dialog result to the host cell through
   /// <c>InvokeInputCallback</c>, so the owner rule rebuilds the host cell.
   member Raise:
-    callback: Action<MetroMessageDialogResult> *
+    callback: (MetroMessageDialogResult -> unit) *
     result: MetroMessageDialogResult ->
       unit
 

@@ -35,7 +35,7 @@ let ``MetroCalendar toData maps bounds and the cell raises its events``() =
     | MetroCalendarEvent.MonthChanged m -> visibleMonth <- ValueSome m
 
   let cell = MetroCalendar.create onEvent
-  let calendarEvent = Action<MetroCalendarEvent>(onEvent)
+  let calendarEvent = onEvent
 
   // The cell gives each event to the host cell through the host callback.
   cell.Raise(
@@ -66,7 +66,7 @@ let ``MetroCalendarDatePicker raises its events and both controls mount``() =
     | MetroCalendarDatePickerEvent.InvalidInput raw -> invalidRaw <- raw
 
   let dpCell = MetroCalendarDatePicker.create onEvent
-  let dpEvent = Action<MetroCalendarDatePickerEvent>(onEvent)
+  let dpEvent = onEvent
 
   let props = {
     MetroCalendarDatePicker.defaults picked with
@@ -97,14 +97,14 @@ let ``MetroCalendarDatePicker raises its events and both controls mount``() =
 
   let root =
     CaptureCell.create(fun () ->
-      Container(FlexDirection = FlexDirection.Row, Gap = Length.Pixels 16.0)
+      Container(FlexDirection = FlexDirection.Row, Gap = Length.Px 16.0)
         .Children(
           Cell.Mount(
-            "cal",
             MetroCalendar.defaults(ValueSome(DateOnly(2026, 11, 24))),
-            fun () -> calCell
+            Func<_>(fun () -> calCell),
+            "cal"
           ),
-          Cell.Mount("cal-dp", props, fun () -> dpCell)
+          Cell.Mount(props, Func<_>(fun () -> dpCell), "cal-dp")
         ))
 
   let window = Window(Root = root)
@@ -129,7 +129,12 @@ let ``the calendar date picker mounts an open popup``() =
 
   let root =
     CaptureCell.create(fun () ->
-      Container().Children(Cell.Mount("cal-dp-open", props, fun () -> dpCell)))
+      Container()
+        .Children(
+          [|
+            Cell.Mount(props, Func<_>(fun () -> dpCell), "cal-dp-open") :> Blob
+          |]
+        ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)

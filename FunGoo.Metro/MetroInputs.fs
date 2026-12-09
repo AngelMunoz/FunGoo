@@ -63,15 +63,15 @@ module MetroTextBox =
         RevealButton = props.RevealButton,
         Disabled = props.Disabled,
         ReadOnly = props.ReadOnly,
-        OnChange = Action<string>(onChange),
+        OnChange = (onChange),
         OnSubmit =
           (onSubmit
-           |> ValueOption.map(fun f -> Action<string>(f))
+           |> ValueOption.map(fun f -> Action<string>(fun s -> f s))
            |> ValueOption.defaultValue null),
         Width = ValueOption.toNullable props.Width,
         BorderRadius = Nullable 0.0,
         BorderWidth = Nullable 2.0,
-        EntryHeight = Nullable(Length.Pixels 36.0),
+        EntryHeight = Nullable(Length.Px 36.0),
         BackgroundColor = Nullable p.Background,
         BorderColor =
           Nullable(if theme.HighContrast then p.Foreground else p.BorderStrong),
@@ -154,9 +154,9 @@ type MetroToggleSwitchProps = {
 module MetroToggleSwitch =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let zeroBorder = Edges(Length.Pixels 0.0)
-  let metroBorder = Edges(Length.Pixels 2.0)
+  let zeroRadius = Length.Px 0.0
+  let zeroBorder = Edges(Length.Px 0.0)
+  let metroBorder = Edges(Length.Px 2.0)
 
   let defaults(isChecked: bool) : MetroToggleSwitchProps = {
     Header = ValueNone
@@ -190,8 +190,8 @@ module MetroToggleSwitch =
 
     let thumb =
       Container(
-        Width = Length.Pixels 12.0,
-        Height = Length.Pixels 20.0,
+        Width = Length.Px 12.0,
+        Height = Length.Px 20.0,
         BorderRadius = zeroRadius,
         BoxShadows = emptyShadows,
         BackgroundColor = thumbBg
@@ -199,15 +199,15 @@ module MetroToggleSwitch =
 
     let track =
       Container(
-        Width = Length.Pixels 44.0,
-        Height = Length.Pixels 20.0,
+        Width = Length.Px 44.0,
+        Height = Length.Px 20.0,
         FlexDirection = FlexDirection.Row,
         AlignItems = AlignItems.Center,
         JustifyContent =
           (if props.Checked then
-             JustifyContent.FlexEnd
+             JustifyContent.End
            else
-             JustifyContent.FlexStart),
+             JustifyContent.Start),
         BorderRadius = zeroRadius,
         BoxShadows = emptyShadows,
         BorderWidth = metroBorder,
@@ -216,13 +216,13 @@ module MetroToggleSwitch =
         TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut
       )
-        .Children(thumb)
+        .Children([| thumb :> Blob |])
 
     let labelText =
       Text(
         Content = stateLabel,
         FontFamily = theme.FontFamily,
-        FontSize = Length.Pixels scaledFont,
+        FontSize = Length.Px scaledFont,
         Color = p.Foreground,
         TextWrap = TextWrap.NoWrap
       )
@@ -236,9 +236,9 @@ module MetroToggleSwitch =
       Button(
         FlexDirection = FlexDirection.Row,
         AlignItems = AlignItems.Center,
-        Gap = Length.Pixels MetroSpacing.md,
-        MinHeight = Length.Pixels 32.0,
-        Padding = Edges(Length.Pixels 4.0, Length.Pixels 0.0),
+        Gap = Length.Px MetroSpacing.md,
+        MinHeight = Length.Px 32.0,
+        Padding = Edges(Length.Px 4.0, Length.Px 0.0),
         BackgroundColor = Color.Transparent,
         BorderRadius = zeroRadius,
         BorderWidth = zeroBorder,
@@ -251,9 +251,9 @@ module MetroToggleSwitch =
           Style(Opacity = (if theme.HighContrast then 1.0 else 0.4)),
         FocusStyle =
           Style(
-            OutlineWidth = Length.Pixels 2.0,
+            OutlineWidth = Length.Px 2.0,
             OutlineColor = p.Foreground,
-            OutlineOffset = Length.Pixels 2.0
+            OutlineOffset = Length.Px 2.0
           ),
         TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
@@ -271,13 +271,20 @@ module MetroToggleSwitch =
 
     if not props.Disabled then
       let nextValue = not props.Checked
-      let toggleAction = Action(fun () -> onChange nextValue)
-      switchBtn.OnClick <- toggleAction
 
-      switchBtn.KeyBindings <- [|
-        KeyBinding(Key.Enter, KeyModifiers.None, toggleAction)
-        KeyBinding(Key.Space, KeyModifiers.None, toggleAction)
-      |]
+
+      switchBtn.OnClick <- Callback(fun () -> onChange nextValue)
+
+      switchBtn.OnKeyDown <-
+        fun keyEvent ->
+          if
+            (keyEvent.Key = Key.Enter || keyEvent.Key = Key.Space)
+            && keyEvent.Modifiers = KeyModifiers.None
+          then
+            onChange nextValue
+            true
+          else
+            false
 
     let interactiveRow = switchBtn.Children(track, labelText)
 
@@ -287,17 +294,17 @@ module MetroToggleSwitch =
         Text(
           Content = (if isNull header then "" else header),
           FontFamily = theme.FontFamily,
-          FontSize = Length.Pixels scaledFont,
+          FontSize = Length.Px scaledFont,
           Color = p.Foreground
         )
 
       Container(
         FlexDirection = FlexDirection.Column,
-        Gap = Length.Pixels MetroSpacing.xs
+        Gap = Length.Px MetroSpacing.xs
       )
         .Children(headerText, interactiveRow)
       :> Blob)
-    |> ValueOption.defaultValue(interactiveRow :> Blob)
+    |> ValueOption.defaultValue(interactiveRow)
 
 
 
@@ -361,9 +368,7 @@ module MetroCheckBox =
              AccessibilityChecked.False),
         Disabled = props.Disabled,
         Label = (if isNull props.Label then "" else props.Label),
-        OnChange =
-          Action<AccessibilityChecked>(fun state ->
-            onChange(state = AccessibilityChecked.True)),
+        OnChange = (fun state -> onChange(state = AccessibilityChecked.True)),
         BorderRadius = Nullable 0.0,
         BorderWidth = Nullable 2.0,
         Size = Nullable 20.0,
@@ -421,8 +426,8 @@ module MetroRadioButton =
     Disabled = false
   }
 
-  let metroBorder = Edges(Length.Pixels 2.0)
-  let zeroRadius = Length.Pixels 0.0
+  let metroBorder = Edges(Length.Px 2.0)
+  let zeroRadius = Length.Px 0.0
 
   let create(props: MetroRadioButtonProps, onSelect: unit -> unit) : Blob =
     let theme = Metro.read()
@@ -440,11 +445,11 @@ module MetroRadioButton =
         Label = (if isNull props.Label then "" else props.Label),
         Disabled = props.Disabled,
         OnChange =
-          Action<bool>(fun selected ->
+          (fun selected ->
             if selected then
               onSelect()),
         ConfigureRoot =
-          Action<RadioButton, Button>(fun _ root ->
+          (fun _ root ->
             root.BorderRadius <- zeroRadius
 
             root.TransitionMs <-
@@ -505,8 +510,6 @@ type MetroSliderProps = {
 type MetroSliderCell() =
   inherit Cell<MetroSliderProps>()
 
-  abstract Mount: key: string * props: MetroSliderProps -> Blob
-
 [<RequireQualifiedAccess>]
 module MetroSlider =
 
@@ -523,9 +526,7 @@ module MetroSlider =
     Disabled = false
   }
 
-  let private inputOf
-    (props: MetroSliderProps, onChange: Action<float>)
-    : SliderInput =
+  let inputOf(props: MetroSliderProps, onChange: float -> unit) : SliderInput =
     let theme = Metro.read()
     let p = theme.Palette
     let a = theme.Accent
@@ -557,18 +558,18 @@ module MetroSlider =
     )
 
   let create(onChange: float -> unit) : MetroSliderCell =
-    let handler = Action<float>(onChange)
+    let handler = onChange
 
     let mountWidget(key: string, props: MetroSliderProps) : Blob =
-      Cell.Mount<SliderInput, Slider>(key, inputOf(props, handler))
+      Cell.Mount<SliderInput, Slider>(
+        inputOf(props, handler),
+        factory = (fun () -> Slider()),
+        key = key
+      )
 
     {
       new MetroSliderCell() with
-        override _.Build(props: MetroSliderProps) : Blob =
-          mountWidget(sliderSubKey, props)
-
-        override _.Mount(key: string, props: MetroSliderProps) : Blob =
-          mountWidget(key, props)
+        override cell.Build() : Blob = mountWidget(sliderSubKey, cell.Props)
     }
 
 
@@ -594,4 +595,8 @@ type MetroSlider =
           Disabled = ValueOption.defaultValue false disabled
     }
 
-    Cell.Mount(key, props, fun () -> MetroSlider.create(onChange))
+    Cell.Mount<MetroSliderProps, MetroSliderCell>(
+      props,
+      factory = (fun () -> MetroSlider.create(onChange)),
+      key = key
+    )

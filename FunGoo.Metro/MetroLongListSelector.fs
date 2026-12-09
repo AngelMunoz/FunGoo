@@ -5,6 +5,7 @@ open System.Collections.Generic
 open Goo
 open Goo.Widgets.Data
 open FunGoo.Children
+open FunGoo.Setters
 
 [<Struct; NoComparison>]
 type MetroLongListItem = {
@@ -46,6 +47,24 @@ type MetroLongListEvent =
   | JumpOpenChanged of isOpen: bool
   | GroupJumped of groupKey: string
 
+module LongListConverters =
+
+  let floatConverter =
+    MotionConverter<float>(
+      1,
+      (fun value arr -> arr[0] <- value),
+      fun arr -> arr[0]
+    )
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      (fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      fun arr -> Point(X = arr[0], Y = arr[1])
+    )
+
 [<AbstractClass>]
 type MetroLongListSelectorCell() =
   inherit Cell<MetroLongListInput>()
@@ -58,19 +77,25 @@ type MetroLongListSelectorCell() =
 
   abstract Handle: event: MetroLongListEvent -> unit
 
-  // Gives one event to the host cell through InvokeInputCallback so the owner
-  // rule rebuilds the host cell.
+  // Gives one event to the host cell, so the owner rule rebuilds the host
+  // cell.
   member this.Raise
-    (callback: Action<MetroLongListEvent>, value: MetroLongListEvent)
+    (callback: MetroLongListEvent -> unit, value: MetroLongListEvent)
     =
-    this.InvokeInputCallback(callback, value)
+    callback(value)
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), LongListConverters.floatConverter)
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), LongListConverters.pointConverter)
 
 module LongListInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let zeroBorder = Edges(Length.Pixels 0.0)
-  let hcBorder = Edges(Length.Pixels 2.0)
+  let zeroRadius = Length.Px 0.0
+  let zeroBorder = Edges(Length.Px 0.0)
+  let hcBorder = Edges(Length.Px 2.0)
   let transparentBorder = Edges<Color>(Color.Transparent)
 
   [<Literal>]
@@ -201,72 +226,79 @@ module LongListInternals =
         Content = upper,
         Color = (if theme.HighContrast then p.Foreground else accent),
         FontFamily = theme.FontFamily,
-        FontSize = Length.Pixels(13.0 * theme.TextScaleFactor),
+        FontSize = Length.Px(13.0 * theme.TextScaleFactor),
         FontWeight = 700.0,
-        LetterSpacing = Length.Pixels(1.0 * theme.TextScaleFactor),
+        LetterSpacing = Length.Px(1.0 * theme.TextScaleFactor),
         TextWrap = TextWrap.NoWrap
       )
 
     if args.Interactive then
       let focusStyle =
         Style(
-          OutlineWidth = Length.Pixels 2.0,
+          OutlineWidth = Length.Px 2.0,
           OutlineColor = p.Foreground,
-          OutlineOffset = Length.Pixels -2.0
+          OutlineOffset = Length.Px -2.0
         )
 
-      let activate = Action(onOpenJump)
+      let activate = onOpenJump
 
-      Button(
-        Key = rowId,
-        Width = Length.Percent 100.0,
-        Height = Length.Pixels(scaledPx(args.RowHeight, theme.TextScaleFactor)),
-        FlexDirection = FlexDirection.Row,
-        AlignItems = AlignItems.Center,
-        JustifyContent = JustifyContent.FlexStart,
-        Padding = Edges(Length.Pixels 0.0, Length.Pixels 12.0),
-        BorderRadius = zeroRadius,
-        BorderWidth = (if theme.HighContrast then hcBorder else zeroBorder),
-        BorderColor =
-          (if theme.HighContrast then
-             Edges<Color>(p.Foreground)
-           else
-             transparentBorder),
-        BoxShadows = emptyShadows,
-        BackgroundColor = p.Highlight,
-        HoverStyle = Style(BackgroundColor = p.Hover),
-        ActiveStyle = Style(BackgroundColor = p.Active),
-        FocusStyle = focusStyle,
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
-        TransitionEasing = Easing.EaseOut,
-        Cursor = Cursor.Pointer,
-        Focusable = true,
-        TabStop = true,
-        OnClick = activate,
-        KeyBindings = [|
-          KeyBinding(Key.Enter, KeyModifiers.None, activate)
-          KeyBinding(Key.Space, KeyModifiers.None, activate)
-        |],
-        Accessibility =
-          Accessibility(
-            Role = AccessibilityRole.Button,
-            Name = $"Group {upper}, open jump list"
-          )
-      )
-        .Children(label)
+      let headerBtn =
+        Button(
+          Key = rowId,
+          Width = Length.Percent 100.0,
+          Height = Length.Px(scaledPx(args.RowHeight, theme.TextScaleFactor)),
+          FlexDirection = FlexDirection.Row,
+          AlignItems = AlignItems.Center,
+          JustifyContent = JustifyContent.Start,
+          Padding = Edges(Length.Px 0.0, Length.Px 12.0),
+          BorderRadius = zeroRadius,
+          BorderWidth = (if theme.HighContrast then hcBorder else zeroBorder),
+          BorderColor =
+            (if theme.HighContrast then
+               Edges<Color>(p.Foreground)
+             else
+               transparentBorder),
+          BoxShadows = emptyShadows,
+          BackgroundColor = p.Highlight,
+          HoverStyle = Style(BackgroundColor = p.Hover),
+          ActiveStyle = Style(BackgroundColor = p.Active),
+          FocusStyle = focusStyle,
+          TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+          TransitionEasing = Easing.EaseOut,
+          Cursor = Cursor.Pointer,
+          Focusable = true,
+          TabStop = true,
+          OnClick = Callback(activate),
+          Accessibility =
+            Accessibility(
+              Role = AccessibilityRole.Button,
+              Name = $"Group {upper}, open jump list"
+            )
+        )
+          .Children([| label :> Blob |])
+
+      headerBtn.OnKeyDown <-
+        fun e ->
+          if e.Key = Key.Enter || e.Key = Key.Space then
+            activate()
+            true
+          else
+            false
+
+      headerBtn
     else
       Container(
         Key = rowId,
         Width = Length.Percent 100.0,
-        Height = Length.Pixels(scaledPx(args.RowHeight, theme.TextScaleFactor)),
+        Height = Length.Px(scaledPx(args.RowHeight, theme.TextScaleFactor)),
         FlexDirection = FlexDirection.Row,
         AlignItems = AlignItems.Center,
-        Padding = Edges(Length.Pixels 0.0, Length.Pixels 12.0),
+        Padding = Edges(Length.Px 0.0, Length.Px 12.0),
         BackgroundColor = p.Highlight,
         Accessibility =
           Accessibility(Role = AccessibilityRole.Heading, Name = upper)
       )
-        .Children(label)
+        .Children([| label :> Blob |])
 
   let buildItemRow(args: ItemRowArgs, onActivate: string -> unit) : Blob =
     let item = args.Item
@@ -278,9 +310,9 @@ module LongListInternals =
 
     let focusStyle =
       Style(
-        OutlineWidth = Length.Pixels 2.0,
+        OutlineWidth = Length.Px 2.0,
         OutlineColor = p.Foreground,
-        OutlineOffset = Length.Pixels -2.0
+        OutlineOffset = Length.Px -2.0
       )
 
     let disabledStyle =
@@ -293,20 +325,15 @@ module LongListInternals =
       Button(
         Key = item.Id,
         Width = Length.Percent 100.0,
-        Height = Length.Pixels(scaledPx(args.RowHeight, theme.TextScaleFactor)),
+        Height = Length.Px(scaledPx(args.RowHeight, theme.TextScaleFactor)),
         FlexDirection = FlexDirection.Column,
-        AlignItems = AlignItems.FlexStart,
+        AlignItems = AlignItems.Start,
         JustifyContent = JustifyContent.Center,
-        Gap = Length.Pixels 2.0,
-        Padding = Edges(Length.Pixels 0.0, Length.Pixels 12.0),
+        Gap = Length.Px 2.0,
+        Padding = Edges(Length.Px 0.0, Length.Px 12.0),
         BorderRadius = zeroRadius,
         BorderWidth =
-          Edges(
-            Length.Pixels 0.0,
-            Length.Pixels 0.0,
-            Length.Pixels 1.0,
-            Length.Pixels 0.0
-          ),
+          Edges(Length.Px 0.0, Length.Px 0.0, Length.Px 1.0, Length.Px 0.0),
         BorderColor =
           Edges<Color>(
             Color.Transparent,
@@ -314,7 +341,7 @@ module LongListInternals =
             p.Border,
             Color.Transparent
           ),
-        BorderStartWidth = Length.Pixels indicatorPx,
+        BorderStartWidth = Length.Px indicatorPx,
         BorderStartColor =
           (if not selected then Color.Transparent
            elif theme.HighContrast then p.Foreground
@@ -343,13 +370,16 @@ module LongListInternals =
       )
 
     if not item.Disabled then
-      let activate = Action(fun () -> onActivate item.Id)
-      row.OnClick <- activate
+      let activate = (fun () -> onActivate item.Id)
+      row.OnClick <- Callback(activate)
 
-      row.KeyBindings <- [|
-        KeyBinding(Key.Enter, KeyModifiers.None, activate)
-        KeyBinding(Key.Space, KeyModifiers.None, activate)
-      |]
+      row.OnKeyDown <-
+        fun e ->
+          if e.Key = Key.Enter || e.Key = Key.Space then
+            activate()
+            true
+          else
+            false
 
     row.Add(
       Text(
@@ -357,7 +387,7 @@ module LongListInternals =
         Color = p.Foreground,
         FontFamily = theme.FontFamily,
         FontSize =
-          Length.Pixels(
+          Length.Px(
             MetroTypography.size MetroTextRole.Body * theme.TextScaleFactor
           ),
         FontWeight = 400.0,
@@ -375,7 +405,7 @@ module LongListInternals =
             Color = p.ForegroundSecondary,
             FontFamily = theme.FontFamily,
             FontSize =
-              Length.Pixels(
+              Length.Px(
                 MetroTypography.size MetroTextRole.Caption
                 * theme.TextScaleFactor
               ),
@@ -401,12 +431,12 @@ module LongListInternals =
 
     let focusStyle =
       Style(
-        OutlineWidth = Length.Pixels 2.0,
+        OutlineWidth = Length.Px 2.0,
         OutlineColor = p.Foreground,
-        OutlineOffset = Length.Pixels 2.0
+        OutlineOffset = Length.Px 2.0
       )
 
-    let cancelAction = Action(onCancel)
+    let cancelAction = onCancel
     let mutable autoFocusPending = true
 
     // With no enabled tile, no tile can take the focus and the Escape binding
@@ -421,22 +451,27 @@ module LongListInternals =
         Key = "lls-jump-grid",
         FlexDirection = FlexDirection.Row,
         FlexWrap = FlexWrap.Wrap,
-        AlignContent = AlignContent.FlexStart,
-        Gap = Length.Pixels 8.0,
+        AlignContent = AlignContent.Start,
+        Gap = Length.Px 8.0,
         Width = Length.Percent 100.0,
         FlexGrow = 1.0,
         OverflowY = Overflow.Scroll,
         OverflowX = Overflow.Hidden,
-        Padding = Edges(Length.Pixels 8.0),
+        Padding = Edges(Length.Px 8.0),
         BackgroundColor = p.Background,
         Focusable = not anyEnabled,
         AutoFocus = not anyEnabled,
-        KeyBindings = [|
-          KeyBinding(Key.Escape, KeyModifiers.None, cancelAction)
-        |],
         Accessibility =
           Accessibility(Role = AccessibilityRole.Grid, Name = "Jump to group")
       )
+
+    grid.OnKeyDown <-
+      fun e ->
+        if e.Key = Key.Escape && e.Modifiers = KeyModifiers.None then
+          cancelAction()
+          true
+        else
+          false
 
     for i = 0 to groups.Length - 1 do
       let group = groups[i]
@@ -464,12 +499,12 @@ module LongListInternals =
       let tile =
         Button(
           Key = $"lls-jump-{group.Key}",
-          Width = Length.Pixels tilePx,
-          Height = Length.Pixels tilePx,
+          Width = Length.Px tilePx,
+          Height = Length.Px tilePx,
           FlexShrink = 0.0,
-          AlignItems = AlignItems.FlexEnd,
-          JustifyContent = JustifyContent.FlexStart,
-          Padding = Edges(Length.Pixels 8.0),
+          AlignItems = AlignItems.End,
+          JustifyContent = JustifyContent.Start,
+          Padding = Edges(Length.Px 8.0),
           BorderRadius = zeroRadius,
           BorderWidth = (if theme.HighContrast then hcBorder else zeroBorder),
           BorderColor =
@@ -496,13 +531,16 @@ module LongListInternals =
 
       if hasItems then
         let groupKey = group.Key
-        let select = Action(fun () -> onSelectGroup groupKey)
-        tile.OnClick <- select
+        let select = (fun () -> onSelectGroup groupKey)
+        tile.OnClick <- Callback(select)
 
-        tile.KeyBindings <- [|
-          KeyBinding(Key.Enter, KeyModifiers.None, select)
-          KeyBinding(Key.Space, KeyModifiers.None, select)
-        |]
+        tile.OnKeyDown <-
+          fun e ->
+            if e.Key = Key.Enter || e.Key = Key.Space then
+              select()
+              true
+            else
+              false
 
       tile.Add(
         Text(
@@ -510,7 +548,7 @@ module LongListInternals =
           Color = tileFg,
           FontFamily = theme.FontFamily,
           FontSize =
-            Length.Pixels(
+            Length.Px(
               MetroTypography.size MetroTextRole.Subtitle
               * theme.TextScaleFactor
             ),
@@ -577,9 +615,9 @@ module MetroLongListSelector =
 
   type SelectorContext = {
     State: SelectorState
-    Raise: Action<MetroLongListEvent>
-    RowKey: Func<MetroLongListRow, string>
-    mutable RowBuilder: Func<MetroLongListRow, Blob>
+    Raise: MetroLongListEvent -> unit
+    RowKey: MetroLongListRow -> string
+    mutable RowBuilder: MetroLongListRow -> Blob
   }
 
   let initialState() : SelectorState = {
@@ -653,9 +691,9 @@ module MetroLongListSelector =
         | ValueNone ->
           raise(InvalidOperationException("Entry owner cell is not set."))
 
-      translate <- owner.AnimateValue(Point(X = 0.0, Y = 0.0))
+      translate <- owner.AnimatePoint(Point(X = 0.0, Y = 0.0))
 
-      let opacity = owner.AnimateValue(1.0)
+      let opacity = owner.AnimateFloat(1.0)
       state.EntryTranslates[key] <- translate
       state.EntryOpacities[key] <- opacity
 
@@ -728,13 +766,13 @@ module MetroLongListSelector =
 
     match input.Mode with
     | MetroListSelectionMode.Activate ->
-      ctx.Raise.Invoke(MetroLongListEvent.ItemClick id)
+      ctx.Raise(MetroLongListEvent.ItemClick id)
     | MetroListSelectionMode.Single ->
       let already =
         not(isNull selectedIds) && selectedIds.Length = 1 && selectedIds[0] = id
 
       if not already then
-        ctx.Raise.Invoke(MetroLongListEvent.SelectionChanged [| id |])
+        ctx.Raise(MetroLongListEvent.SelectionChanged [| id |])
     | MetroListSelectionMode.Multiple ->
       let selected = LongListInternals.isSelected(selectedIds, id)
 
@@ -749,7 +787,7 @@ module MetroLongListSelector =
         else
           Array.append selectedIds [| id |]
 
-      ctx.Raise.Invoke(MetroLongListEvent.SelectionChanged next)
+      ctx.Raise(MetroLongListEvent.SelectionChanged next)
 
   let jumpToGroup(ctx: SelectorContext, groupKey: string) : unit =
     let state = ctx.State
@@ -767,15 +805,15 @@ module MetroLongListSelector =
     then
       state.PendingJumpKey <- ValueSome targetKey
 
-    ctx.Raise.Invoke(MetroLongListEvent.GroupJumped groupKey)
+    ctx.Raise(MetroLongListEvent.GroupJumped groupKey)
 
     if state.Input.JumpOpen then
-      ctx.Raise.Invoke(MetroLongListEvent.JumpOpenChanged false)
+      ctx.Raise(MetroLongListEvent.JumpOpenChanged false)
 
   let handle(ctx: SelectorContext, event: MetroLongListEvent) : unit =
     match event with
     | MetroLongListEvent.GroupJumped groupKey -> jumpToGroup(ctx, groupKey)
-    | other -> ctx.Raise.Invoke(other)
+    | other -> ctx.Raise(other)
 
   let buildRow(ctx: SelectorContext, row: MetroLongListRow) : Blob =
     let rowHeight = LongListInternals.resolveRowHeight ctx.State.Input.RowHeight
@@ -790,7 +828,7 @@ module MetroLongListSelector =
             Interactive = interactive
             RowHeight = LongListInternals.headerRowPx
           },
-          fun () -> ctx.Raise.Invoke(MetroLongListEvent.JumpOpenChanged true)
+          fun () -> ctx.Raise(MetroLongListEvent.JumpOpenChanged true)
         )
       | MetroLongListRow.Item(item, selected) ->
         LongListInternals.buildItemRow(
@@ -806,8 +844,9 @@ module MetroLongListSelector =
 
     if not(String.IsNullOrEmpty key) then
       let struct (translate, opacity) = ensureEntry(ctx, key)
-      built.TranslateAnim <- translate
-      built.OpacityAnim <- opacity
+
+      (built :?> Element).Animated <-
+        AnimatedStyle(Translate = translate, Opacity = opacity)
 
     built
 
@@ -827,7 +866,7 @@ module MetroLongListSelector =
     let rows = rowsFor(state, input)
 
     let list =
-      VirtualLists.Rows<MetroLongListRow>(
+      (VirtualLists.Rows<MetroLongListRow>(
         rows,
         rowHeight,
         ctx.RowKey,
@@ -835,27 +874,27 @@ module MetroLongListSelector =
         false,
         Nullable(),
         null
-      )
+      ))
+        .FlexDirection(FlexDirection.Column)
+        .FlexWrap(FlexWrap.NoWrap)
+        .OverflowX(Overflow.Hidden)
+        .Width(Length.Percent 100.0)
+        .FlexGrow(1.0)
+        .Accessibility(
+          Accessibility(
+            Role = AccessibilityRole.List,
+            Name =
+              (input.AccessibilityName
+               |> ValueOption.defaultValue "Long list selector")
+          )
+        )
 
     list.Handle <- state.ScrollHandle
-    list.FlexDirection <- FlexDirection.Column
-    list.FlexWrap <- FlexWrap.NoWrap
-    list.OverflowX <- Overflow.Hidden
-    list.Width <- Length.Percent 100.0
-    list.FlexGrow <- 1.0
 
     input.Height
     |> ValueOption.iter(fun h ->
       list.Height <- h
       list.FlexGrow <- 0.0)
-
-    list.Accessibility <-
-      Accessibility(
-        Role = AccessibilityRole.List,
-        Name =
-          (input.AccessibilityName
-           |> ValueOption.defaultValue "Long list selector")
-      )
 
     // The grid overlays the mounted list, so the list node keeps its scroll
     // offset while the grid is open.
@@ -880,10 +919,10 @@ module MetroLongListSelector =
         FlexDirection = FlexDirection.Column,
         Width = Length.Percent 100.0,
         FlexGrow = (if input.Height.IsSome then 0.0 else 1.0),
-        Overflow = Overflow.Hidden,
-        ScaleAnim = state.Scale,
-        OpacityAnim = state.Opacity
+        Overflow = Overflow.Hidden
       )
+
+    root.Animated <- AnimatedStyle(Scale = state.Scale, Opacity = state.Opacity)
 
     root.Add list
 
@@ -891,17 +930,19 @@ module MetroLongListSelector =
       let overlay =
         Container(
           Position = PositionType.Absolute,
-          Inset = Edges(Length.Pixels 0.0),
+          Inset = Edges(Length.Px 0.0),
           Overflow = Overflow.Hidden,
           BackgroundColor = theme.Palette.Background
         )
 
       overlay.Children(
-        LongListInternals.buildJumpGrid(
-          input,
-          (fun groupKey -> jumpToGroup(ctx, groupKey)),
-          fun () -> ctx.Raise.Invoke(MetroLongListEvent.JumpOpenChanged false)
-        )
+        [|
+          LongListInternals.buildJumpGrid(
+            input,
+            (fun groupKey -> jumpToGroup(ctx, groupKey)),
+            fun () -> ctx.Raise(MetroLongListEvent.JumpOpenChanged false)
+          )
+        |]
       )
       |> ignore
 
@@ -909,7 +950,7 @@ module MetroLongListSelector =
 
     input.Height |> ValueOption.iter(fun h -> root.Height <- h)
 
-    root :> Blob
+    root
 
   let inputChanged
     (ctx: SelectorContext, input: MetroLongListInput, hostReduced: bool voption)
@@ -948,15 +989,6 @@ module MetroLongListSelector =
 
     state.LastJumpOpen <- ValueSome nextJump
 
-  let unmount(state: SelectorState) : unit =
-    state.LastJumpOpen <- ValueNone
-    state.PendingJumpKey <- ValueNone
-    state.ScopedReducedMotion <- false
-    snapToRest state
-    snapEntriesToRest state
-    state.PlayedIds.Clear()
-    state.EntryIndex.Clear()
-
   let build
     (ctx: SelectorContext, input: MetroLongListInput, hostReduced: bool voption)
     : Blob =
@@ -991,21 +1023,20 @@ module MetroLongListSelector =
   let create(onEvent: MetroLongListEvent -> unit) : MetroLongListSelectorCell =
     let state = initialState()
     let mutable self: MetroLongListSelectorCell voption = ValueNone
-    let onEventAction = Action<MetroLongListEvent>(onEvent)
+    let onEventAction = onEvent
 
     let raise =
-      Action<MetroLongListEvent>(fun event ->
+      (fun event ->
         self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, event)))
 
     let context: SelectorContext = {
       State = state
       Raise = raise
-      RowKey = Func<MetroLongListRow, string>(LongListInternals.rowKey)
-      RowBuilder = Unchecked.defaultof<Func<MetroLongListRow, Blob>>
+      RowKey = LongListInternals.rowKey
+      RowBuilder = Unchecked.defaultof<MetroLongListRow -> Blob>
     }
 
-    context.RowBuilder <-
-      Func<MetroLongListRow, Blob>(fun row -> buildRow(context, row))
+    context.RowBuilder <- fun row -> buildRow(context, row)
 
     let cell = {
       new MetroLongListSelectorCell() with
@@ -1016,17 +1047,17 @@ module MetroLongListSelector =
         override _.View = buildView context
         override _.Handle(event) = handle(context, event)
 
-        override this.InputChanged(input) =
+        override this.PropsChanged(_previous) =
+          let input = this.Props
           inputChanged(context, input, reducedMotionOf this.Host)
 
-        override _.Unmounting() = unmount state
-
-        override this.Build(input) : Blob =
+        override this.Build() : Blob =
+          let input = this.Props
           build(context, input, reducedMotionOf this.Host)
     }
 
-    state.Scale <- cell.AnimateValue(1.0)
-    state.Opacity <- cell.AnimateValue(1.0)
+    state.Scale <- cell.AnimateFloat(1.0)
+    state.Opacity <- cell.AnimateFloat(1.0)
     self <- ValueSome cell
     state.Owner <- self
     cell
@@ -1048,7 +1079,6 @@ type MetroLongListSelector =
       [<Struct>] ?animation: MetroAnimation
     ) : Blob =
     Cell.Mount<MetroLongListInput, MetroLongListSelectorCell>(
-      key,
       {
         MetroLongListSelector.defaults(groups) with
             SelectedIds = Option.defaultValue Array.empty selectedIds
@@ -1064,5 +1094,6 @@ type MetroLongListSelector =
             Animation =
               ValueOption.defaultValue MetroAnimation.Default animation
       },
-      fun () -> MetroLongListSelector.create onEvent
+      factory = (fun () -> MetroLongListSelector.create onEvent),
+      key = key
     )

@@ -536,62 +536,46 @@ module MetroFallbackMotion =
 
   let turnstile2D
     (progress: float, entering: bool)
-    : struct (PanelTransform * float) =
+    : struct (Transform * float) =
     let p = clamp01 progress
 
     if entering then
       let remaining = 1.0 - p
 
       if remaining = 0.0 then
-        struct (PanelTransform(), 1.0)
+        struct (Transform(), 1.0)
       else
         let scaleX = 1.0 - 0.08 * remaining
         let translateX = 36.0 * remaining
 
-        struct (PanelTransform(
-                  ScaleX = scaleX,
-                  TranslateX = Length.Pixels translateX
-                ),
-                p)
+        struct (Transform(ScaleX = scaleX, TranslateX = Length.Px translateX), p)
     elif p = 0.0 then
-      struct (PanelTransform(), 1.0)
+      struct (Transform(), 1.0)
     else
       let scaleX = 1.0 - 0.12 * p
       let translateX = -48.0 * p
 
-      struct (PanelTransform(
-                ScaleX = scaleX,
-                TranslateX = Length.Pixels translateX
-              ),
+      struct (Transform(ScaleX = scaleX, TranslateX = Length.Px translateX),
               1.0 - p)
 
-  let swivel2D
-    (progress: float, entering: bool)
-    : struct (PanelTransform * float) =
+  let swivel2D(progress: float, entering: bool) : struct (Transform * float) =
     let p = clamp01 progress
 
     if entering then
       let remaining = 1.0 - p
 
       if remaining = 0.0 then
-        struct (PanelTransform(), 1.0)
+        struct (Transform(), 1.0)
       else
         let scaleY = 1.0 - 0.85 * remaining
         let translateY = -20.0 * remaining
 
-        struct (PanelTransform(
-                  ScaleY = scaleY,
-                  TranslateY = Length.Pixels translateY
-                ),
-                p)
+        struct (Transform(ScaleY = scaleY, TranslateY = Length.Px translateY), p)
     elif p = 0.0 then
-      struct (PanelTransform(), 1.0)
+      struct (Transform(), 1.0)
     else
       let scaleY = 1.0 - 0.85 * p
       let translateY = 20.0 * p
 
-      struct (PanelTransform(
-                ScaleY = scaleY,
-                TranslateY = Length.Pixels translateY
-              ),
+      struct (Transform(ScaleY = scaleY, TranslateY = Length.Px translateY),
               1.0 - p)

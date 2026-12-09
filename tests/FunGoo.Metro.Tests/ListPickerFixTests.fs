@@ -3,6 +3,7 @@ module FunGoo.Metro.Tests.ListPickerFixTests
 open System
 open Xunit
 open Goo
+open Goo.Embedding
 open FunGoo.Metro
 open FunGoo.Metro.Tests.TestHost
 open FunGoo.Metro.Tests.TestSupport
@@ -56,7 +57,8 @@ let mountPicker
   let picker = MetroListPicker.create onEvent
 
   let root =
-    CaptureCell.create(fun () -> Cell.Mount("picker", input, fun () -> picker))
+    CaptureCell.create(fun () ->
+      Cell.Mount(input, Func<_>(fun () -> picker), "picker"))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
@@ -221,8 +223,7 @@ let ``the trigger closes the inline list on escape``() =
   root.DuringBuild(host, fun () -> tree <- picker.View)
 
   let trigger = requireBlobByKey(tree, "list-picker-trigger") :?> Button
-  let esc = findKeyBinding(trigger.KeyBindings, Key.Escape)
-  esc.OnPress.Invoke()
+  pressKey(trigger, Key.Escape) |> ignore
 
   Assert.Equal(ValueSome(MetroListPickerEvent.OpenChanged false), received)
 
@@ -245,10 +246,15 @@ let ``the trigger closes the inline list on escape``() =
 
   let trigger2 = requireBlobByKey(tree2, "list-picker-trigger") :?> Button
 
-  Assert.True(
-    trigger2.KeyBindings
-    |> Array.forall(fun binding -> binding.Key <> Key.Escape),
-    "Expected no Escape binding on the trigger while the picker is closed."
+  let escapeHandled =
+    if isNull trigger2.OnKeyDown then
+      false
+    else
+      pressKey(trigger2, Key.Escape)
+
+  Assert.False(
+    escapeHandled,
+    "Expected no Escape handling on the trigger while the picker is closed."
   )
 
 [<Fact>]
@@ -264,13 +270,13 @@ let ``changing SelectedId while the overlay is open updates the trigger label``
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "picker",
         {
           MetroListPicker.defaults(items, selectedId) with
               Mode = MetroListPickerMode.Overlay
               Open = true
         },
-        fun () -> cell
+        Func<_>(fun () -> cell),
+        "picker"
       ))
 
   let window = Window(Root = root)
@@ -289,7 +295,7 @@ let ``changing SelectedId while the overlay is open updates the trigger label``
 
   // The same Items array stays mounted; only the selection changes.
   selectedId <- "i-2"
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 4)
 
   Assert.Equal("Item 2", triggerLabel())

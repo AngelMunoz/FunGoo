@@ -27,8 +27,6 @@ module NumberRatingInternals =
 type MetroNumberBoxCell() =
   inherit Cell<MetroNumberBoxProps>()
 
-  abstract Mount: key: string * props: MetroNumberBoxProps -> Blob
-
 [<RequireQualifiedAccess>]
 module MetroNumberBox =
 
@@ -46,7 +44,7 @@ module MetroNumberBox =
   }
 
   let toInput
-    (props: MetroNumberBoxProps, onChange: Action<float>)
+    (props: MetroNumberBoxProps, onChange: float -> unit)
     : NumberInputInput =
     NumberInputInput(
       Value = props.Value,
@@ -65,18 +63,16 @@ module MetroNumberBox =
     )
 
   let create(onChange: float -> unit) : MetroNumberBoxCell =
-    let handler = Action<float>(onChange)
+    let handler = onChange
 
     let mountWidget(key: string, props: MetroNumberBoxProps) : Blob =
-      Cell.Mount<NumberInputInput, NumberInput>(key, toInput(props, handler))
+      Cell.Mount<NumberInputInput, NumberInput>(toInput(props, handler), key)
 
     {
       new MetroNumberBoxCell() with
-        override _.Build(props: MetroNumberBoxProps) : Blob =
+        override this.Build() : Blob =
+          let props = this.Props
           mountWidget(numberSubKey, props)
-
-        override _.Mount(key: string, props: MetroNumberBoxProps) : Blob =
-          mountWidget(key, props)
     }
 
 
@@ -109,7 +105,11 @@ type MetroNumberBox =
           Width = width
     }
 
-    Cell.Mount(key, props, fun () -> MetroNumberBox.create(onChange))
+    Cell.Mount<MetroNumberBoxProps, MetroNumberBoxCell>(
+      props,
+      factory = (fun () -> MetroNumberBox.create(onChange)),
+      key = key
+    )
 
 [<Struct; NoComparison>]
 type MetroRatingProps = {
@@ -124,8 +124,6 @@ type MetroRatingProps = {
 [<AbstractClass>]
 type MetroRatingCell() =
   inherit Cell<MetroRatingProps>()
-
-  abstract Mount: key: string * props: MetroRatingProps -> Blob
 
 [<RequireQualifiedAccess>]
 module MetroRating =
@@ -142,7 +140,7 @@ module MetroRating =
   }
 
   let toInput
-    (props: MetroRatingProps, onChange: Action<float>)
+    (props: MetroRatingProps, onChange: float -> unit)
     : RatingControlInput =
     RatingControlInput(
       Value = props.Value,
@@ -163,21 +161,19 @@ module MetroRating =
     )
 
   let create(onChange: float -> unit) : MetroRatingCell =
-    let handler = Action<float>(onChange)
+    let handler = onChange
 
     let mountWidget(key: string, props: MetroRatingProps) : Blob =
       Cell.Mount<RatingControlInput, RatingControl>(
-        key,
-        toInput(props, handler)
+        toInput(props, handler),
+        key
       )
 
     {
       new MetroRatingCell() with
-        override _.Build(props: MetroRatingProps) : Blob =
+        override this.Build() : Blob =
+          let props = this.Props
           mountWidget(ratingSubKey, props)
-
-        override _.Mount(key: string, props: MetroRatingProps) : Blob =
-          mountWidget(key, props)
     }
 
 
@@ -205,4 +201,8 @@ type MetroRating =
           Disabled = ValueOption.defaultValue false disabled
     }
 
-    Cell.Mount(key, props, fun () -> MetroRating.create(onChange))
+    Cell.Mount<MetroRatingProps, MetroRatingCell>(
+      props,
+      factory = (fun () -> MetroRating.create(onChange)),
+      key = key
+    )

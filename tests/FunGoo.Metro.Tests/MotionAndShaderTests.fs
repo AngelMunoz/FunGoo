@@ -376,7 +376,7 @@ let ``Continuum measures the enter delta between two elements``() =
 let ``MetroFallbackMotion turnstile2D and swivel2D hit identity and opacity``
   ()
   =
-  let identity = PanelTransform()
+  let identity = Transform()
 
   let struct (tEnterStart, oEnterStart) =
     MetroFallbackMotion.turnstile2D(0.0, true)

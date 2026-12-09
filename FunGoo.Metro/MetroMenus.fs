@@ -3,7 +3,6 @@ namespace FunGoo.Metro
 open System
 open System.Collections.Generic
 open Goo
-open Goo.Widgets.Icons
 open Goo.Widgets.Layout
 open Goo.Widgets.Navigation
 open FunGoo.Children
@@ -13,7 +12,7 @@ type MetroMenuCommand = {
   Id: string
   Label: string
   IconName: string voption
-  Shortcut: KeyBinding voption
+  Shortcut: string voption
   Disabled: bool
 }
 
@@ -44,10 +43,8 @@ type MetroMenuFlyoutCell() =
 
   abstract View: Blob
 
-  member this.Raise(callback: Action<MetroMenuEvent>, value: MetroMenuEvent) =
-    this.InvokeInputCallback(callback, value)
-
-  abstract Mount: key: string * props: MetroMenuFlyoutProps -> Blob
+  member this.Raise(callback: MetroMenuEvent -> unit, value: MetroMenuEvent) =
+    callback value
 
 
 [<Struct; NoComparison>]
@@ -65,17 +62,15 @@ type MetroContextMenuCell() =
 
   abstract View: Blob
 
-  member this.Raise(callback: Action<MetroMenuEvent>, value: MetroMenuEvent) =
-    this.InvokeInputCallback(callback, value)
-
-  abstract Mount: key: string * props: MetroContextMenuProps -> Blob
+  member this.Raise(callback: MetroMenuEvent -> unit, value: MetroMenuEvent) =
+    callback value
 
 
 module MenuInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let metroBorder = Edges(Length.Pixels 2.0)
+  let zeroRadius = Length.Px 0.0
+  let metroBorder = Edges(Length.Px 2.0)
 
   // Maps one command or submenu parent. A parent with no child gets no
   // child array, so it reads as a leaf.
@@ -96,10 +91,6 @@ module MenuInternals =
       Id = cmd.Id,
       Label = (if String.IsNullOrEmpty cmd.Label then null else cmd.Label),
       Disabled = cmd.Disabled,
-      Shortcut =
-        (cmd.Shortcut
-         |> ValueOption.map Nullable
-         |> ValueOption.defaultValue(Nullable())),
       Children = children
     )
 
@@ -138,11 +129,11 @@ module MenuInternals =
   type MenuFactoryState = {
     mutable Icons: Dictionary<string, string>
     mutable Mapped: (MetroMenuEntry array * MenuItem array) voption
-    mutable OnClick: Action<string>
-    mutable OnOpenChange: Action<bool>
-    mutable ConfigureItem: Action<MenuInput, MenuItem, Button>
-    mutable ConfigurePanel: Action<MenuInput, Container>
-    mutable ConfigureRoot: Action<MenuInput, Container>
+    mutable OnClick: string -> unit
+    mutable OnOpenChange: bool -> unit
+    mutable ConfigureItem: (MenuInput * MenuItem * Button) -> unit
+    mutable ConfigurePanel: (MenuInput * Container) -> unit
+    mutable ConfigureRoot: (MenuInput * Container) -> unit
   }
 
   let styleItem(state: MenuFactoryState, item: MenuItem, btn: Button) : unit =
@@ -157,7 +148,7 @@ module MenuInternals =
 
       let children: IList<Blob> = btn.Children
 
-      children.Insert(0, MaterialIcons.Create(iconName, 16.0, Nullable fg))
+      children.Insert(0, MetroIcons.Create(iconName, 16.0, fg))
 
   let stylePanel(_input: MenuInput, panel: Container) : unit =
     let theme = Metro.read()
@@ -193,28 +184,27 @@ module MenuInternals =
     let state: MenuFactoryState = {
       Icons = Dictionary<string, string>(StringComparer.Ordinal)
       Mapped = ValueNone
-      OnClick = Unchecked.defaultof<Action<string>>
-      OnOpenChange = Unchecked.defaultof<Action<bool>>
-      ConfigureItem = Unchecked.defaultof<Action<MenuInput, MenuItem, Button>>
-      ConfigurePanel = Unchecked.defaultof<Action<MenuInput, Container>>
-      ConfigureRoot = Unchecked.defaultof<Action<MenuInput, Container>>
+      OnClick = Unchecked.defaultof<string -> unit>
+      OnOpenChange = Unchecked.defaultof<bool -> unit>
+      ConfigureItem =
+        Unchecked.defaultof<(MenuInput * MenuItem * Button) -> unit>
+      ConfigurePanel = Unchecked.defaultof<(MenuInput * Container) -> unit>
+      ConfigureRoot = Unchecked.defaultof<(MenuInput * Container) -> unit>
     }
 
-    state.OnClick <-
-      Action<string>(fun id -> onEvent(MetroMenuEvent.ItemClicked id))
+    state.OnClick <- fun id -> onEvent(MetroMenuEvent.ItemClicked id)
 
     state.OnOpenChange <-
-      Action<bool>(fun isOpen -> onEvent(MetroMenuEvent.OpenChanged isOpen))
+      fun isOpen -> onEvent(MetroMenuEvent.OpenChanged isOpen)
 
     state.ConfigureItem <-
-      Action<MenuInput, MenuItem, Button>(fun _ item btn ->
-        styleItem(state, item, btn))
 
-    state.ConfigurePanel <-
-      Action<MenuInput, Container>(fun input panel -> stylePanel(input, panel))
 
-    state.ConfigureRoot <-
-      Action<MenuInput, Container>(fun input root -> styleRoot(input, root))
+      (fun (_input, item, btn) -> styleItem(state, item, btn))
+
+    state.ConfigurePanel <- fun (input, panel) -> stylePanel(input, panel)
+
+    state.ConfigureRoot <- fun (input, root) -> styleRoot(input, root)
 
     state
 
@@ -287,16 +277,17 @@ module MetroMenuFlyout =
          |> ValueOption.map Nullable
          |> ValueOption.defaultValue(Nullable())),
       AccessibilityName = ValueOption.defaultValue null props.AccessibilityName,
-      ConfigureItem = state.ConfigureItem,
-      ConfigurePanel = state.ConfigurePanel,
-      ConfigureRoot = state.ConfigureRoot
+      ConfigureItem =
+        (fun input item btn -> state.ConfigureItem(input, item, btn)),
+      ConfigurePanel = (fun input panel -> state.ConfigurePanel(input, panel)),
+      ConfigureRoot = (fun input root -> state.ConfigureRoot(input, root))
     )
 
   let create(onEvent: MetroMenuEvent -> unit) : MetroMenuFlyoutCell =
     let state = MenuInternals.createState onEvent
 
     let mountWidget(key: string, props: MetroMenuFlyoutProps) : Blob =
-      Cell.Mount<MenuInput, Menu>(key, createInput(state, props))
+      Cell.Mount<MenuInput, Menu>(createInput(state, props), key)
 
     let mutable lastView: Blob = Unchecked.defaultof<Blob>
 
@@ -304,13 +295,11 @@ module MetroMenuFlyout =
       new MetroMenuFlyoutCell() with
         override _.View = lastView
 
-        override _.Build(props: MetroMenuFlyoutProps) : Blob =
+        override this.Build() : Blob =
+          let props = this.Props
           let view = mountWidget("menu", props)
           lastView <- view
           view
-
-        override _.Mount(key: string, props: MetroMenuFlyoutProps) : Blob =
-          mountWidget(key, props)
     }
 
 
@@ -336,7 +325,11 @@ type MetroMenuFlyout =
           AccessibilityName = accessibilityName |> Option.toValueOption
     }
 
-    Cell.Mount(key, props, fun () -> MetroMenuFlyout.create(onEvent))
+    Cell.Mount<MetroMenuFlyoutProps, MetroMenuFlyoutCell>(
+      props,
+      factory = (fun () -> MetroMenuFlyout.create(onEvent)),
+      key = key
+    )
 
 [<RequireQualifiedAccess>]
 module MetroContextMenu =
@@ -356,15 +349,17 @@ module MetroContextMenu =
       Container(
         FlexDirection = FlexDirection.Column,
         OnPointerDown =
-          Action<PointerEvent>(fun e ->
-            if e.Button = PointerButton.Secondary then
-              onRequest e.WindowPosition)
+          Callback<PointerEvent>(
+            (fun e ->
+              if e.Button = PointerButton.Secondary then
+                onRequest e.WindowPosition)
+          )
       )
 
     if not(isNull child) then
       wrapper.Add(child)
 
-    wrapper :> Blob
+    wrapper
 
   let createInput
     (state: MenuInternals.MenuFactoryState, props: MetroContextMenuProps)
@@ -380,16 +375,17 @@ module MetroContextMenu =
          |> ValueOption.map Nullable
          |> ValueOption.defaultValue(Nullable())),
       AccessibilityName = ValueOption.defaultValue null props.AccessibilityName,
-      ConfigureItem = state.ConfigureItem,
-      ConfigurePanel = state.ConfigurePanel,
-      ConfigureRoot = state.ConfigureRoot
+      ConfigureItem =
+        (fun input item btn -> state.ConfigureItem(input, item, btn)),
+      ConfigurePanel = (fun input panel -> state.ConfigurePanel(input, panel)),
+      ConfigureRoot = (fun input root -> state.ConfigureRoot(input, root))
     )
 
   let create(onEvent: MetroMenuEvent -> unit) : MetroContextMenuCell =
     let state = MenuInternals.createState onEvent
 
     let mountWidget(key: string, props: MetroContextMenuProps) : Blob =
-      Cell.Mount<MenuInput, Menu>(key, createInput(state, props))
+      Cell.Mount<MenuInput, Menu>(createInput(state, props), key)
 
     let mutable lastView: Blob = Unchecked.defaultof<Blob>
 
@@ -397,13 +393,11 @@ module MetroContextMenu =
       new MetroContextMenuCell() with
         override _.View = lastView
 
-        override _.Build(props: MetroContextMenuProps) : Blob =
+        override this.Build() : Blob =
+          let props = this.Props
           let view = mountWidget("menu", props)
           lastView <- view
           view
-
-        override _.Mount(key: string, props: MetroContextMenuProps) : Blob =
-          mountWidget(key, props)
     }
 
 
@@ -429,4 +423,8 @@ type MetroContextMenu =
             |> Option.defaultValue(ValueSome "Context menu")
     }
 
-    Cell.Mount(key, props, fun () -> MetroContextMenu.create(onEvent))
+    Cell.Mount<MetroContextMenuProps, MetroContextMenuCell>(
+      props,
+      factory = (fun () -> MetroContextMenu.create(onEvent)),
+      key = key
+    )

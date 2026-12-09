@@ -72,7 +72,7 @@ type MetroFlyoutCell =
 
   /// Gives one dismiss request to the host cell through
   /// <c>InvokeInputCallback</c>, so the owner rule rebuilds the host cell.
-  member Raise: callback: Action -> unit
+  member Raise: callback: (unit -> unit) -> unit
 
 /// Helpers for anchored Metro flyouts: stateful cells and a stateless portal.
 /// The stateless portal has no open and close animation.

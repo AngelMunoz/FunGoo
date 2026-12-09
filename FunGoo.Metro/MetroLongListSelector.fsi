@@ -106,7 +106,7 @@ type MetroLongListSelectorCell =
   /// Gives one event to the host cell through <c>InvokeInputCallback</c>, so
   /// the owner rule rebuilds the host cell without an explicit <c>Rebuild</c>.
   member Raise:
-    callback: Action<MetroLongListEvent> * value: MetroLongListEvent -> unit
+    callback: (MetroLongListEvent -> unit) * value: MetroLongListEvent -> unit
 
 /// Builders and cell constructors for <see cref="MetroLongListSelectorCell"/>.
 [<RequireQualifiedAccess>]

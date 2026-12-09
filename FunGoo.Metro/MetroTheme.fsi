@@ -2,7 +2,6 @@ namespace FunGoo.Metro
 
 open System
 open Goo
-open Goo.Widgets
 
 /// Appearance mode policy for a Metro-themed window.
 [<Struct>]
@@ -86,7 +85,7 @@ type MetroTheme = {
   TextScaleFactor: float
 }
 
-/// Helper projections and Goo.Widgets bridge functions for <see cref="MetroTheme"/>.
+/// Helper projections for <see cref="MetroTheme"/>.
 [<RequireQualifiedAccess;
   CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
 module MetroTheme =
@@ -98,12 +97,6 @@ module MetroTheme =
   /// Returns <c>0.0</c> when <see cref="MetroTheme.ReducedMotion"/> is enabled;
   /// otherwise returns <paramref name="durationMs"/> unchanged.
   val effectiveMs: theme: MetroTheme * durationMs: float -> float
-
-  /// Projects a <see cref="MetroTheme"/> to a sharp, flat <see cref="Theme"/> for
-  /// standard <c>Goo.Widgets</c> controls with zero corner radii, no shadows, 2 px borders,
-  /// and Metro typography and timing metrics.
-  val toWidgetTheme:
-    theme: MetroTheme * variant: Func<bool, Theme> voption -> Theme
 
   /// Returns <paramref name="theme"/> with <paramref name="change"/> applied. A <c>ValueNone</c>
   /// field keeps the current value. A <c>ValueSome</c> mode selects the dark or the light
@@ -117,17 +110,17 @@ module MetroTheme =
 module Metro =
 
   /// Attaches Metro theming to <paramref name="window"/> using <paramref name="config"/>,
-  /// synchronizing both <c>Context&lt;MetroTheme&gt;</c> and <c>Goo.Widgets.Theme</c> and
-  /// tracking operating system preferences automatically.
+  /// publishing it to <c>Context&lt;MetroTheme&gt;</c> and tracking operating system
+  /// preferences automatically.
   val attach: window: Window * config: MetroConfig -> unit
 
   /// Attaches Metro theming to <paramref name="window"/> using <see cref="MetroConfig.defaultConfig"/>.
   val attachDefault: window: Window -> unit
 
-  /// Updates the appearance mode on <paramref name="window"/> and synchronizes both contexts.
+  /// Updates the appearance mode on <paramref name="window"/>.
   val setMode: window: Window * mode: MetroMode -> unit
 
-  /// Updates the accent selection on <paramref name="window"/> and synchronizes both contexts.
+  /// Updates the accent selection on <paramref name="window"/>.
   val setAccent: window: Window * accent: MetroAccentKind -> unit
 
   /// Reads the nearest retained <see cref="MetroTheme"/> during a <c>Cell.Build</c> or virtual
@@ -137,7 +130,7 @@ module Metro =
   /// Reads the window-level <see cref="MetroTheme"/> snapshot without registering a dependency.
   val readWindow: window: Window -> MetroTheme
 
-  /// Overrides both <see cref="MetroTheme"/> and <c>Goo.Widgets.Theme</c> for the subtree built
+  /// Overrides <see cref="MetroTheme"/> for the subtree built
   /// by <paramref name="build"/> without affecting siblings or window colors.
   val scope: theme: MetroTheme * build: (unit -> Blob) -> Blob
 

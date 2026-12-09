@@ -5,6 +5,7 @@ open System.Diagnostics
 open System.Threading
 open Xunit
 open Goo
+open Goo.Embedding
 open FunGoo.Children
 open FunGoo.Metro
 open FunGoo.Metro.Tests.TestHost
@@ -58,25 +59,25 @@ let ``Cycling tiles rebuild at most once per timer advance under pumped time``
       Container()
         .Children(
           Cell.Mount(
-            "live",
             {
               MetroLiveTile.defaults faces with
                   IntervalMs = 300.0
             },
-            fun () -> liveCell
+            Func<_>(fun () -> liveCell),
+            "live"
           ),
           Cell.Mount(
-            "cycle",
             {
               MetroCycleTile.defaults faces with
                   IntervalMs = 500.0
             },
-            fun () -> cycleCell
+            Func<_>(fun () -> cycleCell),
+            "cycle"
           ),
           Cell.Mount(
-            "flip",
             MetroFlipTile.defaults(faces[0], faces[1]),
-            fun () -> flipCell
+            Func<_>(fun () -> flipCell),
+            "flip"
           )
         ))
 

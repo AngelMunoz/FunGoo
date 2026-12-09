@@ -3,6 +3,7 @@ module FunGoo.Metro.Tests.ThemeOverrideTests
 open System
 open Xunit
 open Goo
+open Goo.Embedding
 open FunGoo.Metro
 open FunGoo.Metro.Tests.TestHost
 open FunGoo.Metro.Tests.TestSupport
@@ -254,7 +255,7 @@ module private ScopeHost =
         change,
         fun () ->
           scoped.Value <- ValueSome(Metro.read())
-          Cell.Mount<Cell>("inside", Func<Cell>(fun () -> inside :> Cell))
+          Cell.Mount<Cell>(Func<Cell>(fun () -> inside :> Cell), "inside")
       )
 
     scopedBlob.Key <- "scope-with"
@@ -263,7 +264,7 @@ module private ScopeHost =
     container.Children.Add scopedBlob
 
     container.Children.Add(
-      Cell.Mount<Cell>("after", Func<Cell>(fun () -> after :> Cell))
+      Cell.Mount<Cell>(Func<Cell>(fun () -> after :> Cell), "after")
     )
 
     container

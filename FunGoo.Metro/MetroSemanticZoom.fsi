@@ -53,7 +53,7 @@ type MetroSemanticZoomCell =
   /// control does. The owner rule then rebuilds the host cell, so a host
   /// does not call <c>Rebuild</c> on itself in the event callback.
   member Raise:
-    callback: Action<MetroSemanticZoomEvent> * value: MetroSemanticZoomEvent ->
+    callback: (MetroSemanticZoomEvent -> unit) * value: MetroSemanticZoomEvent ->
       unit
 
 /// Metro SemanticZoom tree builder and construction helpers.

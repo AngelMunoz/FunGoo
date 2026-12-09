@@ -2,6 +2,7 @@ module FunGoo.Metro.Tests.TestSupport
 
 open System
 open Goo
+open Goo.Embedding
 open FunGoo.Metro.Tests.TestHost
 
 /// State of a capture cell. One mutable field per concern.
@@ -19,6 +20,24 @@ type DuringBuildRequest = {
   Host: EmbeddedWindowHost
   Action: unit -> unit
 }
+
+module private CaptureConverters =
+
+  let floatConverter =
+    MotionConverter<float>(
+      1,
+      Action<float, float[]>(fun value arr -> arr[0] <- value),
+      Func<float[], float>(fun arr -> arr[0])
+    )
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      Action<Point, float[]>(fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      Func<float[], Point>(fun arr -> Point(X = arr[0], Y = arr[1]))
+    )
 
 /// Root cell for headless tests. <c>Build</c> runs a function inside the
 /// real window build pass and keeps the returned tree in <c>Captured</c>.
@@ -44,6 +63,23 @@ type CaptureCell() =
 
   /// Paint-bound scalar animation at rest value 1.0, for an opacity slot.
   abstract Alpha: Anim<float>
+
+  /// Runs one rebuild of this cell.
+  member this.RebuildCell() = this.Rebuild()
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(
+      initial,
+      Action<Point>(ignore),
+      CaptureConverters.pointConverter
+    )
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(
+      initial,
+      Action<float>(ignore),
+      CaptureConverters.floatConverter
+    )
 
   /// Runs <c>action</c> inside the next Build of this cell, where Metro theme
   /// reads and cell view builders are valid, then renders one frame.
@@ -78,7 +114,7 @@ module CaptureCell =
     (cell: CaptureCell, state: CaptureState, request: DuringBuildRequest)
     : unit =
     state.DuringBuild <- ValueSome request.Action
-    cell.Rebuild()
+    cell.RebuildCell()
     request.Host.RenderFrame(0.016)
 
   let create(buildFn: unit -> Blob) : CaptureCell =
@@ -104,9 +140,9 @@ module CaptureCell =
         override _.Build() : Blob = buildTree(state, buildFn)
     }
 
-    track <- cell.AnimateValue(Point(X = 0.0, Y = 0.0))
-    scale <- cell.AnimateValue(1.0)
-    alpha <- cell.AnimateValue(1.0)
+    track <- cell.AnimatePoint(Point(X = 0.0, Y = 0.0))
+    scale <- cell.AnimateFloat(1.0)
+    alpha <- cell.AnimateFloat(1.0)
     cell
 
 /// A cell with a window timer, for a check of the owner rule of a timer
@@ -195,11 +231,52 @@ let requireBlobByKey(root: Blob, key: string) : Blob =
   | ValueSome blob -> blob
   | ValueNone -> failwith $"Expected an element with key '{key}'."
 
-/// Returns the binding for <c>key</c> with no modifier.
-let findKeyBinding(bindings: KeyBinding array, key: Key) : KeyBinding =
-  bindings
-  |> Array.find(fun binding ->
-    binding.Key = key && binding.Modifiers = KeyModifiers.None)
+/// Sets one property of a boxed event struct through reflection. Goo 0.33
+/// keeps the event property setters non-public.
+let private setEventProperty(target: obj, name: string, value: obj) : unit =
+  target
+    .GetType()
+    .GetProperty(name)
+    .GetSetMethod(true)
+    .Invoke(target, [| value |])
+  |> ignore
+
+/// A key event for <c>key</c> with no modifier.
+let keyEvent(key: Key) : KeyEvent =
+  let boxed = box(KeyEvent())
+  setEventProperty(boxed, "Key", box key)
+  setEventProperty(boxed, "Modifiers", box KeyModifiers.None)
+  unbox<KeyEvent> boxed
+
+/// A primary pointer event at (<c>x</c>, <c>y</c>).
+let pointerEvent(x: float, y: float) : PointerEvent =
+  let boxed = box(PointerEvent())
+  setEventProperty(boxed, "IsPrimary", box true)
+  setEventProperty(boxed, "Position", box(Point(X = x, Y = y)))
+  unbox<PointerEvent> boxed
+
+/// A wheel event with delta (<c>dx</c>, <c>dy</c>).
+let wheelEvent(dx: float, dy: float) : WheelEvent =
+  let boxed = box(WheelEvent())
+  setEventProperty(boxed, "Delta", box(Point(X = dx, Y = dy)))
+  unbox<WheelEvent> boxed
+
+/// A pointer event with button <c>button</c> at window (<c>x</c>, <c>y</c>).
+let pointerEventWithButton
+  (button: PointerButton, x: float, y: float)
+  : PointerEvent =
+  let boxed = box(PointerEvent())
+  setEventProperty(boxed, "Button", box button)
+  setEventProperty(boxed, "WindowPosition", box(Point(X = x, Y = y)))
+  unbox<PointerEvent> boxed
+
+/// Presses <c>key</c> with no modifier on <c>element</c> through its
+/// <c>OnKeyDown</c> handler. Fails when the element has no handler.
+let pressKey(element: Element, key: Key) : bool =
+  if isNull element.OnKeyDown then
+    failwith $"Element has no OnKeyDown handler for key '{key}'."
+
+  element.OnKeyDown.Invoke(keyEvent(key))
 
 /// Compares two lists with F# structural equality. xunit <c>Assert.Equal</c>
 /// has ambiguous overloads for lists.
@@ -267,5 +344,5 @@ module Behavior =
 
   /// Rebuilds the root cell, then renders one frame.
   let rebuild(host: BehaviorHost) : unit =
-    host.Root.Rebuild()
+    host.Root.RebuildCell()
     pumpFrames(host.Host, 1)

@@ -42,7 +42,7 @@ let ``MetroComboBox maps props for a combo box and for an auto-suggest box``() =
   let combo = {
     MetroComboBox.defaults(options, "medium") with
         Placeholder = ValueSome "size"
-        Width = ValueSome(Length.Pixels 160.0)
+        Width = ValueSome(Length.Px 160.0)
         AccessibilityName = ValueSome "Size"
   }
 
@@ -59,7 +59,7 @@ let ``MetroComboBox maps props for a combo box and for an auto-suggest box``() =
   // A combo box without the search entry leaves the query to the widget.
   Assert.Null(data.Query)
   Assert.Equal("size", data.Placeholder)
-  Assert.Equal(Nullable(Length.Pixels 160.0), data.Width)
+  Assert.Equal(Nullable(Length.Px 160.0), data.Width)
   Assert.Equal("Size", data.AccessibilityName)
   Assert.Null(data.OnSelect)
   Assert.Null(data.OnQueryChange)
@@ -82,11 +82,22 @@ let ``MetroComboBox mounts a combo box and an auto-suggest box in a window``() =
   let comboProps = MetroComboBox.defaults(options, "small")
 
   // The host keeps the cell and mounts it with the props of each variant.
-  Assert.NotNull(mountInWindow(fun () -> cell.Mount("combo", comboProps)))
+  Assert.NotNull(
+    mountInWindow(fun () ->
+      Cell.Mount<MetroComboBoxProps, MetroComboBoxCell>(
+        comboProps,
+        Func<MetroComboBoxCell>(fun () -> cell),
+        "combo"
+      ))
+  )
 
   Assert.NotNull(
     mountInWindow(fun () ->
-      cell.Mount("suggest", MetroComboBox.autoSuggest(options, "m")))
+      Cell.Mount<MetroComboBoxProps, MetroComboBoxCell>(
+        MetroComboBox.autoSuggest(options, "m"),
+        Func<MetroComboBoxCell>(fun () -> cell),
+        "suggest"
+      ))
   )
 
   // The host receives no event until a user operates the control.

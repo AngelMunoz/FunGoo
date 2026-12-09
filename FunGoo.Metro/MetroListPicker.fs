@@ -3,8 +3,8 @@ namespace FunGoo.Metro
 open System
 open Goo
 open Goo.Widgets.Data
-open Goo.Widgets.Icons
 open FunGoo.Children
+open FunGoo.Setters
 
 [<Struct; NoComparison>]
 type MetroListPickerItem = {
@@ -40,6 +40,24 @@ type MetroListPickerEvent =
   | Selected of id: string
   | OpenChanged of isOpen: bool
 
+module PickerConverters =
+
+  let floatConverter =
+    MotionConverter<float>(
+      1,
+      (fun value arr -> arr[0] <- value),
+      fun arr -> arr[0]
+    )
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      (fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      fun arr -> Point(X = arr[0], Y = arr[1])
+    )
+
 [<AbstractClass>]
 type MetroListPickerCell() =
   inherit Cell<MetroListPickerInput>()
@@ -54,12 +72,18 @@ type MetroListPickerCell() =
 
   abstract Handle: event: MetroListPickerEvent -> unit
 
-  // Gives one event to the host cell through InvokeInputCallback so the owner
-  // rule rebuilds the host cell.
+  // Gives one event to the host cell, so the owner rule rebuilds the host
+  // cell.
   member this.Raise
-    (callback: Action<MetroListPickerEvent>, value: MetroListPickerEvent)
+    (callback: MetroListPickerEvent -> unit, value: MetroListPickerEvent)
     =
-    this.InvokeInputCallback(callback, value)
+    callback(value)
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), PickerConverters.floatConverter)
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), PickerConverters.pointConverter)
 
 module ListPickerInternals =
 
@@ -72,13 +96,13 @@ module ListPickerInternals =
     Selected: bool
   }
 
-  // The rows and the key and builder delegates of the Overlay virtual list.
-  // create makes the delegates once per cell so every build reuses them.
+  // The rows and the key and builder functions of the Overlay virtual list.
+  // create makes the functions once per cell so every build reuses them.
   [<Struct; NoComparison>]
   type OverlayRows = {
     Rows: OverlayOptionRow array
-    Key: Func<OverlayOptionRow, string>
-    Builder: Func<OverlayOptionRow, Blob>
+    Key: OverlayOptionRow -> string
+    Builder: OverlayOptionRow -> Blob
   }
 
   [<Struct; NoComparison>]
@@ -89,9 +113,9 @@ module ListPickerInternals =
   }
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let metroBorder = Edges(Length.Pixels 2.0)
-  let zeroBorder = Edges(Length.Pixels 0.0)
+  let zeroRadius = Length.Px 0.0
+  let metroBorder = Edges(Length.Px 2.0)
+  let zeroBorder = Edges(Length.Px 0.0)
   let transparentBorder = Edges<Color>(Color.Transparent)
   let zeroPoint = Point(X = 0.0, Y = 0.0)
 
@@ -150,29 +174,24 @@ module ListPickerInternals =
 
     let focusStyle =
       Style(
-        OutlineWidth = Length.Pixels 2.0,
+        OutlineWidth = Length.Px 2.0,
         OutlineColor = p.Foreground,
-        OutlineOffset = Length.Pixels -2.0
+        OutlineOffset = Length.Px -2.0
       )
 
     let btn =
       Button(
         Key = args.Key,
         Width = Length.Percent 100.0,
-        MinHeight = Length.Pixels 40.0,
+        MinHeight = Length.Px 40.0,
         FlexDirection = FlexDirection.Row,
         AlignItems = AlignItems.Center,
         JustifyContent = JustifyContent.SpaceBetween,
-        Gap = Length.Pixels 8.0,
-        Padding = Edges(Length.Pixels 8.0, Length.Pixels 12.0),
+        Gap = Length.Px 8.0,
+        Padding = Edges(Length.Px 8.0, Length.Px 12.0),
         BorderRadius = zeroRadius,
         BorderWidth =
-          Edges(
-            Length.Pixels 0.0,
-            Length.Pixels 0.0,
-            Length.Pixels 1.0,
-            Length.Pixels 0.0
-          ),
+          Edges(Length.Px 0.0, Length.Px 0.0, Length.Px 1.0, Length.Px 0.0),
         BorderColor =
           Edges<Color>(
             Color.Transparent,
@@ -208,26 +227,29 @@ module ListPickerInternals =
 
     if not item.Disabled then
       let itemId = item.Id
-      let pick = Action(fun () -> onPick itemId)
-      btn.OnClick <- pick
+      let pick = (fun () -> onPick itemId)
+      btn.OnClick <- Callback(pick)
 
-      btn.KeyBindings <- [|
-        KeyBinding(Key.Enter, KeyModifiers.None, pick)
-        KeyBinding(Key.Space, KeyModifiers.None, pick)
-      |]
+      btn.OnKeyDown <-
+        fun e ->
+          if e.Key = Key.Enter || e.Key = Key.Space then
+            pick()
+            true
+          else
+            false
 
     let leading =
       Container(
         FlexDirection = FlexDirection.Row,
         AlignItems = AlignItems.Center,
-        Gap = Length.Pixels 8.0,
+        Gap = Length.Px 8.0,
         FlexGrow = 1.0,
-        MinWidth = Length.Pixels 0.0
+        MinWidth = Length.Px 0.0
       )
 
     item.IconName
     |> ValueOption.iter(fun iconName ->
-      leading.Add(MaterialIcons.Create(iconName, 18.0, Nullable fg)))
+      leading.Add(MetroIcons.Create(iconName, 18.0, fg)))
 
     leading.Add(
       Text(
@@ -235,7 +257,7 @@ module ListPickerInternals =
         Color = fg,
         FontFamily = theme.FontFamily,
         FontSize =
-          Length.Pixels(
+          Length.Px(
             MetroTypography.size MetroTextRole.Body * theme.TextScaleFactor
           ),
         FontWeight = (if selected then 600.0 else 400.0),
@@ -247,7 +269,7 @@ module ListPickerInternals =
     btn.Add(leading)
 
     if selected then
-      btn.Add(MaterialIcons.Create("check", 16.0, Nullable fg))
+      btn.Add(MetroIcons.Create("check", 16.0, fg))
 
     btn
 
@@ -309,7 +331,7 @@ module ListPickerInternals =
       |> ValueOption.defaultValue "List picker"
 
     let dismissAction =
-      Action(fun () -> onEvent(MetroListPickerEvent.OpenChanged false))
+      (fun () -> onEvent(MetroListPickerEvent.OpenChanged false))
 
     let titleText =
       input.Title
@@ -318,9 +340,9 @@ module ListPickerInternals =
 
     let focusStyle =
       Style(
-        OutlineWidth = Length.Pixels 2.0,
+        OutlineWidth = Length.Px 2.0,
         OutlineColor = p.Foreground,
-        OutlineOffset = Length.Pixels 2.0
+        OutlineOffset = Length.Px 2.0
       )
 
     let headerBar =
@@ -330,14 +352,9 @@ module ListPickerInternals =
         JustifyContent = JustifyContent.SpaceBetween,
         Width = Length.Percent 100.0,
         FlexShrink = 0.0,
-        Padding = Edges(Length.Pixels 12.0, Length.Pixels 16.0),
+        Padding = Edges(Length.Px 12.0, Length.Px 16.0),
         BorderWidth =
-          Edges(
-            Length.Pixels 0.0,
-            Length.Pixels 0.0,
-            Length.Pixels 2.0,
-            Length.Pixels 0.0
-          ),
+          Edges(Length.Px 0.0, Length.Px 0.0, Length.Px 2.0, Length.Px 0.0),
         BorderColor =
           Edges<Color>(
             Color.Transparent,
@@ -353,7 +370,7 @@ module ListPickerInternals =
             Color = p.Foreground,
             FontFamily = theme.FontFamily,
             FontSize =
-              Length.Pixels(
+              Length.Px(
                 MetroTypography.size MetroTextRole.Medium
                 * theme.TextScaleFactor
               ),
@@ -361,8 +378,8 @@ module ListPickerInternals =
           ),
           Button(
             Key = "list-picker-close",
-            Width = Length.Pixels 36.0,
-            Height = Length.Pixels 36.0,
+            Width = Length.Px 36.0,
+            Height = Length.Px 36.0,
             AlignItems = AlignItems.Center,
             JustifyContent = JustifyContent.Center,
             BorderRadius = zeroRadius,
@@ -376,19 +393,17 @@ module ListPickerInternals =
             Cursor = Cursor.Pointer,
             Focusable = true,
             TabStop = true,
-            OnClick = dismissAction,
+            OnClick = Callback(dismissAction),
             Accessibility =
               Accessibility(Role = AccessibilityRole.Button, Name = "Close")
           )
-            .Children(
-              MaterialIcons.Create("close", 20.0, Nullable p.Foreground)
-            )
+            .Children(MetroIcons.Create("close", 20.0, p.Foreground))
         )
 
     // The Overlay mode serves long lists, so its options render through a
     // virtual list. One option row is exactly 40 px tall.
     let list =
-      VirtualLists.Rows<OverlayOptionRow>(
+      (VirtualLists.Rows<OverlayOptionRow>(
         rows.Rows,
         overlayRowPx,
         rows.Key,
@@ -396,28 +411,24 @@ module ListPickerInternals =
         false,
         Nullable(),
         null
-      )
-
-    list.Width <- Length.Percent 100.0
-
-    list.Height <-
-      Length.Pixels(min 360.0 (float rows.Rows.Length * overlayRowPx))
-
-    list.FlexShrink <- 1.0
-    list.MinHeight <- Length.Pixels 0.0
-    list.FlexDirection <- FlexDirection.Column
-    list.FlexWrap <- FlexWrap.NoWrap
-    list.OverflowX <- Overflow.Hidden
-
-    list.Accessibility <-
-      Accessibility(Role = AccessibilityRole.List, Name = accName)
+      ))
+        .Width(Length.Percent 100.0)
+        .Height(Length.Px(min 360.0 (float rows.Rows.Length * overlayRowPx)))
+        .FlexShrink(1.0)
+        .MinHeight(Length.Px 0.0)
+        .FlexDirection(FlexDirection.Column)
+        .FlexWrap(FlexWrap.NoWrap)
+        .OverflowX(Overflow.Hidden)
+        .Accessibility(
+          Accessibility(Role = AccessibilityRole.List, Name = accName)
+        )
 
     let sheet =
       Container(
         Key = "list-picker-overlay-sheet",
         FlexDirection = FlexDirection.Column,
         Width = Length.Percent 100.0,
-        MaxWidth = Length.Pixels 560.0,
+        MaxWidth = Length.Px 560.0,
         MaxHeight = Length.Percent 100.0,
         Overflow = Overflow.Hidden,
         Handle = args.SheetHandle,
@@ -428,28 +439,33 @@ module ListPickerInternals =
             if theme.HighContrast then p.Foreground else p.BorderStrong
           ),
         BackgroundColor = p.Background,
-        TranslateAnim = args.Translate,
+        Animated = AnimatedStyle(Translate = args.Translate),
         Accessibility =
           Accessibility(Role = AccessibilityRole.Dialog, Name = titleText)
       )
-        .Children(headerBar, list :> Blob)
+        .Children(headerBar, list)
 
     let backdrop =
       Container(
         Key = "list-picker-backdrop",
         Position = PositionType.Absolute,
-        Inset = Length.Pixels 0.0,
+        Inset = Length.Px 0.0,
         Width = Length.Percent 100.0,
         Height = Length.Percent 100.0,
         AlignItems = AlignItems.Center,
-        JustifyContent = JustifyContent.FlexEnd,
+        JustifyContent = JustifyContent.End,
         BackgroundColor = Color.Black.WithAlpha(0.7),
-        OpacityAnim = args.Opacity,
-        KeyBindings = [|
-          KeyBinding(Key.Escape, KeyModifiers.None, dismissAction)
-        |]
+        Animated = AnimatedStyle(Opacity = args.Opacity)
       )
-        .Children(sheet)
+        .Children([| sheet :> Blob |])
+
+    backdrop.OnKeyDown <-
+      fun e ->
+        if e.Key = Key.Escape && e.Modifiers = KeyModifiers.None then
+          dismissAction()
+          true
+        else
+          false
 
     backdrop
 
@@ -489,21 +505,21 @@ module ListPickerInternals =
 
     let focusStyle =
       Style(
-        OutlineWidth = Length.Pixels 2.0,
+        OutlineWidth = Length.Px 2.0,
         OutlineColor = p.Foreground,
-        OutlineOffset = Length.Pixels 2.0
+        OutlineOffset = Length.Px 2.0
       )
 
     let trigger =
       Button(
         Key = "list-picker-trigger",
         Width = Length.Percent 100.0,
-        MinHeight = Length.Pixels 38.0,
+        MinHeight = Length.Px 38.0,
         FlexDirection = FlexDirection.Row,
         AlignItems = AlignItems.Center,
         JustifyContent = JustifyContent.SpaceBetween,
-        Gap = Length.Pixels 8.0,
-        Padding = Edges(Length.Pixels 6.0, Length.Pixels 12.0),
+        Gap = Length.Px 8.0,
+        Padding = Edges(Length.Px 6.0, Length.Px 12.0),
         BorderRadius = zeroRadius,
         BorderWidth = metroBorder,
         BorderColor = Edges<Color>(borderColor),
@@ -530,9 +546,9 @@ module ListPickerInternals =
 
     if not input.Disabled then
       let toggle =
-        Action(fun () -> onEvent(MetroListPickerEvent.OpenChanged(not isOpen)))
+        (fun () -> onEvent(MetroListPickerEvent.OpenChanged(not isOpen)))
 
-      trigger.OnClick <- toggle
+      trigger.OnClick <- Callback(toggle)
 
       // The inline panel is a sibling of the focused trigger, and Goo tests a
       // key binding on the focused node and its ancestors only.
@@ -540,35 +556,40 @@ module ListPickerInternals =
         isOpen && args.ResolvedMode <> MetroListPickerMode.Overlay
 
       if inlinePanelOpen then
-        let cancel =
-          Action(fun () -> onEvent(MetroListPickerEvent.OpenChanged false))
+        let cancel = (fun () -> onEvent(MetroListPickerEvent.OpenChanged false))
 
-        trigger.KeyBindings <- [|
-          KeyBinding(Key.Enter, KeyModifiers.None, toggle)
-          KeyBinding(Key.Space, KeyModifiers.None, toggle)
-          KeyBinding(Key.Escape, KeyModifiers.None, cancel)
-        |]
+        trigger.OnKeyDown <-
+          fun e ->
+            if e.Key = Key.Enter || e.Key = Key.Space then
+              toggle()
+              true
+            elif e.Key = Key.Escape && e.Modifiers = KeyModifiers.None then
+              cancel()
+              true
+            else
+              false
       else
-        trigger.KeyBindings <- [|
-          KeyBinding(Key.Enter, KeyModifiers.None, toggle)
-          KeyBinding(Key.Space, KeyModifiers.None, toggle)
-        |]
+        trigger.OnKeyDown <-
+          fun e ->
+            if e.Key = Key.Enter || e.Key = Key.Space then
+              toggle()
+              true
+            else
+              false
 
     let triggerLeading =
       Container(
         FlexDirection = FlexDirection.Row,
         AlignItems = AlignItems.Center,
-        Gap = Length.Pixels 8.0,
+        Gap = Length.Px 8.0,
         FlexGrow = 1.0,
-        MinWidth = Length.Pixels 0.0
+        MinWidth = Length.Px 0.0
       )
 
     selectedItem
     |> ValueOption.bind(fun item -> item.IconName)
     |> ValueOption.iter(fun iconName ->
-      triggerLeading.Add(
-        MaterialIcons.Create(iconName, 18.0, Nullable p.Foreground)
-      ))
+      triggerLeading.Add(MetroIcons.Create(iconName, 18.0, p.Foreground)))
 
     triggerLeading.Add(
       Text(
@@ -580,7 +601,7 @@ module ListPickerInternals =
              p.Foreground),
         FontFamily = theme.FontFamily,
         FontSize =
-          Length.Pixels(
+          Length.Px(
             MetroTypography.size MetroTextRole.Body * theme.TextScaleFactor
           ),
         FontWeight = 400.0,
@@ -593,14 +614,14 @@ module ListPickerInternals =
 
     trigger.Children(
       triggerLeading,
-      MaterialIcons.Create(chevronIcon, 18.0, Nullable p.ForegroundSecondary)
+      MetroIcons.Create(chevronIcon, 18.0, p.ForegroundSecondary)
     )
     |> ignore
 
     let root =
       Container(
         FlexDirection = FlexDirection.Column,
-        Gap = Length.Pixels 6.0,
+        Gap = Length.Px 6.0,
         Width = (input.Width |> ValueOption.defaultValue(Length.Percent 100.0))
       )
 
@@ -614,7 +635,7 @@ module ListPickerInternals =
             Color = p.ForegroundSecondary,
             FontFamily = theme.FontFamily,
             FontSize =
-              Length.Pixels(
+              Length.Px(
                 MetroTypography.size MetroTextRole.Caption
                 * theme.TextScaleFactor
               ),
@@ -633,7 +654,7 @@ module ListPickerInternals =
       | MetroListPickerMode.Inline
       | MetroListPickerMode.Auto ->
         let cancelInline =
-          Action(fun () -> onEvent(MetroListPickerEvent.OpenChanged false))
+          (fun () -> onEvent(MetroListPickerEvent.OpenChanged false))
 
         let inlinePanel =
           Container(
@@ -644,14 +665,19 @@ module ListPickerInternals =
             BorderWidth = metroBorder,
             BorderColor = Edges<Color>(a.Base),
             BackgroundColor = p.BackgroundAlt,
-            TranslateAnim = args.Translate,
-            OpacityAnim = args.Opacity,
-            KeyBindings = [|
-              KeyBinding(Key.Escape, KeyModifiers.None, cancelInline)
-            |],
+            Animated =
+              AnimatedStyle(Translate = args.Translate, Opacity = args.Opacity),
             Accessibility =
               Accessibility(Role = AccessibilityRole.List, Name = accName)
           )
+
+        inlinePanel.OnKeyDown <-
+          fun e ->
+            if e.Key = Key.Escape && e.Modifiers = KeyModifiers.None then
+              cancelInline()
+              true
+            else
+              false
 
         for i = 0 to items.Length - 1 do
           let item = items[i]
@@ -675,8 +701,9 @@ module ListPickerInternals =
             ZIndex = 50,
             FocusScope = FocusScopeOptions(Modal = true, RestoreFocus = true),
             OnDismiss =
-              Action<PopupDismissReason>(fun _ ->
-                onEvent(MetroListPickerEvent.OpenChanged false))
+              Callback<PopupDismissReason>(
+                (fun _ -> onEvent(MetroListPickerEvent.OpenChanged false))
+              )
           )
 
         portal.Add(buildOverlay(args, onEvent, rows))
@@ -743,9 +770,9 @@ module MetroListPicker =
 
   type PickerContext = {
     State: PickerInternalState
-    Raise: Action<MetroListPickerEvent>
-    RowKey: Func<ListPickerInternals.OverlayOptionRow, string>
-    RowBuilder: Func<ListPickerInternals.OverlayOptionRow, Blob>
+    Raise: MetroListPickerEvent -> unit
+    RowKey: ListPickerInternals.OverlayOptionRow -> string
+    RowBuilder: ListPickerInternals.OverlayOptionRow -> Blob
   }
 
   let initialState() : PickerInternalState = {
@@ -791,7 +818,7 @@ module MetroListPicker =
     state.Opacity.Snap(1.0)
 
   let handle(ctx: PickerContext, event: MetroListPickerEvent) : unit =
-    ctx.Raise.Invoke(event)
+    ctx.Raise(event)
 
   let view(ctx: PickerContext) : Blob =
     let rows = {
@@ -854,11 +881,6 @@ module MetroListPicker =
 
     state.LastOpen <- ValueSome nextOpen
 
-  let unmount(state: PickerInternalState) : unit =
-    state.LastOpen <- ValueNone
-    state.ScopedReducedMotion <- false
-    snapToRest state
-
   let build
     (ctx: PickerContext, input: MetroListPickerInput, hostReduced: bool voption)
     : Blob =
@@ -884,15 +906,15 @@ module MetroListPicker =
   let create(onEvent: MetroListPickerEvent -> unit) : MetroListPickerCell =
     let state = initialState()
     let mutable self: MetroListPickerCell voption = ValueNone
-    let onEventAction = Action<MetroListPickerEvent>(onEvent)
+    let onEventAction = onEvent
 
     let raise =
-      Action<MetroListPickerEvent>(fun event ->
+      (fun event ->
         self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, event)))
 
     let pickItem(id: string) =
-      raise.Invoke(MetroListPickerEvent.Selected id)
-      raise.Invoke(MetroListPickerEvent.OpenChanged false)
+      raise(MetroListPickerEvent.Selected id)
+      raise(MetroListPickerEvent.OpenChanged false)
 
     // The row delegates of the Overlay virtual list are made once per cell,
     // before the object expression, so every build reuses them. The rows
@@ -901,12 +923,10 @@ module MetroListPicker =
       State = state
       Raise = raise
       RowKey =
-        Func<ListPickerInternals.OverlayOptionRow, string>(
-          ListPickerInternals.overlayRowKey
-        )
-      RowBuilder =
-        Func<ListPickerInternals.OverlayOptionRow, Blob>(fun row ->
-          ListPickerInternals.overlayRow(row, pickItem))
+
+        ListPickerInternals.overlayRowKey
+
+      RowBuilder = fun row -> ListPickerInternals.overlayRow(row, pickItem)
     }
 
     let cell = {
@@ -917,17 +937,17 @@ module MetroListPicker =
         override _.View = view context
         override _.Handle(event) = handle(context, event)
 
-        override this.InputChanged(input) =
+        override this.PropsChanged(_previous) =
+          let input = this.Props
           inputChanged(context, input, reducedMotionOf this.Host)
 
-        override _.Unmounting() = unmount state
-
-        override this.Build(input) : Blob =
+        override this.Build() : Blob =
+          let input = this.Props
           build(context, input, reducedMotionOf this.Host)
     }
 
-    state.Translate <- cell.AnimateValue(ListPickerInternals.zeroPoint)
-    state.Opacity <- cell.AnimateValue(1.0)
+    state.Translate <- cell.AnimatePoint(ListPickerInternals.zeroPoint)
+    state.Opacity <- cell.AnimateFloat(1.0)
     self <- ValueSome cell
     cell
 
@@ -950,7 +970,6 @@ type MetroListPicker =
       [<Struct>] ?animation: MetroAnimation
     ) : Blob =
     Cell.Mount<MetroListPickerInput, MetroListPickerCell>(
-      key,
       {
         MetroListPicker.defaults(items, Option.defaultValue "" selectedId) with
             Open = ValueOption.defaultValue false isOpen
@@ -964,5 +983,6 @@ type MetroListPicker =
             Animation =
               ValueOption.defaultValue MetroAnimation.Default animation
       },
-      fun () -> MetroListPicker.create onEvent
+      factory = (fun () -> MetroListPicker.create onEvent),
+      key = key
     )

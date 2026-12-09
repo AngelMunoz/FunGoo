@@ -2,7 +2,6 @@ namespace FunGoo.Metro
 
 open System
 open Goo
-open Goo.Widgets.Icons
 open FunGoo.Children
 
 [<Struct; NoComparison>]
@@ -30,6 +29,24 @@ type MetroSettingsFlyoutProps = {
   Animation: MetroAnimation
 }
 
+module OverlayConverters =
+
+  let floatConverter =
+    MotionConverter<float>(
+      1,
+      (fun value arr -> arr[0] <- value),
+      fun arr -> arr[0]
+    )
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      (fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      fun arr -> Point(X = arr[0], Y = arr[1])
+    )
+
 [<AbstractClass>]
 type MetroSettingsFlyoutCell() =
   inherit Cell<MetroSettingsFlyoutProps>()
@@ -40,7 +57,15 @@ type MetroSettingsFlyoutCell() =
 
   // Gives a dismiss request of the host to the host cell, as a Goo.Widgets
   // control does. The owner rule then rebuilds the host cell.
-  member this.Raise(callback: Action) = this.InvokeInputCallback(callback)
+  member this.Raise(callback: unit -> unit) = callback()
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), OverlayConverters.floatConverter)
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), OverlayConverters.pointConverter)
+
+  member this.RebuildCell() = this.Rebuild()
 
 [<Struct; NoComparison>]
 type MetroContentDialogHandlers = {
@@ -85,16 +110,29 @@ type MetroContentDialogCell() =
   // control does. The owner rule then rebuilds the host cell.
   member this.Raise
     (
-      callback: Action<MetroContentDialogAction>,
+      callback: MetroContentDialogAction -> unit,
       action: MetroContentDialogAction
     ) =
-    this.InvokeInputCallback(callback, action)
+    callback(action)
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), OverlayConverters.floatConverter)
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), OverlayConverters.pointConverter)
+
+  member this.RebuildCell() = this.Rebuild()
+
+  member this.AnimateWith
+    (initial: float, onChange: float -> unit)
+    : Anim<float> =
+    this.Animate(initial, (onChange), OverlayConverters.floatConverter)
 
 module OverlayInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let zeroBorder = Edges(Length.Pixels 0.0)
+  let zeroRadius = Length.Px 0.0
+  let zeroBorder = Edges(Length.Px 0.0)
   let transparentBorder = Edges<Color>(Color.Transparent)
   let zeroPoint = Point(X = 0.0, Y = 0.0)
   let dialogSpec = MetroMotion.decelerate 280.0
@@ -113,21 +151,24 @@ module OverlayInternals =
 
   let focusOutline(fg: Color) : Style =
     Style(
-      OutlineWidth = Length.Pixels 2.0,
+      OutlineWidth = Length.Px 2.0,
       OutlineColor = fg,
-      OutlineOffset = Length.Pixels 2.0
+      OutlineOffset = Length.Px 2.0
     )
 
-  let keyActivateBindings(action: Action) : KeyBinding array = [|
-    KeyBinding(Key.Enter, KeyModifiers.None, action)
-    KeyBinding(Key.Space, KeyModifiers.None, action)
-  |]
+  let keyActivateHandler(action: unit -> unit) : KeyEvent -> bool =
+    fun e ->
+      if e.Key = Key.Enter || e.Key = Key.Space then
+        action()
+        true
+      else
+        false
 
   let flyoutPanel
     (
       theme: MetroTheme,
       props: MetroSettingsFlyoutProps,
-      dismissAction: Action,
+      dismissAction: unit -> unit,
       renderContent: unit -> Blob
     ) : Container =
     let p = theme.Palette
@@ -136,17 +177,17 @@ module OverlayInternals =
     let title = if isNull props.Title then "" else props.Title
     let accName = props.AccessibilityName |> ValueOption.defaultValue title
 
-    let backIcon = MaterialIcons.Create("arrow_back", 18.0, Nullable a.OnAccent)
+    let backIcon = MetroIcons.Create("arrow_back", 18.0, a.OnAccent)
 
     let backBtn =
       Button(
-        Width = Length.Pixels 32.0,
-        Height = Length.Pixels 32.0,
+        Width = Length.Px 32.0,
+        Height = Length.Px 32.0,
         AlignItems = AlignItems.Center,
         JustifyContent = JustifyContent.Center,
         FlexShrink = 0.0,
-        BorderRadius = Length.Pixels 16.0,
-        BorderWidth = Edges(Length.Pixels 2.0),
+        BorderRadius = Length.Px 16.0,
+        BorderWidth = Edges(Length.Px 2.0),
         BorderColor = Edges<Color>(a.OnAccent),
         BoxShadows = emptyShadows,
         BackgroundColor = Color.Transparent,
@@ -159,20 +200,21 @@ module OverlayInternals =
         Cursor = Cursor.Pointer,
         Focusable = true,
         TabStop = true,
-        OnClick = dismissAction,
-        KeyBindings = keyActivateBindings dismissAction,
+        OnClick = Callback(dismissAction),
         Accessibility =
           Accessibility(Role = AccessibilityRole.Button, Name = "Back")
       )
-        .Children(backIcon)
+        .Children([| backIcon :> Blob |])
+
+    backBtn.OnKeyDown <- keyActivateHandler dismissAction
 
     let headerBand =
       Container(
         FlexDirection = FlexDirection.Row,
         AlignItems = AlignItems.Center,
         FlexShrink = 0.0,
-        Gap = Length.Pixels 12.0,
-        Padding = Edges(Length.Pixels 24.0, Length.Pixels 20.0),
+        Gap = Length.Px 12.0,
+        Padding = Edges(Length.Px 24.0, Length.Px 20.0),
         BackgroundColor = a.Base,
         Color = a.OnAccent,
         BorderRadius = zeroRadius,
@@ -194,24 +236,24 @@ module OverlayInternals =
         Width = Length.Percent 100.0,
         OverflowX = Overflow.Hidden,
         OverflowY = Overflow.Scroll,
-        Padding = Edges(Length.Pixels 20.0),
-        Gap = Length.Pixels 16.0
+        Padding = Edges(Length.Px 20.0),
+        Gap = Length.Px 16.0
       )
-        .Children(renderContent())
+        .Children([| renderContent() |])
 
     let leftBorderWidth =
       Edges(
-        Length.Pixels 0.0,
-        Length.Pixels 0.0,
-        Length.Pixels 0.0,
-        Length.Pixels(if theme.HighContrast then 2.0 else 1.0)
+        Length.Px 0.0,
+        Length.Px 0.0,
+        Length.Px 0.0,
+        Length.Px(if theme.HighContrast then 2.0 else 1.0)
       )
 
     let leftBorderColor =
       Edges<Color>(if theme.HighContrast then p.Foreground else p.Border)
 
     Container(
-      Width = Length.Pixels width,
+      Width = Length.Px width,
       Height = Length.Percent 100.0,
       FlexDirection = FlexDirection.Column,
       FlexShrink = 0.0,
@@ -245,26 +287,16 @@ module OverlayInternals =
     let bandBorderColor = if theme.HighContrast then p.Foreground else a.Base
 
     let bandBorderWidth =
-      Edges(
-        Length.Pixels 2.0,
-        Length.Pixels 0.0,
-        Length.Pixels 2.0,
-        Length.Pixels 0.0
-      )
+      Edges(Length.Px 2.0, Length.Px 0.0, Length.Px 2.0, Length.Px 0.0)
 
     let actionsRow =
       Container(
         FlexDirection = FlexDirection.Row,
-        JustifyContent = JustifyContent.FlexEnd,
+        JustifyContent = JustifyContent.End,
         AlignItems = AlignItems.Center,
-        Gap = Length.Pixels 12.0,
+        Gap = Length.Px 12.0,
         Padding =
-          Edges(
-            Length.Pixels 8.0,
-            Length.Pixels 0.0,
-            Length.Pixels 0.0,
-            Length.Pixels 0.0
-          )
+          Edges(Length.Px 8.0, Length.Px 0.0, Length.Px 0.0, Length.Px 0.0)
       )
 
     props.PrimaryText
@@ -279,8 +311,8 @@ module OverlayInternals =
       Container(
         FlexDirection = FlexDirection.Column,
         Width = Length.Percent 100.0,
-        MaxWidth = Length.Pixels 640.0,
-        Gap = Length.Pixels 16.0
+        MaxWidth = Length.Px 640.0,
+        Gap = Length.Px 16.0
       )
         .Children(MetroText.header title, renderContent(), actionsRow)
 
@@ -294,7 +326,7 @@ module OverlayInternals =
       BoxShadows = emptyShadows,
       BorderWidth = bandBorderWidth,
       BorderColor = Edges<Color>(bandBorderColor),
-      Padding = Edges(Length.Pixels 28.0, Length.Pixels 32.0),
+      Padding = Edges(Length.Px 28.0, Length.Px 32.0),
       Accessibility =
         Accessibility(
           Role = AccessibilityRole.Dialog,
@@ -302,7 +334,7 @@ module OverlayInternals =
           Modal = Nullable true
         )
     )
-      .Children(innerContent)
+      .Children([| innerContent :> Blob |])
 
 [<RequireQualifiedAccess>]
 module MetroAppBar =
@@ -338,12 +370,7 @@ module MetroAppBar =
 
     let topBorderWidth =
       if theme.HighContrast then
-        Edges(
-          Length.Pixels 2.0,
-          Length.Pixels 0.0,
-          Length.Pixels 0.0,
-          Length.Pixels 0.0
-        )
+        Edges(Length.Px 2.0, Length.Px 0.0, Length.Px 0.0, Length.Px 0.0)
       else
         OverlayInternals.zeroBorder
 
@@ -359,7 +386,7 @@ module MetroAppBar =
         AlignItems = AlignItems.Center,
         JustifyContent = JustifyContent.Center,
         FlexGrow = 1.0,
-        Gap = Length.Pixels 24.0
+        Gap = Length.Px 24.0
       )
 
     let disabledStyle =
@@ -374,28 +401,28 @@ module MetroAppBar =
       let label = if isNull cmd.Label then "" else cmd.Label
       let iconName = if isNull cmd.IconName then "circle" else cmd.IconName
       let fg = p.Foreground
-      let icon = MaterialIcons.Create(iconName, 20.0, Nullable fg)
+      let icon = MetroIcons.Create(iconName, 20.0, fg)
 
       let circle =
         Container(
-          Width = Length.Pixels 40.0,
-          Height = Length.Pixels 40.0,
+          Width = Length.Px 40.0,
+          Height = Length.Px 40.0,
           AlignItems = AlignItems.Center,
           JustifyContent = JustifyContent.Center,
-          BorderRadius = Length.Pixels 20.0,
-          BorderWidth = Edges(Length.Pixels 2.0),
+          BorderRadius = Length.Px 20.0,
+          BorderWidth = Edges(Length.Px 2.0),
           BorderColor = Edges<Color>(fg),
           BoxShadows = OverlayInternals.emptyShadows,
           BackgroundColor = Color.Transparent
         )
-          .Children(icon)
+          .Children([| icon :> Blob |])
 
       let caption =
         Text(
           Content = label,
           Color = fg,
           FontFamily = theme.FontFamily,
-          FontSize = Length.Pixels(12.0 * theme.TextScaleFactor),
+          FontSize = Length.Px(12.0 * theme.TextScaleFactor),
           FontWeight = 400.0,
           TextWrap = TextWrap.NoWrap
         )
@@ -406,8 +433,8 @@ module MetroAppBar =
           FlexDirection = FlexDirection.Column,
           AlignItems = AlignItems.Center,
           JustifyContent = JustifyContent.Center,
-          Gap = Length.Pixels 4.0,
-          Padding = Edges(Length.Pixels 4.0, Length.Pixels 8.0),
+          Gap = Length.Px 4.0,
+          Padding = Edges(Length.Px 4.0, Length.Px 8.0),
           BorderRadius = OverlayInternals.zeroRadius,
           BorderWidth = OverlayInternals.zeroBorder,
           BorderColor = OverlayInternals.transparentBorder,
@@ -430,9 +457,9 @@ module MetroAppBar =
           .Children(circle, caption)
 
       if not cmd.Disabled then
-        let action = Action(fun () -> onCommand cmdId)
-        cmdBtn.OnClick <- action
-        cmdBtn.KeyBindings <- OverlayInternals.keyActivateBindings action
+        let action = fun () -> onCommand cmdId
+        cmdBtn.OnClick <- Callback(action)
+        cmdBtn.OnKeyDown <- OverlayInternals.keyActivateHandler action
 
       primaryStrip.Add(cmdBtn)
 
@@ -442,18 +469,18 @@ module MetroAppBar =
         AlignItems = AlignItems.Center,
         JustifyContent = JustifyContent.SpaceBetween,
         Width = Length.Percent 100.0,
-        Padding = Edges(Length.Pixels 10.0, Length.Pixels 20.0),
-        Gap = Length.Pixels 12.0
+        Padding = Edges(Length.Px 10.0, Length.Px 20.0),
+        Gap = Length.Px 12.0
       )
-        .Children(primaryStrip)
+        .Children([| primaryStrip :> Blob |])
 
     if secondary.Length > 0 then
-      let toggleAction = Action(onToggleExpanded)
+      let toggleAction = onToggleExpanded
 
       let moreBtn =
         Button(
-          Width = Length.Pixels 40.0,
-          Height = Length.Pixels 40.0,
+          Width = Length.Px 40.0,
+          Height = Length.Px 40.0,
           AlignItems = AlignItems.Center,
           JustifyContent = JustifyContent.Center,
           FlexShrink = 0.0,
@@ -464,7 +491,7 @@ module MetroAppBar =
           BackgroundColor = Color.Transparent,
           Color = p.Foreground,
           FontFamily = theme.FontFamily,
-          FontSize = Length.Pixels(20.0 * theme.TextScaleFactor),
+          FontSize = Length.Px(20.0 * theme.TextScaleFactor),
           FontWeight = 700.0,
           HoverStyle = hoverStyle,
           ActiveStyle = activeStyle,
@@ -474,8 +501,7 @@ module MetroAppBar =
           Cursor = Cursor.Pointer,
           Focusable = true,
           TabStop = true,
-          OnClick = toggleAction,
-          KeyBindings = OverlayInternals.keyActivateBindings toggleAction,
+          OnClick = Callback(toggleAction),
           Accessibility =
             Accessibility(
               Role = AccessibilityRole.Button,
@@ -483,7 +509,11 @@ module MetroAppBar =
               Expanded = Nullable props.Expanded
             )
         )
-          .Children(Text(Content = "...", TextWrap = TextWrap.NoWrap))
+          .Children(
+            [| Text(Content = "...", TextWrap = TextWrap.NoWrap) :> Blob |]
+          )
+
+      moreBtn.OnKeyDown <- OverlayInternals.keyActivateHandler toggleAction
 
       primaryRow.Add(moreBtn)
 
@@ -500,15 +530,15 @@ module MetroAppBar =
         Accessibility =
           Accessibility(Role = AccessibilityRole.Toolbar, Name = accName)
       )
-        .Children(primaryRow)
+        .Children([| primaryRow :> Blob |])
 
     if props.Expanded && secondary.Length > 0 then
       let secBorderWidth =
         Edges(
-          Length.Pixels(if theme.HighContrast then 2.0 else 1.0),
-          Length.Pixels 0.0,
-          Length.Pixels 0.0,
-          Length.Pixels 0.0
+          Length.Px(if theme.HighContrast then 2.0 else 1.0),
+          Length.Px 0.0,
+          Length.Px 0.0,
+          Length.Px 0.0
         )
 
       let secBorderColor =
@@ -518,8 +548,8 @@ module MetroAppBar =
         Container(
           FlexDirection = FlexDirection.Column,
           Width = Length.Percent 100.0,
-          Padding = Edges(Length.Pixels 8.0, Length.Pixels 20.0),
-          Gap = Length.Pixels 4.0,
+          Padding = Edges(Length.Px 8.0, Length.Px 20.0),
+          Gap = Length.Px 4.0,
           BorderWidth = secBorderWidth,
           BorderColor = secBorderColor
         )
@@ -530,18 +560,18 @@ module MetroAppBar =
         let label = if isNull cmd.Label then "" else cmd.Label
         let iconName = if isNull cmd.IconName then "circle" else cmd.IconName
         let fg = p.Foreground
-        let icon = MaterialIcons.Create(iconName, 18.0, Nullable fg)
+        let icon = MetroIcons.Create(iconName, 18.0, fg)
 
         let secBtn =
           Button(
             Key = $"appbar-sec-{cmdId}",
             FlexDirection = FlexDirection.Row,
             AlignItems = AlignItems.Center,
-            JustifyContent = JustifyContent.FlexStart,
+            JustifyContent = JustifyContent.Start,
             Width = Length.Percent 100.0,
-            MinHeight = Length.Pixels 36.0,
-            Gap = Length.Pixels 12.0,
-            Padding = Edges(Length.Pixels 6.0, Length.Pixels 8.0),
+            MinHeight = Length.Px 36.0,
+            Gap = Length.Px 12.0,
+            Padding = Edges(Length.Px 6.0, Length.Px 8.0),
             BorderRadius = OverlayInternals.zeroRadius,
             BorderWidth = OverlayInternals.zeroBorder,
             BorderColor = OverlayInternals.transparentBorder,
@@ -567,16 +597,16 @@ module MetroAppBar =
                 Content = label,
                 Color = fg,
                 FontFamily = theme.FontFamily,
-                FontSize = Length.Pixels(14.0 * theme.TextScaleFactor),
+                FontSize = Length.Px(14.0 * theme.TextScaleFactor),
                 FontWeight = 400.0,
                 TextWrap = TextWrap.NoWrap
               )
             )
 
         if not cmd.Disabled then
-          let action = Action(fun () -> onCommand cmdId)
-          secBtn.OnClick <- action
-          secBtn.KeyBindings <- OverlayInternals.keyActivateBindings action
+          let action = fun () -> onCommand cmdId
+          secBtn.OnClick <- Callback(action)
+          secBtn.OnKeyDown <- OverlayInternals.keyActivateHandler action
 
         secondaryList.Add(secBtn)
 
@@ -631,7 +661,7 @@ module MetroSettingsFlyout =
         else
           Color.Rgba(0, 0, 0, 96)
 
-      let dismissAction = Action(onDismiss)
+      let dismissAction = onDismiss
 
       let panel =
         OverlayInternals.flyoutPanel(theme, props, dismissAction, renderContent)
@@ -641,11 +671,11 @@ module MetroSettingsFlyout =
           FocusScope = FocusScopeOptions(Modal = true, RestoreFocus = true),
           Scrim = Nullable scrim,
           ZIndex = 50,
-          OnDismiss = Action<PopupDismissReason>(fun _ -> onDismiss()),
+          OnDismiss = Callback<PopupDismissReason>((fun _ -> onDismiss())),
           Width = Length.Percent 100.0,
           Height = Length.Percent 100.0,
           FlexDirection = FlexDirection.Row,
-          JustifyContent = JustifyContent.FlexEnd,
+          JustifyContent = JustifyContent.End,
           AlignItems = AlignItems.Stretch
         )
 
@@ -666,9 +696,9 @@ module MetroSettingsFlyout =
 
   type FlyoutContext = {
     State: FlyoutState
-    Dismiss: Action
-    DismissPortal: Action<PopupDismissReason>
-    DismissPointer: Action<PointerEvent>
+    Dismiss: unit -> unit
+    DismissPortal: Callback<PopupDismissReason>
+    DismissPointer: Callback<PointerEvent>
     RenderContent: unit -> Blob
   }
 
@@ -755,11 +785,6 @@ module MetroSettingsFlyout =
 
     state.LastOpen <- ValueSome input.Open
 
-  let unmount(state: FlyoutState) : unit =
-    state.LastOpen <- ValueNone
-    state.ScopedReducedMotion <- false
-    snapFlyout(state, false)
-
   let view(ctx: FlyoutContext, theme: MetroTheme) : Blob =
     let state = ctx.State
 
@@ -775,11 +800,12 @@ module MetroSettingsFlyout =
       let backdrop =
         Container(
           Position = PositionType.Absolute,
-          Inset = Edges(Length.Pixels 0.0),
+          Inset = Edges(Length.Px 0.0),
           BackgroundColor = scrim,
-          OpacityAnim = state.BackdropOpacity,
           OnPointerDown = ctx.DismissPointer
         )
+
+      backdrop.Animated <- AnimatedStyle(Opacity = state.BackdropOpacity)
 
       let panel =
         OverlayInternals.flyoutPanel(
@@ -789,7 +815,7 @@ module MetroSettingsFlyout =
           ctx.RenderContent
         )
 
-      panel.TranslateAnim <- state.PanelTranslate
+      panel.Animated <- AnimatedStyle(Translate = state.PanelTranslate)
 
       let portal =
         Portal(
@@ -800,7 +826,7 @@ module MetroSettingsFlyout =
           Width = Length.Percent 100.0,
           Height = Length.Percent 100.0,
           FlexDirection = FlexDirection.Row,
-          JustifyContent = JustifyContent.FlexEnd,
+          JustifyContent = JustifyContent.End,
           AlignItems = AlignItems.Stretch
         )
 
@@ -823,7 +849,7 @@ module MetroSettingsFlyout =
     state.LastReducedMotion <- theme.ReducedMotion
 
     if
-      theme.ReducedMotion && (state.Closing || state.PanelTranslate.Running)
+      theme.ReducedMotion && (state.Closing || state.PanelTranslate.IsRunning)
     then
       snapFlyout(state, input.Open)
 
@@ -834,17 +860,24 @@ module MetroSettingsFlyout =
     : MetroSettingsFlyoutCell =
     let state = initialState()
     let mutable self: MetroSettingsFlyoutCell voption = ValueNone
-    let onDismissAction = Action(onDismiss)
+    let onDismissAction = onDismiss
+
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback voption = ValueNone
 
     let requestDismiss() =
       if not state.Closing then
-        self |> ValueOption.iter(fun cell -> cell.Raise(onDismissAction))
+        match hostCallback with
+        | ValueSome callback -> callback.Invoke()
+        | ValueNone ->
+          self |> ValueOption.iter(fun cell -> cell.Raise(onDismissAction))
 
-    let dismiss = Action(requestDismiss)
+    let dismiss = requestDismiss
 
-    let dismissPortal = Action<PopupDismissReason>(fun _ -> requestDismiss())
+    let dismissPortal =
+      Callback<PopupDismissReason>((fun _ -> requestDismiss()))
 
-    let dismissPointer = Action<PointerEvent>(fun _ -> requestDismiss())
+    let dismissPointer = Callback<PointerEvent>((fun _ -> requestDismiss()))
 
     let ctx: FlyoutContext = {
       State = state
@@ -861,26 +894,30 @@ module MetroSettingsFlyout =
 
         override _.View = view(ctx, Metro.read())
 
-        override this.InputChanged(input) =
+        override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <- ValueSome(Callback(onDismissAction))
+
+          let input = this.Props
+
           inputChanged(state, input, OverlayInternals.reducedMotionOf this.Host)
 
-        override _.Unmounting() = unmount state
-
-        override this.Build(input) : Blob =
+        override this.Build() : Blob =
+          let input = this.Props
           buildCell(ctx, input, OverlayInternals.reducedMotionOf this.Host)
     }
 
-    state.PanelTranslate <- cell.AnimateValue(OverlayInternals.zeroPoint)
-    state.BackdropOpacity <- cell.AnimateValue(0.0)
+    state.PanelTranslate <- cell.AnimatePoint(OverlayInternals.zeroPoint)
+    state.BackdropOpacity <- cell.AnimateFloat(0.0)
 
     // Unmounting the Portal after the close slide settles runs from the motion
     // pump, not a Blob callback, so the cell rebuilds itself once.
     state.PanelTranslate.add_Completed(
-      Action<MotionCompletionReason>(fun _ ->
+      (fun _ ->
         if state.Closing && not state.Input.Open then
           state.Visible <- false
           state.Closing <- false
-          cell.Rebuild())
+          cell.RebuildCell())
     )
 
     self <- ValueSome cell
@@ -925,10 +962,11 @@ type MetroSettingsFlyout =
           Animation = ValueOption.defaultValue MetroAnimation.Default animation
     }
 
-    Cell.Mount(
-      key,
+    Cell.Mount<MetroSettingsFlyoutProps, MetroSettingsFlyoutCell>(
       props,
-      fun () -> MetroSettingsFlyout.createCell(onDismiss, renderContent)
+      factory =
+        (fun () -> MetroSettingsFlyout.createCell(onDismiss, renderContent)),
+      key = key
     )
 
 [<RequireQualifiedAccess>]
@@ -995,7 +1033,7 @@ module MetroContentDialog =
 
       if props.Dismissible then
         portal.OnDismiss <-
-          Action<PopupDismissReason>(fun _ -> handlers.OnDismiss())
+          Callback<PopupDismissReason>((fun _ -> handlers.OnDismiss()))
 
       portal.Add(band)
       portal
@@ -1022,8 +1060,8 @@ module MetroContentDialog =
     State: DialogState
     OnPrimary: unit -> unit
     OnSecondary: unit -> unit
-    DismissPortal: Action<PopupDismissReason>
-    DismissPointer: Action<PointerEvent>
+    DismissPortal: Callback<PopupDismissReason>
+    DismissPointer: Callback<PointerEvent>
     RenderContent: unit -> Blob
   }
 
@@ -1176,11 +1214,6 @@ module MetroContentDialog =
 
     state.LastOpen <- ValueSome input.Open
 
-  let unmount(state: DialogState) : unit =
-    state.LastOpen <- ValueNone
-    state.ScopedReducedMotion <- false
-    snapDialog(state, false)
-
   let view(ctx: DialogContext, theme: MetroTheme) : Blob =
     let state = ctx.State
 
@@ -1196,10 +1229,11 @@ module MetroContentDialog =
       let backdrop =
         Container(
           Position = PositionType.Absolute,
-          Inset = Edges(Length.Pixels 0.0),
-          BackgroundColor = scrim,
-          OpacityAnim = state.BackdropOpacity
+          Inset = Edges(Length.Px 0.0),
+          BackgroundColor = scrim
         )
+
+      backdrop.Animated <- AnimatedStyle(Opacity = state.BackdropOpacity)
 
       if state.Input.Dismissible then
         backdrop.OnPointerDown <- ctx.DismissPointer
@@ -1213,9 +1247,12 @@ module MetroContentDialog =
           ctx.RenderContent
         )
 
-      band.OpacityAnim <- state.BandOpacity
-      band.ScaleAnim <- state.BandScale
-      band.TranslateAnim <- state.BandTranslate
+      band.Animated <-
+        AnimatedStyle(
+          Opacity = state.BandOpacity,
+          Scale = state.BandScale,
+          Translate = state.BandTranslate
+        )
 
       if state.ShaderAttached then
         state.Effect |> ValueOption.iter(fun eff -> band.ShaderEffect <- eff)
@@ -1253,12 +1290,12 @@ module MetroContentDialog =
     state.ScopedReducedMotion <- theme.ReducedMotion && not windowReduced
     state.LastReducedMotion <- theme.ReducedMotion
 
-    if theme.ReducedMotion && (state.Closing || state.Progress.Running) then
+    if theme.ReducedMotion && (state.Closing || state.Progress.IsRunning) then
       snapDialog(state, input.Open)
 
     view(ctx, theme)
 
-  let private createCellWithEffect
+  let createCellWithEffect
     (
       effect: ShaderEffect voption,
       onAction: MetroContentDialogAction -> unit,
@@ -1266,23 +1303,32 @@ module MetroContentDialog =
     ) : MetroContentDialogCell =
     let state = initialState effect
     let mutable self: MetroContentDialogCell voption = ValueNone
-    let onActionDelegate = Action<MetroContentDialogAction>(onAction)
+    let onActionDelegate = onAction
+
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback<MetroContentDialogAction> voption =
+      ValueNone
 
     let raiseAction(action: MetroContentDialogAction) =
       if not state.Closing then
-        self
-        |> ValueOption.iter(fun cell -> cell.Raise(onActionDelegate, action))
+        match hostCallback with
+        | ValueSome callback -> callback.Invoke(action)
+        | ValueNone ->
+          self
+          |> ValueOption.iter(fun cell -> cell.Raise(onActionDelegate, action))
 
     let ctx: DialogContext = {
       State = state
       OnPrimary = fun () -> raiseAction MetroContentDialogAction.Primary
       OnSecondary = fun () -> raiseAction MetroContentDialogAction.Secondary
       DismissPortal =
-        Action<PopupDismissReason>(fun _ ->
-          raiseAction MetroContentDialogAction.Dismiss)
+        Callback<PopupDismissReason>(
+          (fun _ -> raiseAction MetroContentDialogAction.Dismiss)
+        )
       DismissPointer =
-        Action<PointerEvent>(fun _ ->
-          raiseAction MetroContentDialogAction.Dismiss)
+        Callback<PointerEvent>(
+          (fun _ -> raiseAction MetroContentDialogAction.Dismiss)
+        )
       RenderContent = renderContent
     }
 
@@ -1301,26 +1347,31 @@ module MetroContentDialog =
         override _.View = view(ctx, Metro.read())
         override _.Handle(action) = raiseAction action
 
-        override this.InputChanged(input) =
+        override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <-
+              ValueSome(Callback<MetroContentDialogAction>(onActionDelegate))
+
+          let input = this.Props
+
           inputChanged(state, input, OverlayInternals.reducedMotionOf this.Host)
 
-        override _.Unmounting() = unmount state
-
-        override this.Build(input) : Blob =
+        override this.Build() : Blob =
+          let input = this.Props
           buildCell(ctx, input, OverlayInternals.reducedMotionOf this.Host)
     }
 
-    state.BackdropOpacity <- cell.AnimateValue(0.0)
-    state.BandOpacity <- cell.AnimateValue(0.0)
-    state.BandScale <- cell.AnimateValue(1.0)
-    state.BandTranslate <- cell.AnimateValue(OverlayInternals.zeroPoint)
+    state.BackdropOpacity <- cell.AnimateFloat(0.0)
+    state.BandOpacity <- cell.AnimateFloat(0.0)
+    state.BandScale <- cell.AnimateFloat(1.0)
+    state.BandTranslate <- cell.AnimatePoint(OverlayInternals.zeroPoint)
 
     match state.Effect with
     | ValueSome eff ->
       MetroPerspective.applyParams(eff, MetroPerspective.identity)
 
       state.Progress <-
-        cell.Animate(
+        cell.AnimateWith(
           0.0,
           fun p ->
             MetroPerspective.applyParams(
@@ -1328,13 +1379,13 @@ module MetroContentDialog =
               MetroPerspective.dialogSwivel(p, state.Entering)
             )
         )
-    | ValueNone -> state.Progress <- cell.AnimateValue(0.0)
+    | ValueNone -> state.Progress <- cell.AnimateFloat(0.0)
 
     // Unmounting the Portal after close or detaching the 3D shader at rest
     // runs from the motion pump, not a Blob callback, so the cell rebuilds
     // itself once.
     state.Progress.add_Completed(
-      Action<MotionCompletionReason>(fun _ ->
+      (fun _ ->
         if state.Closing && not state.Input.Open then
           state.Visible <- false
           state.Closing <- false
@@ -1344,7 +1395,7 @@ module MetroContentDialog =
           |> ValueOption.iter(fun eff ->
             MetroPerspective.applyParams(eff, MetroPerspective.identity))
 
-          cell.Rebuild()
+          cell.RebuildCell()
         elif state.ShaderAttached then
           state.ShaderAttached <- false
 
@@ -1352,7 +1403,7 @@ module MetroContentDialog =
           |> ValueOption.iter(fun eff ->
             MetroPerspective.applyParams(eff, MetroPerspective.identity))
 
-          cell.Rebuild())
+          cell.RebuildCell())
     )
 
     self <- ValueSome cell
@@ -1428,8 +1479,9 @@ type MetroContentDialog =
           Animation = ValueOption.defaultValue MetroAnimation.Default animation
     }
 
-    Cell.Mount(
-      key,
+    Cell.Mount<MetroContentDialogProps, MetroContentDialogCell>(
       props,
-      fun () -> MetroContentDialog.createCell(onAction, renderContent)
+      factory =
+        (fun () -> MetroContentDialog.createCell(onAction, renderContent)),
+      key = key
     )

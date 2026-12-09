@@ -27,8 +27,7 @@ let private darkConfig = {
       Accent = MetroAccentKind.Blue
 }
 
-let private pointer(x: float, y: float) : PointerEvent =
-  PointerEvent(IsPrimary = true, Position = Point(X = x, Y = y))
+let private pointer(x: float, y: float) : PointerEvent = pointerEvent(x, y)
 
 [<Fact>]
 let ``MetroFlipView builds one panel edge buttons and indicator dots``() =
@@ -55,7 +54,8 @@ let ``MetroFlipView builds one panel edge buttons and indicator dots``() =
 
   // The host keeps the cell and mounts it with the input of each build.
   let root =
-    CaptureCell.create(fun () -> Cell.Mount("flip", input(), fun () -> cell))
+    CaptureCell.create(fun () ->
+      Cell.Mount(input(), Func<_>(fun () -> cell), "flip"))
 
   use host = createHost(800, 600)
   let window = Window(Root = root)
@@ -102,7 +102,7 @@ let ``MetroFlipView builds one panel edge buttons and indicator dots``() =
   Assert.Equal(AccessibilityRole.Button, previous.Accessibility.Role)
   Assert.True(previous.Disabled)
   Assert.False(previous.Focusable)
-  Assert.Null(previous.OnClick)
+  Assert.True(previous.OnClick.IsEmpty)
   Assert.False(next.Disabled)
   next.OnClick.Invoke()
   assertListEqual([ "beta" ], List.ofSeq selected)
@@ -123,15 +123,13 @@ let ``MetroFlipView builds one panel edge buttons and indicator dots``() =
   // Keys: Home, End, PageUp, PageDown, Left, Right.
   let firstTree = view()
 
-  for key in
-    [| Key.Left; Key.Right; Key.PageUp; Key.PageDown; Key.Home; Key.End |] do
-    findKeyBinding(firstTree.KeyBindings, key) |> ignore
+  Assert.NotNull(box((firstTree :?> Element).OnKeyDown))
 
-  findKeyBinding(firstTree.KeyBindings, Key.PageDown).OnPress.Invoke()
-  findKeyBinding(firstTree.KeyBindings, Key.End).OnPress.Invoke()
-  findKeyBinding(firstTree.KeyBindings, Key.Home).OnPress.Invoke()
-  findKeyBinding(firstTree.KeyBindings, Key.Left).OnPress.Invoke()
-  findKeyBinding(firstTree.KeyBindings, Key.Right).OnPress.Invoke()
+  pressKey(firstTree :?> Element, Key.PageDown) |> ignore
+  pressKey(firstTree :?> Element, Key.End) |> ignore
+  pressKey(firstTree :?> Element, Key.Home) |> ignore
+  pressKey(firstTree :?> Element, Key.Left) |> ignore
+  pressKey(firstTree :?> Element, Key.Right) |> ignore
 
   // The host does not change the selection here, so the active item stays.
   // On the first item, Home and Left raise no request.
@@ -144,14 +142,14 @@ let ``MetroFlipView builds one panel edge buttons and indicator dots``() =
   // and Left goes back one item.
   selectedId <- "gamma"
   selected.Clear()
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 1)
 
   let lastTree = view()
 
-  findKeyBinding(lastTree.KeyBindings, Key.Home).OnPress.Invoke()
-  findKeyBinding(lastTree.KeyBindings, Key.Right).OnPress.Invoke()
-  findKeyBinding(lastTree.KeyBindings, Key.Left).OnPress.Invoke()
+  pressKey(lastTree :?> Element, Key.Home) |> ignore
+  pressKey(lastTree :?> Element, Key.Right) |> ignore
+  pressKey(lastTree :?> Element, Key.Left) |> ignore
 
   assertListEqual([ "alpha"; "beta" ], List.ofSeq selected)
 
@@ -170,7 +168,7 @@ let ``MetroFlipView builds one panel edge buttons and indicator dots``() =
   // Hidden chrome leaves the content panel only.
   showNavigation <- false
   showIndicators <- false
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 1)
   Assert.Equal(1, childCount(childAt(view(), 0)))
 
@@ -178,7 +176,7 @@ let ``MetroFlipView builds one panel edge buttons and indicator dots``() =
   showNavigation <- true
   showIndicators <- true
   source <- [| items[0] |]
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 1)
   let singleViewport = childAt(view(), 0) :?> Container
   Assert.Equal(1, childCount singleViewport)
@@ -187,7 +185,7 @@ let ``MetroFlipView builds one panel edge buttons and indicator dots``() =
   // No items: an empty viewport that renders no item.
   source <- Array.empty
   rendered.Clear()
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 1)
   Assert.Equal(0, childCount(childAt(view(), 0)))
   Assert.Equal(0, rendered.Count)
@@ -211,9 +209,9 @@ let ``MetroFlipViewCell slides on navigation and honors reduced motion``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "flip",
         MetroFlipView.defaults(items, selectedId),
-        fun () -> cell
+        Func<_>(fun () -> cell),
+        "flip"
       ))
 
   use host = createHost(800, 600)
@@ -351,6 +349,6 @@ let ``MetroFlipViewCell slides on navigation and honors reduced motion``() =
   // An unknown identifier activates the first item.
   selectedId <- "unknown"
   rendered.Clear()
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 1)
   assertListEqual([ "alpha" ], List.ofSeq rendered)

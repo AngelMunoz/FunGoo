@@ -55,7 +55,7 @@ type MetroTiltCell =
 /// Internal reusable press-tilt state engine shared by
 /// <see cref="MetroTiltCell"/> and <see cref="MetroLiveTileCell"/>.
 type internal TiltEngine = {
-  Handle: ElementHandle
+  mutable Handle: ElementHandle
   Effect: ShaderEffect voption
   mutable Config: MetroTiltConfig
   mutable IsPressed: bool
@@ -68,10 +68,10 @@ type internal TiltEngine = {
   mutable Scale: Anim<float>
   mutable Translate: Anim<Point>
   mutable Tilt: Anim<Point>
-  PointerDown: Action<PointerEvent>
-  PointerUp: Action<PointerEvent>
-  PointerLeave: Action<PointerEvent>
-  PointerCancel: Action<PointerEvent>
+  PointerDown: PointerEvent -> unit
+  PointerUp: PointerEvent -> unit
+  PointerLeave: PointerEvent -> unit
+  PointerCancel: PointerEvent -> unit
 }
 
 /// Internal helpers for attaching and driving a <see cref="TiltEngine"/> inside
@@ -82,9 +82,18 @@ module internal TiltEngine =
   /// <paramref name="effect"/>.
   val create: effect: ShaderEffect voption -> TiltEngine
 
-  /// Attaches the animations of <paramref name="engine"/> to
-  /// <paramref name="cell"/> after the cell object expression exists.
-  val attach: engine: TiltEngine * cell: Cell -> unit
+  /// Attaches the animations of <paramref name="engine"/> after the cell
+  /// object expression exists. The animate delegates create them on the
+  /// cell; <paramref name="rebuild"/> runs when the shader detaches after
+  /// the release animation settles (motion pump, not a Blob callback, so
+  /// the cell rebuilds itself once).
+  val attach:
+    engine: TiltEngine *
+    animateFloat: (float -> Anim<float>) *
+    animatePoint: (Point -> Anim<Point>) *
+    animateTilt: ((Point -> unit) -> Anim<Point>) *
+    rebuild: (unit -> unit) ->
+      unit
 
   /// Updates the configuration and reduced-motion flag of
   /// <paramref name="engine"/> during <c>Build</c>, snapping to rest when
@@ -98,7 +107,7 @@ module internal TiltEngine =
 
   /// Applies the handle, pointer callbacks, paint-bound animations, and active
   /// 3D shader of <paramref name="engine"/> to <paramref name="blob"/>.
-  val applyToBlob: engine: TiltEngine * blob: Blob -> unit
+  val applyToBlob: engine: TiltEngine * blob: Element -> unit
 
 /// Tactile Metro press-tilt math, animation presets, and the tilt cell helpers.
 [<RequireQualifiedAccess>]

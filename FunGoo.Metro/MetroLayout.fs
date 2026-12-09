@@ -32,27 +32,27 @@ module MetroScrollViewer =
   let vertical() : MetroScrollViewerProps = {
     HorizontalMode = MetroScrollMode.Disabled
     VerticalMode = MetroScrollMode.Auto
-    Padding = Edges(Length.Pixels 0.0)
+    Padding = Edges(Length.Px 0.0)
     Handle = ValueNone
   }
 
   let horizontal() : MetroScrollViewerProps = {
     HorizontalMode = MetroScrollMode.Auto
     VerticalMode = MetroScrollMode.Disabled
-    Padding = Edges(Length.Pixels 0.0)
+    Padding = Edges(Length.Px 0.0)
     Handle = ValueNone
   }
 
   let both() : MetroScrollViewerProps = {
     HorizontalMode = MetroScrollMode.Auto
     VerticalMode = MetroScrollMode.Auto
-    Padding = Edges(Length.Pixels 0.0)
+    Padding = Edges(Length.Px 0.0)
     Handle = ValueNone
   }
 
   let create(props: MetroScrollViewerProps, content: Blob) : Container =
-    let ox, sbx = toOverflow props.HorizontalMode
-    let oy, sby = toOverflow props.VerticalMode
+    let ox, _sbx = toOverflow props.HorizontalMode
+    let oy, _sby = toOverflow props.VerticalMode
 
     let box =
       Container(
@@ -61,9 +61,7 @@ module MetroScrollViewer =
         Width = Length.Percent 100.0,
         Padding = props.Padding,
         OverflowX = ox,
-        OverflowY = oy,
-        ScrollbarVisibilityX = sbx,
-        ScrollbarVisibilityY = sby
+        OverflowY = oy
       )
 
     props.Handle |> ValueOption.iter(fun h -> box.Handle <- h)
@@ -147,8 +145,8 @@ module MetroWrapPanel =
            | MetroWrapOrientation.Horizontal -> FlexDirection.Row
            | MetroWrapOrientation.Vertical -> FlexDirection.Column),
         FlexWrap = FlexWrap.Wrap,
-        RowGap = Length.Pixels rGap,
-        ColumnGap = Length.Pixels cGap
+        RowGap = Length.Px rGap,
+        ColumnGap = Length.Px cGap
       )
 
     if not(isNull items) then
@@ -615,7 +613,7 @@ module MetroVariableSizedWrapGrid =
     for i = 0 to children.Length - 1 do
       container.Add(children[i])
 
-    container :> Blob
+    container
 
 [<Struct>]
 type MetroStretch =
@@ -661,6 +659,8 @@ type MetroViewboxCell() =
   abstract ScaleX: float
 
   abstract ScaleY: float
+
+  member this.RebuildCell() = this.Rebuild()
 
 [<RequireQualifiedAccess>]
 module MetroViewbox =
@@ -751,16 +751,16 @@ module MetroViewbox =
     let inner =
       Container(
         Position = PositionType.Absolute,
-        Left = Length.Pixels 0.0,
-        Top = Length.Pixels 0.0,
-        Width = Length.Pixels cw,
-        Height = Length.Pixels ch,
-        TransformOriginX = Length.Pixels 0.0,
-        TransformOriginY = Length.Pixels 0.0,
+        Left = Length.Px 0.0,
+        Top = Length.Px 0.0,
+        Width = Length.Px cw,
+        Height = Length.Px ch,
+        TransformOriginX = Length.Px 0.0,
+        TransformOriginY = Length.Px 0.0,
         Transform =
-          PanelTransform(
-            TranslateX = Length.Pixels offsetX,
-            TranslateY = Length.Pixels offsetY,
+          Transform(
+            TranslateX = Length.Px offsetX,
+            TranslateY = Length.Px offsetY,
             ScaleX = sx,
             ScaleY = sy
           )
@@ -771,12 +771,12 @@ module MetroViewbox =
 
     Container(
       Position = PositionType.Relative,
-      Width = Length.Pixels vw,
-      Height = Length.Pixels vh,
+      Width = Length.Px vw,
+      Height = Length.Px vh,
       FlexShrink = 0.0,
       Overflow = Overflow.Hidden
     )
-      .Children(inner)
+      .Children([| inner :> Blob |])
 
   let inputDefaults(fallbackContentSize: LayoutSize) : MetroViewboxInput = {
     Stretch = MetroStretch.Uniform
@@ -814,8 +814,12 @@ module MetroViewbox =
 
     let mutable self: MetroViewboxCell voption = ValueNone
 
-    let syncMetrics() =
-      let vbox = state.ViewportHandle.ContentBox
+    // Reads the settled boxes into the state. Returns true when a size
+    // changed by more than the epsilon. Build calls this first, because the
+    // first layout metrics can land after the mount hook and after the
+    // frame flush that delivers subscription events.
+    let readBoxes() : bool =
+      let vbox = state.ViewportHandle.BorderBox
       let cbox = state.ContentHandle.BorderBox
 
       let nextVw = if vbox.Width > 0.0 then vbox.Width else state.ViewportW
@@ -843,9 +847,15 @@ module MetroViewbox =
         state.ViewportH <- nextVh
         state.NaturalW <- nextNw
         state.NaturalH <- nextNh
-        self |> ValueOption.iter(fun c -> c.Rebuild())
+        true
+      else
+        false
 
-    let onMetrics = Action<ElementMetrics>(fun _ -> syncMetrics())
+    let syncMetrics() =
+      if readBoxes() then
+        self |> ValueOption.iter(fun c -> c.RebuildCell())
+
+    let onMetrics = (fun _ -> syncMetrics())
 
     let cell = {
       new MetroViewboxCell() with
@@ -854,21 +864,18 @@ module MetroViewbox =
         override _.ScaleX = state.ScaleX
         override _.ScaleY = state.ScaleY
 
-        override _.Mounted() =
+        // No Mounted override: first Build subscribes instead.
+
+        override viewbox.Build() : Blob =
+          readBoxes() |> ignore
+
           if not state.Subscribed then
             state.ViewportHandle.add_MetricsChanged onMetrics
             state.ContentHandle.add_MetricsChanged onMetrics
             state.Subscribed <- true
 
-          syncMetrics()
+          let input = viewbox.Props
 
-        override _.Unmounting() =
-          if state.Subscribed then
-            state.ViewportHandle.remove_MetricsChanged onMetrics
-            state.ContentHandle.remove_MetricsChanged onMetrics
-            state.Subscribed <- false
-
-        override _.Build(input) : Blob =
           let cw =
             if state.NaturalW > 0.0 then
               acceptSize(state.NaturalW, 0.0, 1.0)
@@ -903,36 +910,38 @@ module MetroViewbox =
 
           let inner =
             Container(
-              Handle = state.ContentHandle,
               Position = PositionType.Absolute,
-              Left = Length.Pixels 0.0,
-              Top = Length.Pixels 0.0,
-              TransformOriginX = Length.Pixels 0.0,
-              TransformOriginY = Length.Pixels 0.0,
+              Left = Length.Px 0.0,
+              Top = Length.Px 0.0,
+              TransformOriginX = Length.Px 0.0,
+              TransformOriginY = Length.Px 0.0,
               Transform =
-                PanelTransform(
-                  TranslateX = Length.Pixels offsetX,
-                  TranslateY = Length.Pixels offsetY,
+                Transform(
+                  TranslateX = Length.Px offsetX,
+                  TranslateY = Length.Px offsetY,
                   ScaleX = sx,
                   ScaleY = sy
                 )
             )
+
+          inner.Handle <- state.ContentHandle
 
           let child = renderContent()
 
           if not(isNull child) then
             inner.Add(child)
 
-          Container(
-            Handle = state.ViewportHandle,
-            Position = PositionType.Relative,
-            Width = input.Width,
-            Height = input.Height,
-            FlexShrink = 0.0,
-            Overflow = Overflow.Hidden
-          )
-            .Children(inner)
-          :> Blob
+          let viewport =
+            Container(
+              Position = PositionType.Relative,
+              Width = input.Width,
+              Height = input.Height,
+              FlexShrink = 0.0,
+              Overflow = Overflow.Hidden
+            )
+
+          viewport.Handle <- state.ViewportHandle
+          viewport.Children([| inner :> Blob |])
     }
 
     self <- ValueSome cell

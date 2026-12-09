@@ -3,7 +3,6 @@ namespace FunGoo.Metro
 open System
 open System.Globalization
 open Goo
-open Goo.Widgets.Icons
 open FunGoo.Children
 
 [<Struct>]
@@ -33,9 +32,9 @@ type MetroDatePickerRollerCell() =
 
   abstract YearRoller: MetroLoopingSelectorCell voption
 
-  // Gives one date change to the host cell through InvokeInputCallback.
-  member this.Raise(callback: Action<DateOnly>, value: DateOnly) =
-    this.InvokeInputCallback(callback, value)
+  // Gives one date change to the host cell.
+  member this.Raise(callback: DateOnly -> unit, value: DateOnly) =
+    callback value
 
 [<Struct; NoComparison>]
 type MetroTimePickerRollerInput = {
@@ -59,9 +58,9 @@ type MetroTimePickerRollerCell() =
 
   abstract PeriodRoller: MetroLoopingSelectorCell voption
 
-  // Gives one time change to the host cell through InvokeInputCallback.
-  member this.Raise(callback: Action<TimeOnly>, value: TimeOnly) =
-    this.InvokeInputCallback(callback, value)
+  // Gives one time change to the host cell.
+  member this.Raise(callback: TimeOnly -> unit, value: TimeOnly) =
+    callback value
 
 [<Struct; NoComparison>]
 type MetroDatePickerInput = {
@@ -94,11 +93,11 @@ type MetroDatePickerCell() =
 
   abstract Handle: event: MetroDatePickerEvent -> unit
 
-  // Gives one event to the host cell through InvokeInputCallback.
+  // Gives one event to the host cell.
   member this.Raise
-    (callback: Action<MetroDatePickerEvent>, value: MetroDatePickerEvent)
+    (callback: MetroDatePickerEvent -> unit, value: MetroDatePickerEvent)
     =
-    this.InvokeInputCallback(callback, value)
+    callback(value)
 
 [<Struct; NoComparison>]
 type MetroTimePickerInput = {
@@ -131,11 +130,11 @@ type MetroTimePickerCell() =
 
   abstract Handle: event: MetroTimePickerEvent -> unit
 
-  // Gives one event to the host cell through InvokeInputCallback.
+  // Gives one event to the host cell.
   member this.Raise
-    (callback: Action<MetroTimePickerEvent>, value: MetroTimePickerEvent)
+    (callback: MetroTimePickerEvent -> unit, value: MetroTimePickerEvent)
     =
-    this.InvokeInputCallback(callback, value)
+    callback(value)
 
 // Arguments of the modal sheet of the date and time pickers.
 [<Struct; NoComparison>]
@@ -148,8 +147,8 @@ type PickerModalArgs = {
 module DateTimeInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let metroBorder = Edges(Length.Pixels 2.0)
+  let zeroRadius = Length.Px 0.0
+  let metroBorder = Edges(Length.Px 2.0)
 
   let monthNames = [|
     "january"
@@ -302,21 +301,21 @@ module DateTimeInternals =
 
     let focusStyle =
       Style(
-        OutlineWidth = Length.Pixels 2.0,
+        OutlineWidth = Length.Px 2.0,
         OutlineColor = p.Foreground,
-        OutlineOffset = Length.Pixels 2.0
+        OutlineOffset = Length.Px 2.0
       )
 
     let btn =
       Button(
         Key = args.Key,
         Width = Length.Percent 100.0,
-        MinHeight = Length.Pixels 38.0,
+        MinHeight = Length.Px 38.0,
         FlexDirection = FlexDirection.Row,
         AlignItems = AlignItems.Center,
         JustifyContent = JustifyContent.SpaceBetween,
-        Gap = Length.Pixels 8.0,
-        Padding = Edges(Length.Pixels 6.0, Length.Pixels 12.0),
+        Gap = Length.Px 8.0,
+        Padding = Edges(Length.Px 6.0, Length.Px 12.0),
         BorderRadius = zeroRadius,
         BorderWidth = metroBorder,
         BorderColor = Edges<Color>(borderColor),
@@ -342,13 +341,16 @@ module DateTimeInternals =
       )
 
     if not args.Disabled then
-      let toggle = Action(onToggle)
-      btn.OnClick <- toggle
+      let toggle = onToggle
+      btn.OnClick <- Callback(toggle)
 
-      btn.KeyBindings <- [|
-        KeyBinding(Key.Enter, KeyModifiers.None, toggle)
-        KeyBinding(Key.Space, KeyModifiers.None, toggle)
-      |]
+      btn.OnKeyDown <-
+        fun e ->
+          if e.Key = Key.Enter || e.Key = Key.Space then
+            toggle()
+            true
+          else
+            false
 
     btn.Children(
       Text(
@@ -360,14 +362,14 @@ module DateTimeInternals =
              p.Foreground),
         FontFamily = theme.FontFamily,
         FontSize =
-          Length.Pixels(
+          Length.Px(
             MetroTypography.size MetroTextRole.Body * theme.TextScaleFactor
           ),
         FontWeight = 400.0,
         TextWrap = TextWrap.NoWrap,
         TextTrimming = TextTrimming.Ellipsis
       ),
-      MaterialIcons.Create(args.IconName, 18.0, Nullable p.ForegroundSecondary)
+      MetroIcons.Create(args.IconName, 18.0, p.ForegroundSecondary)
     )
 
   let buildSheet
@@ -375,7 +377,7 @@ module DateTimeInternals =
     : struct (Blob * Blob) =
     let theme = Metro.read()
     let p = theme.Palette
-    let acceptAction = Action(onAccept)
+    let acceptAction = onAccept
     let portalKey = args.PortalKey
     let sheetTitle = MetroText.subheader args.Title
     sheetTitle.Key <- $"{portalKey}-title"
@@ -390,8 +392,8 @@ module DateTimeInternals =
       Container(
         Key = $"{portalKey}-commands",
         FlexDirection = FlexDirection.Row,
-        JustifyContent = JustifyContent.FlexEnd,
-        Gap = Length.Pixels 12.0,
+        JustifyContent = JustifyContent.End,
+        Gap = Length.Px 12.0,
         Width = Length.Percent 100.0
       )
         .Children(acceptButton, cancelButton)
@@ -401,24 +403,29 @@ module DateTimeInternals =
         Key = $"{portalKey}-sheet",
         FlexDirection = FlexDirection.Column,
         AlignItems = AlignItems.Center,
-        Gap = Length.Pixels 20.0,
-        Padding = Edges(Length.Pixels 24.0),
+        Gap = Length.Px 20.0,
+        Padding = Edges(Length.Px 24.0),
         BorderRadius = zeroRadius,
         BackgroundColor = p.Background,
         HitTestSelf = true,
-        KeyBindings = [|
-          KeyBinding(Key.Enter, KeyModifiers.None, acceptAction)
-        |],
         Accessibility =
           Accessibility(Role = AccessibilityRole.Dialog, Name = args.Title)
       )
         .Children(sheetTitle, args.Roller, commandRow)
 
+    sheet.OnKeyDown <-
+      fun e ->
+        if e.Key = Key.Enter && e.Modifiers = KeyModifiers.None then
+          acceptAction()
+          true
+        else
+          false
+
     let backdrop =
       Container(
         Key = $"{portalKey}-backdrop",
         Position = PositionType.Absolute,
-        Inset = Length.Pixels 0.0,
+        Inset = Length.Px 0.0,
         Width = Length.Percent 100.0,
         Height = Length.Percent 100.0,
         BackgroundColor = Color.Black.WithAlpha(0.7)
@@ -427,9 +434,9 @@ module DateTimeInternals =
     // Press dispatch walks the pressed node and its parents. The sheet is a
     // sibling of the backdrop, so a press inside the sheet never reaches this
     // cancel handler; a press on the dimmed area lands on the backdrop itself.
-    backdrop.OnPointerDown <- Action<PointerEvent>(fun _ -> onCancel())
+    backdrop.OnPointerDown <- Callback<PointerEvent>((fun _ -> onCancel()))
 
-    struct (backdrop :> Blob, sheet :> Blob)
+    struct (backdrop, sheet)
 
   let buildPickerModal
     (args: PickerModalArgs, onAccept: unit -> unit, onCancel: unit -> unit)
@@ -440,11 +447,11 @@ module DateTimeInternals =
       Portal(
         Key = args.PortalKey,
         FocusScope = FocusScopeOptions(Modal = true, RestoreFocus = true),
-        OnDismiss = Action<PopupDismissReason>(fun _ -> onCancel()),
+        OnDismiss = Callback<PopupDismissReason>((fun _ -> onCancel())),
         Width = Length.Percent 100.0,
         Height = Length.Percent 100.0,
         FlexDirection = FlexDirection.Column,
-        JustifyContent = JustifyContent.FlexEnd,
+        JustifyContent = JustifyContent.End,
         AlignItems = AlignItems.Center,
         ZIndex = 50
       )
@@ -504,7 +511,7 @@ module MetroDatePickerRoller =
       items
 
   let emitChanged
-    (state: DateRollerState, raise: Action<DateOnly>, next: DateOnly)
+    (state: DateRollerState, raise: DateOnly -> unit, next: DateOnly)
     : unit =
     let struct (lo, hi) =
       DateTimeInternals.resolveYearBounds(
@@ -515,7 +522,7 @@ module MetroDatePickerRoller =
     let clamped = clampDate(Math.Clamp(next.Year, lo, hi), next.Month, next.Day)
 
     if clamped <> state.Input.Value then
-      raise.Invoke(clamped)
+      raise(clamped)
 
   let build
     (
@@ -568,24 +575,24 @@ module MetroDatePickerRoller =
         Key = "date-roller-columns",
         FlexDirection = FlexDirection.Row,
         AlignItems = AlignItems.Center,
-        Gap = Length.Pixels 8.0,
+        Gap = Length.Px 8.0,
         FlexShrink = 0.0
       )
         .Children(
           Cell.Mount<MetroLoopingSelectorInput, MetroLoopingSelectorCell>(
-            "date-roller-month",
             monthInput,
-            factories.Month
+            factories.Month,
+            "date-roller-month"
           ),
           Cell.Mount<MetroLoopingSelectorInput, MetroLoopingSelectorCell>(
-            "date-roller-day",
             dayInput,
-            factories.Day
+            factories.Day,
+            "date-roller-day"
           ),
           Cell.Mount<MetroLoopingSelectorInput, MetroLoopingSelectorCell>(
-            "date-roller-year",
             yearInput,
-            factories.Year
+            factories.Year,
+            "date-roller-year"
           )
         )
 
@@ -597,7 +604,7 @@ module MetroDatePickerRoller =
     let root =
       Container(
         FlexDirection = FlexDirection.Column,
-        Gap = Length.Pixels 8.0,
+        Gap = Length.Px 8.0,
         FlexShrink = 0.0,
         Accessibility =
           Accessibility(Role = AccessibilityRole.Group, Name = accName)
@@ -613,7 +620,7 @@ module MetroDatePickerRoller =
             Color = p.ForegroundSecondary,
             FontFamily = theme.FontFamily,
             FontSize =
-              Length.Pixels(
+              Length.Px(
                 MetroTypography.size MetroTextRole.Caption
                 * theme.TextScaleFactor
               ),
@@ -635,11 +642,18 @@ module MetroDatePickerRoller =
     }
 
     let mutable self: MetroDatePickerRollerCell voption = ValueNone
-    let onChangeAction = Action<DateOnly>(onChange)
+    let onChangeAction = onChange
+
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback<DateOnly> voption = ValueNone
 
     let raise =
-      Action<DateOnly>(fun date ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onChangeAction, date)))
+      (fun date ->
+        match hostCallback with
+        | ValueSome callback -> callback.Invoke(date)
+        | ValueNone ->
+          self
+          |> ValueOption.iter(fun cell -> cell.Raise(onChangeAction, date)))
 
     let factories: DateRollerFactories = {
       Month =
@@ -692,8 +706,17 @@ module MetroDatePickerRoller =
         override _.MonthRoller = state.MonthRef
         override _.DayRoller = state.DayRef
         override _.YearRoller = state.YearRef
-        override _.InputChanged(input) = state.Input <- input
-        override _.Build(input) : Blob = build(state, factories, input)
+
+        override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <- ValueSome(Callback<DateOnly>(onChangeAction))
+
+          let input = this.Props
+          state.Input <- input
+
+        override this.Build() : Blob =
+          let input = this.Props
+          build(state, factories, input)
     }
 
     self <- ValueSome cell
@@ -713,7 +736,6 @@ type MetroDatePickerRoller =
       ?accessibilityName: string
     ) : Blob =
     Cell.Mount<MetroDatePickerRollerInput, MetroDatePickerRollerCell>(
-      key,
       {
         MetroDatePickerRoller.defaults(value) with
             MinYear = ValueOption.defaultValue 1950 minYear
@@ -722,7 +744,8 @@ type MetroDatePickerRoller =
             Disabled = ValueOption.defaultValue false disabled
             AccessibilityName = accessibilityName |> Option.toValueOption
       },
-      fun () -> MetroDatePickerRoller.create onChange
+      factory = (fun () -> MetroDatePickerRoller.create onChange),
+      key = key
     )
 
 [<RequireQualifiedAccess>]
@@ -765,10 +788,10 @@ module MetroTimePickerRoller =
       items
 
   let emitChanged
-    (state: TimeRollerState, raise: Action<TimeOnly>, next: TimeOnly)
+    (state: TimeRollerState, raise: TimeOnly -> unit, next: TimeOnly)
     : unit =
     if next <> state.Input.Value then
-      raise.Invoke(next)
+      raise(next)
 
   let build
     (
@@ -813,19 +836,19 @@ module MetroTimePickerRoller =
         Key = "time-roller-columns",
         FlexDirection = FlexDirection.Row,
         AlignItems = AlignItems.Center,
-        Gap = Length.Pixels 8.0,
+        Gap = Length.Px 8.0,
         FlexShrink = 0.0
       )
         .Children(
           Cell.Mount<MetroLoopingSelectorInput, MetroLoopingSelectorCell>(
-            "time-roller-hour",
             hourInput,
-            factories.Hour
+            factories.Hour,
+            "time-roller-hour"
           ),
           Cell.Mount<MetroLoopingSelectorInput, MetroLoopingSelectorCell>(
-            "time-roller-minute",
             minuteInput,
-            factories.Minute
+            factories.Minute,
+            "time-roller-minute"
           )
         )
 
@@ -842,9 +865,9 @@ module MetroTimePickerRoller =
 
       columns.Add(
         Cell.Mount<MetroLoopingSelectorInput, MetroLoopingSelectorCell>(
-          "time-roller-period",
           periodInput,
-          factories.Period
+          factories.Period,
+          "time-roller-period"
         )
       )
     else
@@ -858,7 +881,7 @@ module MetroTimePickerRoller =
     let root =
       Container(
         FlexDirection = FlexDirection.Column,
-        Gap = Length.Pixels 8.0,
+        Gap = Length.Px 8.0,
         FlexShrink = 0.0,
         Accessibility =
           Accessibility(Role = AccessibilityRole.Group, Name = accName)
@@ -874,7 +897,7 @@ module MetroTimePickerRoller =
             Color = p.ForegroundSecondary,
             FontFamily = theme.FontFamily,
             FontSize =
-              Length.Pixels(
+              Length.Px(
                 MetroTypography.size MetroTextRole.Caption
                 * theme.TextScaleFactor
               ),
@@ -895,11 +918,18 @@ module MetroTimePickerRoller =
     }
 
     let mutable self: MetroTimePickerRollerCell voption = ValueNone
-    let onChangeAction = Action<TimeOnly>(onChange)
+    let onChangeAction = onChange
+
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback<TimeOnly> voption = ValueNone
 
     let raise =
-      Action<TimeOnly>(fun time ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onChangeAction, time)))
+      (fun time ->
+        match hostCallback with
+        | ValueSome callback -> callback.Invoke(time)
+        | ValueNone ->
+          self
+          |> ValueOption.iter(fun cell -> cell.Raise(onChangeAction, time)))
 
     let factories: TimeRollerFactories = {
       Hour =
@@ -989,8 +1019,17 @@ module MetroTimePickerRoller =
         override _.HourRoller = state.HourRef
         override _.MinuteRoller = state.MinuteRef
         override _.PeriodRoller = state.PeriodRef
-        override _.InputChanged(input) = state.Input <- input
-        override _.Build(input) : Blob = build(state, factories, input)
+
+        override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <- ValueSome(Callback<TimeOnly>(onChangeAction))
+
+          let input = this.Props
+          state.Input <- input
+
+        override this.Build() : Blob =
+          let input = this.Props
+          build(state, factories, input)
     }
 
     self <- ValueSome cell
@@ -1010,7 +1049,6 @@ type MetroTimePickerRoller =
       ?accessibilityName: string
     ) : Blob =
     Cell.Mount<MetroTimePickerRollerInput, MetroTimePickerRollerCell>(
-      key,
       {
         MetroTimePickerRoller.defaults(value) with
             Format =
@@ -1020,7 +1058,8 @@ type MetroTimePickerRoller =
             Disabled = ValueOption.defaultValue false disabled
             AccessibilityName = accessibilityName |> Option.toValueOption
       },
-      fun () -> MetroTimePickerRoller.create onChange
+      factory = (fun () -> MetroTimePickerRoller.create onChange),
+      key = key
     )
 
 [<RequireQualifiedAccess>]
@@ -1069,7 +1108,7 @@ module MetroDatePicker =
     (
       state: DateFieldState,
       rollerFactory: unit -> MetroDatePickerRollerCell,
-      raise: Action<MetroDatePickerEvent>
+      raise: MetroDatePickerEvent -> unit
     ) : Blob =
     let theme = Metro.read()
     let p = theme.Palette
@@ -1099,13 +1138,13 @@ module MetroDatePicker =
           Disabled = input.Disabled
           AccessibilityName = accName
         },
-        fun () -> raise.Invoke(MetroDatePickerEvent.OpenChanged(not isOpen))
+        fun () -> raise(MetroDatePickerEvent.OpenChanged(not isOpen))
       )
 
     let root =
       Container(
         FlexDirection = FlexDirection.Column,
-        Gap = Length.Pixels 6.0,
+        Gap = Length.Px 6.0,
         Width = (input.Width |> ValueOption.defaultValue(Length.Percent 100.0))
       )
 
@@ -1119,7 +1158,7 @@ module MetroDatePicker =
             Color = p.ForegroundSecondary,
             FontFamily = theme.FontFamily,
             FontSize =
-              Length.Pixels(
+              Length.Px(
                 MetroTypography.size MetroTextRole.Caption
                 * theme.TextScaleFactor
               ),
@@ -1138,9 +1177,9 @@ module MetroDatePicker =
 
       let roller =
         Cell.Mount<MetroDatePickerRollerInput, MetroDatePickerRollerCell>(
-          "date-picker-popup-roller",
           rollerInput,
-          rollerFactory
+          rollerFactory,
+          "date-picker-popup-roller"
         )
 
       let portal =
@@ -1151,7 +1190,7 @@ module MetroDatePicker =
             Roller = roller
           },
           (fun () ->
-            raise.Invoke(
+            raise(
               MetroDatePickerEvent.DateCommitted(
                 DateTimeInternals.validDate(
                   input.MinYear,
@@ -1161,8 +1200,8 @@ module MetroDatePicker =
               )
             )
 
-            raise.Invoke(MetroDatePickerEvent.OpenChanged false)),
-          fun () -> raise.Invoke(MetroDatePickerEvent.OpenChanged false)
+            raise(MetroDatePickerEvent.OpenChanged false)),
+          fun () -> raise(MetroDatePickerEvent.OpenChanged false)
         )
 
       root.Add(portal)
@@ -1177,14 +1216,20 @@ module MetroDatePicker =
     }
 
     let mutable self: MetroDatePickerCell voption = ValueNone
-    let onEventAction = Action<MetroDatePickerEvent>(onEvent)
+    let onEventAction = onEvent
+
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback<MetroDatePickerEvent> voption = ValueNone
 
     let raise =
-      Action<MetroDatePickerEvent>(fun ev ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev)))
+      (fun ev ->
+        match hostCallback with
+        | ValueSome callback -> callback.Invoke(ev)
+        | ValueNone ->
+          self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev)))
 
-    // MetroDatePickerRollerCell delivers draft changes through InvokeInputCallback
-    // so the owner rule rebuilds this cell automatically.
+    // MetroDatePickerRollerCell delivers draft changes through its Raise
+    // member, so the owner rule rebuilds this cell automatically.
     let rollerFactory =
       fun () -> MetroDatePickerRoller.create(fun next -> state.Draft <- next)
 
@@ -1205,13 +1250,21 @@ module MetroDatePicker =
               )
 
             state.Draft <- valid
-            raise.Invoke(MetroDatePickerEvent.DateCommitted valid)
-            raise.Invoke(MetroDatePickerEvent.OpenChanged false)
-          | other -> raise.Invoke(other)
+            raise(MetroDatePickerEvent.DateCommitted valid)
+            raise(MetroDatePickerEvent.OpenChanged false)
+          | other -> raise(other)
 
-        override _.InputChanged(input) = syncDraft(state, input)
+        override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <-
+              ValueSome(Callback<MetroDatePickerEvent>(onEventAction))
 
-        override _.Build(input) : Blob =
+          let input = this.Props
+          syncDraft(state, input)
+
+        override this.Build() : Blob =
+          let input = this.Props
+
           syncDraft(state, input)
           buildView(state, rollerFactory, raise)
     }
@@ -1237,7 +1290,6 @@ type MetroDatePicker =
       [<Struct>] ?maxYear: int
     ) : Blob =
     Cell.Mount<MetroDatePickerInput, MetroDatePickerCell>(
-      key,
       {
         MetroDatePicker.defaults(value) with
             Open = ValueOption.defaultValue false isOpen
@@ -1251,7 +1303,8 @@ type MetroDatePicker =
             MinYear = ValueOption.defaultValue 1950 minYear
             MaxYear = ValueOption.defaultValue 2050 maxYear
       },
-      fun () -> MetroDatePicker.create onEvent
+      factory = (fun () -> MetroDatePicker.create onEvent),
+      key = key
     )
 
 [<RequireQualifiedAccess>]
@@ -1308,7 +1361,7 @@ module MetroTimePicker =
     (
       state: TimeFieldState,
       rollerFactory: unit -> MetroTimePickerRollerCell,
-      raise: Action<MetroTimePickerEvent>
+      raise: MetroTimePickerEvent -> unit
     ) : Blob =
     let theme = Metro.read()
     let p = theme.Palette
@@ -1344,13 +1397,13 @@ module MetroTimePicker =
           Disabled = input.Disabled
           AccessibilityName = accName
         },
-        fun () -> raise.Invoke(MetroTimePickerEvent.OpenChanged(not isOpen))
+        fun () -> raise(MetroTimePickerEvent.OpenChanged(not isOpen))
       )
 
     let root =
       Container(
         FlexDirection = FlexDirection.Column,
-        Gap = Length.Pixels 6.0,
+        Gap = Length.Px 6.0,
         Width = (input.Width |> ValueOption.defaultValue(Length.Percent 100.0))
       )
 
@@ -1364,7 +1417,7 @@ module MetroTimePicker =
             Color = p.ForegroundSecondary,
             FontFamily = theme.FontFamily,
             FontSize =
-              Length.Pixels(
+              Length.Px(
                 MetroTypography.size MetroTextRole.Caption
                 * theme.TextScaleFactor
               ),
@@ -1383,9 +1436,9 @@ module MetroTimePicker =
 
       let roller =
         Cell.Mount<MetroTimePickerRollerInput, MetroTimePickerRollerCell>(
-          "time-picker-popup-roller",
           rollerInput,
-          rollerFactory
+          rollerFactory,
+          "time-picker-popup-roller"
         )
 
       let portal =
@@ -1405,9 +1458,9 @@ module MetroTimePicker =
                 )
               )
 
-            raise.Invoke(MetroTimePickerEvent.TimeCommitted snapped)
-            raise.Invoke(MetroTimePickerEvent.OpenChanged false)),
-          fun () -> raise.Invoke(MetroTimePickerEvent.OpenChanged false)
+            raise(MetroTimePickerEvent.TimeCommitted snapped)
+            raise(MetroTimePickerEvent.OpenChanged false)),
+          fun () -> raise(MetroTimePickerEvent.OpenChanged false)
         )
 
       root.Add(portal)
@@ -1422,11 +1475,17 @@ module MetroTimePicker =
     }
 
     let mutable self: MetroTimePickerCell voption = ValueNone
-    let onEventAction = Action<MetroTimePickerEvent>(onEvent)
+    let onEventAction = onEvent
+
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback<MetroTimePickerEvent> voption = ValueNone
 
     let raise =
-      Action<MetroTimePickerEvent>(fun ev ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev)))
+      (fun ev ->
+        match hostCallback with
+        | ValueSome callback -> callback.Invoke(ev)
+        | ValueNone ->
+          self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev)))
 
     let rollerFactory =
       fun () -> MetroTimePickerRoller.create(fun next -> state.Draft <- next)
@@ -1449,14 +1508,23 @@ module MetroTimePicker =
                 )
               )
 
+
             state.Draft <- snapped
-            raise.Invoke(MetroTimePickerEvent.TimeCommitted snapped)
-            raise.Invoke(MetroTimePickerEvent.OpenChanged false)
-          | other -> raise.Invoke(other)
+            raise(MetroTimePickerEvent.TimeCommitted snapped)
+            raise(MetroTimePickerEvent.OpenChanged false)
+          | other -> raise(other)
 
-        override _.InputChanged(input) = syncDraft(state, input)
+        override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <-
+              ValueSome(Callback<MetroTimePickerEvent>(onEventAction))
 
-        override _.Build(input) : Blob =
+          let input = this.Props
+          syncDraft(state, input)
+
+        override this.Build() : Blob =
+          let input = this.Props
+
           syncDraft(state, input)
           buildView(state, rollerFactory, raise)
     }
@@ -1482,7 +1550,6 @@ type MetroTimePicker =
       [<Struct>] ?minuteIncrement: int
     ) : Blob =
     Cell.Mount<MetroTimePickerInput, MetroTimePickerCell>(
-      key,
       {
         MetroTimePicker.defaults(value) with
             Open = ValueOption.defaultValue false isOpen
@@ -1497,5 +1564,6 @@ type MetroTimePicker =
               ValueOption.defaultValue MetroClockFormat.TwentyFourHour format
             MinuteIncrement = ValueOption.defaultValue 1 minuteIncrement
       },
-      fun () -> MetroTimePicker.create onEvent
+      factory = (fun () -> MetroTimePicker.create onEvent),
+      key = key
     )

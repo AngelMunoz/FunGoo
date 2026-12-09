@@ -21,7 +21,7 @@ let private mountInWindow(build: unit -> Blob) : Blob =
 [<Fact>]
 let ``MetroNumberBox maps props with spin buttons and mounts``() =
   let changes = ResizeArray<float>()
-  let onChange = Action<float>(changes.Add)
+  let onChange = changes.Add
 
   let props = {
     MetroNumberBox.defaults 12.5 with
@@ -29,7 +29,7 @@ let ``MetroNumberBox maps props with spin buttons and mounts``() =
         Maximum = ValueSome 100.0
         Step = ValueSome 0.5
         Label = ValueSome "Quantity"
-        Width = ValueSome(Length.Pixels 160.0)
+        Width = ValueSome(Length.Px 160.0)
   }
 
   let input = MetroNumberBox.toInput(props, onChange)
@@ -39,7 +39,7 @@ let ``MetroNumberBox maps props with spin buttons and mounts``() =
   Assert.Equal(Nullable 0.5, input.Step)
   Assert.Equal("Quantity", input.Label)
   Assert.Equal(Nullable true, input.ShowSpinButtons)
-  Assert.Equal(Nullable(Length.Pixels 160.0), input.Width)
+  Assert.Equal(Nullable(Length.Px 160.0), input.Width)
   Assert.False(input.Disabled)
   Assert.False(input.ReadOnly)
 
@@ -76,14 +76,24 @@ let ``MetroNumberBox maps props with spin buttons and mounts``() =
 
   Assert.NotNull(
     mountInWindow(fun () ->
-      numberCell.Mount("number-again", props) |> ignore
-      numberCell.Mount("number", props))
+      Cell.Mount(
+        props,
+        Func<MetroNumberBoxCell>(fun () -> numberCell),
+        "number-again"
+      )
+      |> ignore
+
+      Cell.Mount(
+        props,
+        Func<MetroNumberBoxCell>(fun () -> numberCell),
+        "number"
+      ))
   )
 
 [<Fact>]
 let ``MetroRating maps props and mounts``() =
   let changes = ResizeArray<float>()
-  let onChange = Action<float>(changes.Add)
+  let onChange = changes.Add
 
   let props = {
     MetroRating.defaults 3.0 with
@@ -144,6 +154,12 @@ let ``MetroRating maps props and mounts``() =
 
   Assert.NotNull(
     mountInWindow(fun () ->
-      ratingCell.Mount("rating-again", props) |> ignore
-      ratingCell.Mount("rating", props))
+      Cell.Mount(
+        props,
+        Func<MetroRatingCell>(fun () -> ratingCell),
+        "rating-again"
+      )
+      |> ignore
+
+      Cell.Mount(props, Func<MetroRatingCell>(fun () -> ratingCell), "rating"))
   )

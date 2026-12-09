@@ -56,7 +56,7 @@ type MetroCalendarCell =
   /// owner rule then rebuilds the host cell, so a host does not call
   /// <c>Rebuild</c> on itself in the event callback.
   member Raise:
-    callback: Action<MetroCalendarEvent> * value: MetroCalendarEvent -> unit
+    callback: (MetroCalendarEvent -> unit) * value: MetroCalendarEvent -> unit
 
 /// Pure mappers and the cell constructor for Metro calendars.
 [<RequireQualifiedAccess>]
@@ -170,7 +170,7 @@ type MetroCalendarDatePickerCell =
   /// owner rule then rebuilds the host cell, so a host does not call
   /// <c>Rebuild</c> on itself in the event callback.
   member Raise:
-    callback: Action<MetroCalendarDatePickerEvent> *
+    callback: (MetroCalendarDatePickerEvent -> unit) *
     value: MetroCalendarDatePickerEvent ->
       unit
 

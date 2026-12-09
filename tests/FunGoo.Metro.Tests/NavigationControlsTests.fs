@@ -3,6 +3,7 @@ module FunGoo.Metro.Tests.NavigationControlsTests
 open System
 open Xunit
 open Goo
+open Goo.Embedding
 open FunGoo.Children
 open FunGoo.Metro
 open FunGoo.Metro.Tests.TestHost
@@ -35,13 +36,23 @@ let ``MetroSplitViewCell sizes Compact, Inline, and Overlay panes and flips Star
             CompactPaneLength = 48.0
       }
 
-      Container(
-        Width = Length.Percent 100.0,
-        Height = Length.Percent 100.0,
-        Direction =
-          (if rtl then Direction.RightToLeft else Direction.LeftToRight)
-      )
-        .Children(Cell.Mount("split", input, fun () -> splitCell)))
+      // Direction reaches a build through the nearest core Theme scope in
+      // Goo 0.33.0, so the test carries it with Theme.Scope. An element
+      // Direction property only steers layout and stays unreadable here.
+      let direction =
+        if rtl then Direction.RightToLeft else Direction.LeftToRight
+
+      Container(Width = Length.Percent 100.0, Height = Length.Percent 100.0)
+        .Children(
+          [|
+            Theme.Scope(
+              Theme(Direction = Nullable direction),
+              fun () ->
+                Cell.Mount(input, Func<_>(fun () -> splitCell), "split")
+            )
+            :> Blob
+          |]
+        ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
@@ -56,13 +67,13 @@ let ``MetroSplitViewCell sizes Compact, Inline, and Overlay panes and flips Star
 
   // Flip to RTL: Start moves to the right edge (X = 600 - 48 = 552)!
   rtl <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
   Assert.Equal(552.0, split.PaneHandle.BorderBox.X, 1)
 
   // Compact closed at End in RTL: End flips to the left edge (X = 0).
   placement <- MetroSplitViewPlacement.End
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
   Assert.Equal(0.0, split.PaneHandle.BorderBox.X, 1)
   Assert.Equal(48.0, split.PaneHandle.BorderBox.Width, 1)
@@ -77,12 +88,12 @@ let ``MetroSplitViewCell sizes Compact, Inline, and Overlay panes and flips Star
     PlatformPreferences(Theme = SystemTheme.Dark, ReducedMotion = Nullable true)
   )
 
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
   Assert.Equal(0.0, split.PaneHandle.BorderBox.Width, 1)
 
   isOpen <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
   Assert.Equal(200.0, split.PaneHandle.BorderBox.Width, 1)
 
@@ -95,7 +106,7 @@ let ``MetroSplitViewCell sizes Compact, Inline, and Overlay panes and flips Star
   )
 
   mode <- MetroSplitViewMode.Overlay
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
   Assert.True split.IsOverlayVisible
 
@@ -125,12 +136,12 @@ let private mountOverlay
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "split",
         {
           MetroSplitView.defaults isOpen with
               DisplayMode = MetroSplitViewMode.Overlay
         },
-        fun () -> splitCell
+        Func<_>(fun () -> splitCell),
+        "split"
       ))
 
   let window = Window(Root = root)
@@ -165,7 +176,11 @@ let ``the overlay becomes visible after open and dismiss reports to the host``
 
   let root =
     CaptureCell.create(fun () ->
-      Cell.Mount("split", MetroSplitView.defaults isOpen, fun () -> splitCell))
+      Cell.Mount(
+        MetroSplitView.defaults isOpen,
+        Func<_>(fun () -> splitCell),
+        "split"
+      ))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
@@ -178,7 +193,7 @@ let ``the overlay becomes visible after open and dismiss reports to the host``
   Assert.False split.IsOverlayVisible
 
   isOpen <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 3)
   Assert.True split.IsOverlayVisible
 
@@ -206,12 +221,12 @@ let ``a closed overlay pane does not build its content``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "split",
         {
           MetroSplitView.defaults isOpen with
               DisplayMode = MetroSplitViewMode.Overlay
         },
-        fun () -> splitCell
+        Func<_>(fun () -> splitCell),
+        "split"
       ))
 
   let window = Window(Root = root)
@@ -222,7 +237,7 @@ let ``a closed overlay pane does not build its content``() =
   Assert.Equal(0, paneBuilds)
 
   isOpen <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 3)
 
   Assert.Equal(1, paneBuilds)
@@ -248,12 +263,12 @@ let ``MetroSplitViewCell opens the overlay under scoped ReducedMotion``() =
         scopedTheme,
         fun () ->
           Cell.Mount(
-            "split",
             {
               MetroSplitView.defaults isOpen with
                   DisplayMode = MetroSplitViewMode.Overlay
             },
-            fun () -> splitCell
+            Func<_>(fun () -> splitCell),
+            "split"
           )
       ))
 
@@ -267,7 +282,7 @@ let ``MetroSplitViewCell opens the overlay under scoped ReducedMotion``() =
   // The host window does not ask for reduced motion, the Metro scope does.
   // The open change shows the overlay.
   isOpen <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 3)
 
   Assert.True split.IsOverlayVisible
@@ -289,8 +304,7 @@ let ``MetroPanoramaCell scrolls through its handle with zero section rebuilds``
   let panCell =
     MetroPanorama.create(
       ValueSome(fun () ->
-        Container(Width = Length.Pixels 600.0, Height = Length.Pixels 200.0)
-        :> Blob),
+        Container(Width = Length.Px 600.0, Height = Length.Px 200.0) :> Blob),
       fun id ->
         sectionBuilds <- sectionBuilds + 1
         MetroText.body id
@@ -299,9 +313,9 @@ let ``MetroPanoramaCell scrolls through its handle with zero section rebuilds``
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "pan",
         MetroPanorama.defaults("panorama", sections),
-        fun () -> panCell
+        Func<_>(fun () -> panCell),
+        "pan"
       ))
 
   let window = Window(Root = root)
@@ -324,7 +338,7 @@ let ``MetroTabView and MetroBreadcrumbBar raise their events to the host callbac
   =
   let events = ResizeArray<MetroTabViewEvent>()
   let tabCell = MetroTabView.create(events.Add, fun _ -> Container() :> Blob)
-  let tabEvent = Action<MetroTabViewEvent>(events.Add)
+  let tabEvent = events.Add
 
   // The cell gives each event to the host cell through the host callback.
   tabCell.Raise(tabEvent, MetroTabViewEvent.Selected "doc1")
@@ -336,7 +350,7 @@ let ``MetroTabView and MetroBreadcrumbBar raise their events to the host callbac
 
   let mutable selectedCrumb = ""
   let crumbCell = MetroBreadcrumbBar.create(fun id -> selectedCrumb <- id)
-  let crumbEvent = Action<string>(fun id -> selectedCrumb <- id)
+  let crumbEvent = fun id -> selectedCrumb <- id
 
   crumbCell.Raise(crumbEvent, "a")
   Assert.Equal("a", selectedCrumb)

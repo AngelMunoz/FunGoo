@@ -28,7 +28,8 @@ let ``MetroSemanticZoom shows one view and a zoom toggle``() =
   }
 
   let root =
-    CaptureCell.create(fun () -> Cell.Mount("zoom", input(), fun () -> cell))
+    CaptureCell.create(fun () ->
+      Cell.Mount(input(), Func<_>(fun () -> cell), "zoom"))
 
   use host = createHost(800, 600)
   let window = Window(Root = root)
@@ -63,7 +64,7 @@ let ``MetroSemanticZoom shows one view and a zoom toggle``() =
 
   // Zoomed out: the overview view and a toggle that offers to zoom in.
   isZoomedOut <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 1)
 
   let zoomedTree = view()
@@ -82,7 +83,7 @@ let ``MetroSemanticZoom shows one view and a zoom toggle``() =
 
   // A hidden toggle leaves the view only.
   showToggle <- false
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 1)
   Assert.Equal(1, childCount(view()))
 
@@ -105,7 +106,11 @@ let ``MetroSemanticZoomCell zooms on request and honors reduced motion``() =
 
   let root =
     CaptureCell.create(fun () ->
-      Cell.Mount("zoom", MetroSemanticZoom.defaults zoomedOut, fun () -> cell))
+      Cell.Mount(
+        MetroSemanticZoom.defaults zoomedOut,
+        Func<_>(fun () -> cell),
+        "zoom"
+      ))
 
   use host = createHost(800, 600)
   let window = Window(Root = root)
@@ -190,11 +195,11 @@ let ``A tile of a zoom view belongs to the zoom cell so the host rebuilds itself
       Button(
         Key = "pick",
         OnClick =
-          (fun () ->
+          Callback(fun () ->
             hostZoomedOut <- false
 
             if hostRebuildsItself then
-              hostRef |> ValueOption.iter(fun host -> host.Rebuild()))
+              hostRef |> ValueOption.iter(fun host -> host.RebuildCell()))
       )
 
     lastTile <- tile
@@ -206,9 +211,9 @@ let ``A tile of a zoom view belongs to the zoom cell so the host rebuilds itself
   let host =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "zoom",
         MetroSemanticZoom.defaults hostZoomedOut,
-        fun () -> cell
+        Func<_>(fun () -> cell),
+        "zoom"
       ))
 
   hostRef <- ValueSome host

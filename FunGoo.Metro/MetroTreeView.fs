@@ -4,7 +4,6 @@ open System
 open System.Collections.Generic
 open Goo
 open Goo.Widgets.Data
-open Goo.Widgets.Icons
 open FunGoo.Children
 
 [<Struct; NoComparison>]
@@ -41,6 +40,24 @@ type MetroTreeViewEvent =
   | SelectionChanged of ids: string array
   | ExpandedChanged of id: string * expanded: bool
 
+module TreeConverters =
+
+  let floatConverter =
+    MotionConverter<float>(
+      1,
+      (fun value arr -> arr[0] <- value),
+      fun arr -> arr[0]
+    )
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      (fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      fun arr -> Point(X = arr[0], Y = arr[1])
+    )
+
 [<AbstractClass>]
 type MetroTreeViewCell() =
   inherit Cell<MetroTreeViewProps>()
@@ -50,9 +67,15 @@ type MetroTreeViewCell() =
   // Gives an event of this cell to the host cell, as a Goo.Widgets control
   // does. The owner rule then rebuilds the host cell.
   member this.Raise
-    (callback: Action<MetroTreeViewEvent>, value: MetroTreeViewEvent)
+    (callback: MetroTreeViewEvent -> unit, value: MetroTreeViewEvent)
     =
-    this.InvokeInputCallback(callback, value)
+    callback(value)
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), TreeConverters.floatConverter)
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), TreeConverters.pointConverter)
 
 [<RequireQualifiedAccess>]
 module MetroTreeView =
@@ -62,7 +85,7 @@ module MetroTreeView =
   let indicatorWidthPx: float = 3.0
   let slideOffsetPx: float = 12.0
   let treeKey = "tree"
-  let zeroRadius = Length.Pixels 0.0
+  let zeroRadius = Length.Px 0.0
 
   let leaf(id: string, label: string) : MetroTreeNode = {
     Id = id
@@ -203,11 +226,11 @@ module MetroTreeView =
     dataOf(props, nodes)
 
   type TreeHandlers = {
-    OnSelectionChange: Action<string array>
-    OnExpandedChange: Action<string, bool>
-    ConfigureRow: Action<TreeViewInput, TreeViewRow, Container>
-    ConfigureRoot: Action<TreeViewInput, Container>
-    CreateContent: Func<TreeViewInput, TreeViewRow, Blob, Blob>
+    OnSelectionChange: string array -> unit
+    OnExpandedChange: (string * bool) -> unit
+    ConfigureRow: (TreeViewInput * TreeViewRow * Container) -> unit
+    ConfigureRoot: (TreeViewInput * Container) -> unit
+    CreateContent: (TreeViewInput * TreeViewRow * Blob) -> Blob
   }
 
   type TreeCellState = {
@@ -231,7 +254,7 @@ module MetroTreeView =
     mutable Handlers: TreeHandlers
     mutable Self: MetroTreeViewCell voption
     mutable CurrentState: TreeCellState voption
-    EventAction: Action<MetroTreeViewEvent>
+    EventAction: MetroTreeViewEvent -> unit
   }
 
   type TreeCellContext = {
@@ -244,7 +267,7 @@ module MetroTreeView =
     : unit =
     let theme = Metro.read()
     root.BorderRadius <- zeroRadius
-    root.BorderStartWidth <- Length.Pixels indicatorWidthPx
+    root.BorderStartWidth <- Length.Px indicatorWidthPx
 
     if row.Selected then
       let p = theme.Palette
@@ -328,8 +351,8 @@ module MetroTreeView =
       let mutable translate = Unchecked.defaultof<Anim<Point>>
 
       if not(state.EntryTranslates.TryGetValue(nodeId, &translate)) then
-        translate <- owner.AnimateValue(Point(X = 0.0, Y = 0.0))
-        let opacity = owner.AnimateValue(1.0)
+        translate <- owner.AnimatePoint(Point(X = 0.0, Y = 0.0))
+        let opacity = owner.AnimateFloat(1.0)
         state.EntryTranslates[nodeId] <- translate
         state.EntryOpacities[nodeId] <- opacity
 
@@ -370,8 +393,7 @@ module MetroTreeView =
           opacity.Play(0.0, 1.0, staggered)
           state.PlayedIds.Add nodeId |> ignore
 
-      root.TranslateAnim <- translate
-      root.OpacityAnim <- opacity
+      root.Animated <- AnimatedStyle(Translate = translate, Opacity = opacity)
 
   let decorateContent
     (state: FactoryState, row: TreeViewRow, defaultContent: Blob)
@@ -388,14 +410,10 @@ module MetroTreeView =
       Container(
         FlexDirection = FlexDirection.Row,
         AlignItems = AlignItems.Center,
-        Gap = Length.Pixels 8.0,
-        MinWidth = Length.Pixels 0.0
+        Gap = Length.Px 8.0,
+        MinWidth = Length.Px 0.0
       )
-        .Children(
-          MaterialIcons.Create(iconName, 16.0, Nullable fg),
-          defaultContent
-        )
-      :> Blob
+        .Children(MetroIcons.Create(iconName, 16.0, fg), defaultContent)
     else
       defaultContent
 
@@ -425,22 +443,23 @@ module MetroTreeView =
       ExpandedIds = data.ExpandedIds,
       Multiple = data.Multiple,
       OnSelectionChange = h.OnSelectionChange,
-      OnExpandedChange = h.OnExpandedChange,
+      OnExpandedChange = (fun id expanded -> h.OnExpandedChange(id, expanded)),
       RowHeight = data.RowHeight,
       Indent = data.Indent,
       Width = data.Width,
       Height = data.Height,
       Disabled = data.Disabled,
       AccessibilityName = data.AccessibilityName,
-      ConfigureRow = h.ConfigureRow,
-      ConfigureRoot = h.ConfigureRoot,
-      CreateContent = h.CreateContent
+      ConfigureRow = (fun input row root -> h.ConfigureRow(input, row, root)),
+      ConfigureRoot = (fun input root -> h.ConfigureRoot(input, root)),
+      CreateContent =
+        (fun input row content -> h.CreateContent(input, row, content))
     )
 
   let mount
     (state: FactoryState, key: string, props: MetroTreeViewProps)
     : Blob =
-    Cell.Mount<TreeViewInput, TreeView>(key, createInput(state, props))
+    Cell.Mount<TreeViewInput, TreeView>(createInput(state, props), key)
 
   let freshShared(onEvent: MetroTreeViewEvent -> unit) : FactoryState =
     let shared: FactoryState = {
@@ -449,15 +468,16 @@ module MetroTreeView =
       Handlers = Unchecked.defaultof<TreeHandlers>
       Self = ValueNone
       CurrentState = ValueNone
-      EventAction = Action<MetroTreeViewEvent>(onEvent)
+      EventAction = (onEvent)
     }
 
-    // The compiler requires delegate constructors in record fields (FS0002).
+
+
     // Each handler gives its event to the host cell through the mounted cell,
     // so the owner rule rebuilds the host with the new props.
     shared.Handlers <- {
       OnSelectionChange =
-        Action<string array>(fun ids ->
+        (fun ids ->
           shared.Self
           |> ValueOption.iter(fun cell ->
             cell.Raise(
@@ -465,7 +485,7 @@ module MetroTreeView =
               MetroTreeViewEvent.SelectionChanged ids
             )))
       OnExpandedChange =
-        Action<string, bool>(fun id expanded ->
+        (fun (id, expanded) ->
           shared.Self
           |> ValueOption.iter(fun cell ->
             cell.Raise(
@@ -473,7 +493,7 @@ module MetroTreeView =
               MetroTreeViewEvent.ExpandedChanged(id, expanded)
             )))
       ConfigureRow =
-        Action<TreeViewInput, TreeViewRow, Container>(fun input row root ->
+        (fun (input, row, root) ->
           styleRow(input, row, root)
 
           let nodeId = row.Node.Id
@@ -482,12 +502,9 @@ module MetroTreeView =
             shared.CurrentState
             |> ValueOption.iter(fun state ->
               ensureTreeEntry(state, nodeId, root)))
-      ConfigureRoot =
-        Action<TreeViewInput, Container>(fun input root ->
-          styleRoot(input, root))
+      ConfigureRoot = (fun (input, root) -> styleRoot(input, root))
       CreateContent =
-        Func<TreeViewInput, TreeViewRow, Blob, Blob>(fun _ row content ->
-          decorateContent(shared, row, content))
+        fun (_input, row, content) -> decorateContent(shared, row, content)
     }
 
     shared
@@ -535,10 +552,13 @@ module MetroTreeView =
 
   let viewOf(ctx: TreeCellContext) : Blob =
     Container(
-      TranslateAnim = ctx.State.Translate,
-      OpacityAnim = ctx.State.Opacity
+      Animated =
+        AnimatedStyle(
+          Translate = ctx.State.Translate,
+          Opacity = ctx.State.Opacity
+        )
     )
-      .Children(mount(ctx.Shared, treeKey, ctx.State.Input))
+      .Children([| mount(ctx.Shared, treeKey, ctx.State.Input) |])
 
   let build
     (ctx: TreeCellContext, input: MetroTreeViewProps, hostReduced: bool voption)
@@ -589,15 +609,6 @@ module MetroTreeView =
     state.LastExpanded <- ValueSome next
     viewOf ctx
 
-  let unmount(state: TreeCellState) : unit =
-    state.LastExpanded <- ValueNone
-    state.ScopedReducedMotion <- false
-    state.EntryReduced <- false
-    snapToRest state
-    snapTreeEntries state
-    state.PlayedIds.Clear()
-    state.EntryIndex.Clear()
-
   let reducedMotionOf(host: Window) : bool voption =
     if isNull host then
       ValueNone
@@ -613,15 +624,15 @@ module MetroTreeView =
 
         override _.View = viewOf ctx
 
-        override this.Build(input) : Blob =
+        override this.Build() : Blob =
+          let input = this.Props
           build(ctx, input, reducedMotionOf this.Host)
 
-        override _.Unmounting() = unmount state
     }
 
     // The cell exists now: Goo ties each animation to it.
-    state.Translate <- cell.AnimateValue(Point(X = 0.0, Y = 0.0))
-    state.Opacity <- cell.AnimateValue(1.0)
+    state.Translate <- cell.AnimatePoint(Point(X = 0.0, Y = 0.0))
+    state.Opacity <- cell.AnimateFloat(1.0)
     shared.Self <- ValueSome cell
     state.Owner <- ValueSome cell
     cell
@@ -648,7 +659,6 @@ type MetroTreeView =
       [<Struct>] ?animation: MetroAnimation
     ) : Blob =
     Cell.Mount<MetroTreeViewProps, MetroTreeViewCell>(
-      key,
       {
         MetroTreeView.defaults(nodes) with
             SelectedIds = Option.defaultValue Array.empty selectedIds
@@ -667,5 +677,6 @@ type MetroTreeView =
             Animation =
               ValueOption.defaultValue MetroAnimation.Default animation
       },
-      fun () -> MetroTreeView.create onEvent
+      factory = (fun () -> MetroTreeView.create onEvent),
+      key = key
     )

@@ -3,77 +3,21 @@ module FunGoo.Metro.Tests.TestHost
 open System
 open Xunit
 open Goo
+open Goo.Embedding
 
 [<assembly: CollectionBehavior(DisableTestParallelization = true)>]
 do ()
 
 /// A window host for the headless tests. It has no presentation surface.
-/// <c>Wakes</c> is the number of frames that the window requested.
-[<AbstractClass>]
 type HeadlessWindowHost() =
   inherit EmbeddedWindowHost()
 
-  /// The number of frames that the window requested.
-  abstract Wakes: int
+  override _.RequestFrame() = ()
 
 [<RequireQualifiedAccess>]
 module HeadlessWindowHost =
 
-  let create() : HeadlessWindowHost =
-    let mutable wakes = 0
-
-    {
-      new HeadlessWindowHost() with
-        override _.Wakes = wakes
-
-        override _.RequestFrame() = wakes <- wakes + 1
-
-        override _.LoadVulkanLibrary() =
-          raise(
-            NotSupportedException(
-              "This headless test host has no presentation surface."
-            )
-          )
-
-        override _.GetVulkanGetInstanceProcAddr() =
-          raise(
-            NotSupportedException(
-              "This headless test host has no presentation surface."
-            )
-          )
-
-        override _.UnloadVulkanLibrary() =
-          raise(
-            NotSupportedException(
-              "This headless test host has no presentation surface."
-            )
-          )
-
-        override _.GetVulkanInstanceExtensions() =
-          raise(
-            NotSupportedException(
-              "This headless test host has no presentation surface."
-            )
-          )
-
-        override _.CreateVulkanSurface
-          (_instance: nativeint, _surface: byref<uint64>)
-          =
-          raise(
-            NotSupportedException(
-              "This headless test host has no presentation surface."
-            )
-          )
-
-        override _.DestroyVulkanSurface
-          (_instance: nativeint, _surface: uint64)
-          =
-          raise(
-            NotSupportedException(
-              "This headless test host has no presentation surface."
-            )
-          )
-    }
+  let create() : HeadlessWindowHost = new HeadlessWindowHost()
 
 /// A host of <c>width</c> by <c>height</c> logical pixels.
 let createHost(width: int, height: int) : HeadlessWindowHost =

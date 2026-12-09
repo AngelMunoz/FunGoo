@@ -38,11 +38,11 @@ module MetroButton =
   }
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let zeroBorder = Edges(Length.Pixels 0.0)
-  let metroBorder = Edges(Length.Pixels 2.0)
+  let zeroRadius = Length.Px 0.0
+  let zeroBorder = Edges(Length.Px 0.0)
+  let metroBorder = Edges(Length.Px 2.0)
   let transparentBorder = Edges<Color>(Color.Transparent)
-  let pressScaleTransform = PanelTransform(Scale = 0.985)
+  let pressScaleTransform = Transform(Scale = 0.985)
 
   let defaults(content: string) : MetroButtonProps = {
     Content = content
@@ -76,7 +76,7 @@ module MetroButton =
           BorderWidth = metroBorder
           BorderColor = Edges<Color>(border)
           MinHeight = 36.0
-          Padding = Edges(Length.Pixels 8.0, Length.Pixels 16.0)
+          Padding = Edges(Length.Px 8.0, Length.Px 16.0)
           FontWeight = 600.0
           HoverStyle = Style(BackgroundColor = p.Hover)
           ActiveStyle = active
@@ -104,7 +104,7 @@ module MetroButton =
           BorderWidth = metroBorder
           BorderColor = Edges<Color>(border)
           MinHeight = 36.0
-          Padding = Edges(Length.Pixels 8.0, Length.Pixels 16.0)
+          Padding = Edges(Length.Px 8.0, Length.Px 16.0)
           FontWeight = 600.0
           HoverStyle =
             Style(
@@ -126,7 +126,7 @@ module MetroButton =
           BorderWidth = zeroBorder
           BorderColor = transparentBorder
           MinHeight = 32.0
-          Padding = Edges(Length.Pixels 4.0, Length.Pixels 0.0)
+          Padding = Edges(Length.Px 4.0, Length.Px 0.0)
           FontWeight = 400.0
           HoverStyle = hover
           ActiveStyle = active
@@ -137,7 +137,7 @@ module MetroButton =
           BorderWidth = zeroBorder
           BorderColor = transparentBorder
           MinHeight = 36.0
-          Padding = Edges(Length.Pixels 8.0, Length.Pixels 12.0)
+          Padding = Edges(Length.Px 8.0, Length.Px 12.0)
           FontWeight = 600.0
           HoverStyle = Style(BackgroundColor = p.Hover)
           ActiveStyle = Style(BackgroundColor = p.Active)
@@ -167,9 +167,9 @@ module MetroButton =
 
     let focusStyle =
       Style(
-        OutlineWidth = Length.Pixels 2.0,
+        OutlineWidth = Length.Px 2.0,
         OutlineColor = p.Foreground,
-        OutlineOffset = Length.Pixels 2.0
+        OutlineOffset = Length.Px 2.0
       )
 
     let btn =
@@ -177,7 +177,7 @@ module MetroButton =
         FlexDirection = FlexDirection.Row,
         AlignItems = AlignItems.Center,
         JustifyContent = JustifyContent.Center,
-        MinHeight = Length.Pixels visuals.MinHeight,
+        MinHeight = Length.Px visuals.MinHeight,
         Padding = visuals.Padding,
         BorderRadius = zeroRadius,
         BoxShadows = emptyShadows,
@@ -187,7 +187,7 @@ module MetroButton =
         Color = visuals.Foreground,
         FontFamily = theme.FontFamily,
         FontSize =
-          Length.Pixels(
+          Length.Px(
             MetroTypography.size MetroTextRole.Body * theme.TextScaleFactor
           ),
         FontWeight = visuals.FontWeight,
@@ -209,18 +209,27 @@ module MetroButton =
           )
       )
 
-    props.MinWidth |> ValueOption.iter(fun w -> btn.MinWidth <- Length.Pixels w)
+    props.MinWidth |> ValueOption.iter(fun w -> btn.MinWidth <- Length.Px w)
 
     if not props.Disabled then
-      let clickAction = Action(onClick)
-      btn.OnClick <- clickAction
 
-      btn.KeyBindings <- [|
-        KeyBinding(Key.Enter, KeyModifiers.None, clickAction)
-        KeyBinding(Key.Space, KeyModifiers.None, clickAction)
-      |]
 
-    btn.Children(Text(Content = content, TextWrap = TextWrap.NoWrap))
+      btn.OnClick <- Callback(onClick)
+
+      btn.OnKeyDown <-
+        fun keyEvent ->
+          if
+            (keyEvent.Key = Key.Enter || keyEvent.Key = Key.Space)
+            && keyEvent.Modifiers = KeyModifiers.None
+          then
+            onClick()
+            true
+          else
+            false
+
+    btn.Children(
+      [| Text(Content = content, TextWrap = TextWrap.NoWrap) :> Blob |]
+    )
 
 
   let inline standard

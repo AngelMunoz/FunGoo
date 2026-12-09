@@ -3,25 +3,23 @@ module FunGoo.Metro.Tests.ThemeTests
 open System
 open Xunit
 open Goo
-open Goo.Widgets
 open FunGoo.Children
 open FunGoo.Metro
 open FunGoo.Metro.Tests.TestHost
 
-/// State of the dual theme probe. One mutable field per concern.
-type private DualThemeState = {
+/// State of the theme probe. One mutable field per concern.
+type private ThemeProbeState = {
   mutable Builds: int
   mutable MetroSnapshot: MetroTheme
-  mutable WidgetSnapshot: Theme
   mutable MeasureReads: bool
   mutable ReadBytes: int64
 }
 
-/// A cell that reads the Metro theme and the widget theme in its Build. The
-/// tests read the two snapshots through its members.
-/// <c>DualThemeProbe.create</c> makes the cell.
+/// A cell that reads the Metro theme in its Build. The tests read the
+/// snapshot through its members.
+/// <c>ThemeProbe.create</c> makes the cell.
 [<AbstractClass>]
-type private DualThemeProbe() =
+type private ThemeProbe() =
   inherit Cell()
 
   /// The number of builds.
@@ -30,23 +28,22 @@ type private DualThemeProbe() =
   /// The Metro theme of the last build.
   abstract MetroSnapshot: MetroTheme
 
-  /// The widget theme of the last build.
-  abstract WidgetSnapshot: Theme
-
   /// <c>true</c> makes the next build measure the bytes of 10000 Metro reads.
   abstract MeasureReads: bool with get, set
 
   /// The bytes that the last measurement allocated.
   abstract ReadBytes: int64
 
+  /// Runs one rebuild of this cell.
+  member this.RebuildCell() = this.Rebuild()
+
 [<RequireQualifiedAccess>]
-module private DualThemeProbe =
+module private ThemeProbe =
 
   /// A new state for one probe. Each probe has its own record.
-  let initial() : DualThemeState = {
+  let initial() : ThemeProbeState = {
     Builds = 0
     MetroSnapshot = Unchecked.defaultof<MetroTheme>
-    WidgetSnapshot = Unchecked.defaultof<Theme>
     MeasureReads = false
     ReadBytes = -1L
   }
@@ -67,11 +64,10 @@ module private DualThemeProbe =
     Assert.True(acc > 0.0)
     bytes
 
-  /// Reads the two themes, measures when the state asks for it, and builds.
-  let buildTree(state: DualThemeState) : Blob =
+  /// Reads the Metro theme, measures when the state asks for it, and builds.
+  let buildTree(state: ThemeProbeState) : Blob =
     state.Builds <- state.Builds + 1
     state.MetroSnapshot <- Metro.read()
-    state.WidgetSnapshot <- Theme.Read()
 
     if state.MeasureReads then
       state.ReadBytes <- measureReadBytes()
@@ -81,14 +77,13 @@ module private DualThemeProbe =
       Color = state.MetroSnapshot.Palette.Foreground
     )
 
-  let create() : DualThemeProbe =
+  let create() : ThemeProbe =
     let state = initial()
 
     {
-      new DualThemeProbe() with
+      new ThemeProbe() with
         override _.Builds = state.Builds
         override _.MetroSnapshot = state.MetroSnapshot
-        override _.WidgetSnapshot = state.WidgetSnapshot
 
         override _.MeasureReads
           with get () = state.MeasureReads
@@ -105,10 +100,13 @@ type private ScopeHostCell() =
   inherit Cell()
 
   /// The probe outside the Metro scope.
-  abstract Outside: DualThemeProbe
+  abstract Outside: ThemeProbe
 
   /// The probe inside the Metro scope.
-  abstract Inside: DualThemeProbe
+  abstract Inside: ThemeProbe
+
+  /// Runs one rebuild of this cell.
+  member this.RebuildCell() = this.Rebuild()
 
 [<RequireQualifiedAccess>]
 module private ScopeHostCell =
@@ -123,16 +121,16 @@ module private ScopeHostCell =
     let scoped =
       Metro.scope(
         overrideTheme,
-        fun () -> Cell.Mount<Cell>("inside", insideFactory)
+        fun () -> Cell.Mount<Cell>(insideFactory, "inside")
       )
 
     scoped.Key <- "metro-scope"
 
-    Container().Children(Cell.Mount<Cell>("outside", outsideFactory), scoped)
+    Container().Children(Cell.Mount<Cell>(outsideFactory, "outside"), scoped)
 
   let create(overrideTheme: MetroTheme) : ScopeHostCell =
-    let outside = DualThemeProbe.create()
-    let inside = DualThemeProbe.create()
+    let outside = ThemeProbe.create()
+    let inside = ThemeProbe.create()
     let outsideFactory = Func<Cell>(fun () -> outside)
     let insideFactory = Func<Cell>(fun () -> inside)
 
@@ -223,9 +221,9 @@ let ``MetroAccent resolve handles System fallback and Custom colors``() =
   Assert.Equal(Color.White, brightCustom.OnAccent)
 
 [<Fact>]
-let ``Metro attach bridges sharp zero-radius flat theme to Goo Widgets``() =
+let ``Metro attach applies dark and light Metro themes``() =
   use darkHost = createHost(480, 320)
-  let darkProbe = DualThemeProbe.create()
+  let darkProbe = ThemeProbe.create()
   let darkWindow = Window(Root = darkProbe)
 
   Metro.attach(
@@ -241,36 +239,14 @@ let ``Metro attach bridges sharp zero-radius flat theme to Goo Widgets``() =
   pumpFrames(darkHost, 5)
 
   let mDark = darkProbe.MetroSnapshot
-  let wDark = darkProbe.WidgetSnapshot
 
   Assert.True(mDark.IsDark)
   Assert.Equal(Color.Parse "#000000", mDark.Palette.Background)
-  Assert.Equal(Color.Parse "#000000", wDark.CanvasColor)
-  Assert.Equal(Color.Parse "#ffffff", wDark.TextColor)
-  Assert.Equal(Color.Parse "#00aba9", wDark.AccentColor)
-
-  Assert.Equal(Nullable 0.0, wDark.ControlRadius)
-  Assert.Equal(Nullable 0.0, wDark.PanelRadius)
-  Assert.Equal(Nullable 0.0, wDark.RadiusSm)
-  Assert.Equal(Nullable 0.0, wDark.RadiusMd)
-  Assert.Equal(Nullable 0.0, wDark.RadiusLg)
-  Assert.Equal(Nullable 0.0, wDark.RadiusXl)
-
-  Assert.Empty(wDark.PanelShadows)
-  Assert.Empty(wDark.OverlayShadows)
-  Assert.Empty(wDark.ControlShadows)
-  Assert.Empty(wDark.FieldShadows)
-
-  Assert.Equal(2.0, wDark.BorderWidth)
-  Assert.Equal(MetroTiming.fastMs, wDark.TransitionMs)
-  Assert.Equal(MetroTiming.fastMs, wDark.MotionFastMs)
-  Assert.Equal(MetroTiming.normalMs, wDark.MotionNormalMs)
-  Assert.Equal(MetroTiming.slowMs, wDark.MotionSlowMs)
-  Assert.Equal(SelectionStyle.Filled, wDark.Selection)
-  Assert.Equal(ControlStyle.Standard, wDark.Controls)
+  Assert.Equal(Color.Parse "#ffffff", mDark.Palette.Foreground)
+  Assert.Equal(Color.Parse "#00aba9", mDark.Accent.Base)
 
   use lightHost = createHost(480, 320)
-  let lightProbe = DualThemeProbe.create()
+  let lightProbe = ThemeProbe.create()
   let lightWindow = Window(Root = lightProbe)
 
   Metro.attach(
@@ -291,15 +267,17 @@ let ``Metro attach bridges sharp zero-radius flat theme to Goo Widgets``() =
     lightProbe.MetroSnapshot.Palette.Background
   )
 
-  Assert.Equal(Color.Parse "#ffffff", lightProbe.WidgetSnapshot.CanvasColor)
-  Assert.Equal(Color.Parse "#1f1f1f", lightProbe.WidgetSnapshot.TextColor)
+  Assert.Equal(
+    Color.Parse "#1f1f1f",
+    lightProbe.MetroSnapshot.Palette.Foreground
+  )
 
 [<Fact>]
 let ``Metro setMode switches Light and Dark and syncs OS preferences``() =
   use host = createHost(480, 320)
   host.UpdatePreferences(PlatformPreferences(Theme = SystemTheme.Light))
 
-  let probe = DualThemeProbe.create()
+  let probe = ThemeProbe.create()
   let window = Window(Root = probe)
 
   Metro.attach(
@@ -315,7 +293,7 @@ let ``Metro setMode switches Light and Dark and syncs OS preferences``() =
   pumpFrames(host, 5)
 
   Assert.False(probe.MetroSnapshot.IsDark)
-  Assert.Equal(Color.Parse "#ffffff", probe.WidgetSnapshot.CanvasColor)
+  Assert.Equal(Color.Parse "#1f1f1f", probe.MetroSnapshot.Palette.Foreground)
   let buildsAfterLight = probe.Builds
 
   Metro.setMode(window, MetroMode.Dark)
@@ -324,8 +302,7 @@ let ``Metro setMode switches Light and Dark and syncs OS preferences``() =
   Assert.True(probe.Builds > buildsAfterLight)
   Assert.True(probe.MetroSnapshot.IsDark)
   Assert.Equal(Color.Parse "#000000", probe.MetroSnapshot.Palette.Background)
-  Assert.Equal(Color.Parse "#000000", probe.WidgetSnapshot.CanvasColor)
-  Assert.Equal(Color.Parse "#000000", Theme.Read(window).CanvasColor)
+  Assert.Equal(Color.Parse "#ffffff", probe.MetroSnapshot.Palette.Foreground)
 
   let buildsAfterDark = probe.Builds
   Metro.setMode(window, MetroMode.Light)
@@ -333,9 +310,9 @@ let ``Metro setMode switches Light and Dark and syncs OS preferences``() =
 
   Assert.True(probe.Builds > buildsAfterDark)
   Assert.False(probe.MetroSnapshot.IsDark)
-  Assert.Equal(Color.Parse "#ffffff", probe.WidgetSnapshot.CanvasColor)
+  Assert.Equal(Color.Parse "#1f1f1f", probe.MetroSnapshot.Palette.Foreground)
 
-  // Switch to System mode and verify OS preferences update both MetroTheme and Goo.Widgets.Theme.
+  // Switch to System mode and verify OS preferences update the Metro theme.
   Metro.setMode(window, MetroMode.System)
   let osAccent = Color.Rgb(18, 142, 110)
 
@@ -362,13 +339,12 @@ let ``Metro setMode switches Light and Dark and syncs OS preferences``() =
     MetroTheme.effectiveMs(probe.MetroSnapshot, MetroTiming.fastMs)
   )
 
-  Assert.Equal(Color.Parse "#000000", probe.WidgetSnapshot.CanvasColor)
-  Assert.Equal(0.0, probe.WidgetSnapshot.TransitionMs)
+  Assert.Equal(Color.Parse "#ffffff", probe.MetroSnapshot.Palette.Foreground)
 
 [<Fact>]
-let ``Metro setAccent updates MetroTheme and Goo Widgets AccentColor``() =
+let ``Metro setAccent updates MetroTheme AccentColor``() =
   use host = createHost(480, 320)
-  let probe = DualThemeProbe.create()
+  let probe = ThemeProbe.create()
   let window = Window(Root = probe)
 
   Metro.attach(
@@ -384,7 +360,6 @@ let ``Metro setAccent updates MetroTheme and Goo Widgets AccentColor``() =
   pumpFrames(host, 5)
 
   Assert.Equal(Color.Parse "#0078d4", probe.MetroSnapshot.Accent.Base)
-  Assert.Equal(Color.Parse "#0078d4", probe.WidgetSnapshot.AccentColor)
 
   let buildsBefore = probe.Builds
   Metro.setAccent(window, MetroAccentKind.Crimson)
@@ -392,16 +367,12 @@ let ``Metro setAccent updates MetroTheme and Goo Widgets AccentColor``() =
 
   Assert.True(probe.Builds > buildsBefore)
   Assert.Equal(Color.Parse "#a20025", probe.MetroSnapshot.Accent.Base)
-  Assert.Equal(Color.Parse "#a20025", probe.WidgetSnapshot.AccentColor)
   Assert.Equal(Color.Parse "#a20025", Metro.readWindow(window).Accent.Base)
-  Assert.Equal(Color.Parse "#a20025", Theme.Read(window).AccentColor)
 
 [<Fact>]
-let ``Metro scope overrides subtree for both Metro and Goo Widgets without affecting siblings``
-  ()
-  =
+let ``Metro scope overrides subtree without affecting siblings``() =
   use host = createHost(480, 320)
-  let baseWindow = Window(Root = DualThemeProbe.create())
+  let baseWindow = Window(Root = ThemeProbe.create())
 
   Metro.attach(
     baseWindow,
@@ -442,8 +413,6 @@ let ``Metro scope overrides subtree for both Metro and Goo Widgets without affec
   )
 
   Assert.Equal(Color.Parse "#0078d4", root.Outside.MetroSnapshot.Accent.Base)
-  Assert.Equal(Color.Parse "#000000", root.Outside.WidgetSnapshot.CanvasColor)
-  Assert.Equal(Color.Parse "#0078d4", root.Outside.WidgetSnapshot.AccentColor)
 
   Assert.False(root.Inside.MetroSnapshot.IsDark)
 
@@ -453,13 +422,11 @@ let ``Metro scope overrides subtree for both Metro and Goo Widgets without affec
   )
 
   Assert.Equal(Color.Parse "#a20025", root.Inside.MetroSnapshot.Accent.Base)
-  Assert.Equal(Color.Parse "#ffffff", root.Inside.WidgetSnapshot.CanvasColor)
-  Assert.Equal(Color.Parse "#a20025", root.Inside.WidgetSnapshot.AccentColor)
 
 [<Fact>]
 let ``Warm Metro read allocates zero bytes in steady state``() =
   use host = createHost(480, 320)
-  let probe = DualThemeProbe.create()
+  let probe = ThemeProbe.create()
   let window = Window(Root = probe)
 
   Metro.attachDefault(window)
@@ -467,7 +434,7 @@ let ``Warm Metro read allocates zero bytes in steady state``() =
   pumpFrames(host, 5)
 
   probe.MeasureReads <- true
-  probe.Rebuild()
+  probe.RebuildCell()
   pumpFrames(host, 5)
 
   Assert.Equal(0L, probe.ReadBytes)
@@ -545,7 +512,7 @@ let ``Metro tokens typography spacing timing and canvasStyle match spec``() =
   Assert.NotNull(canvas)
 
 [<Fact>]
-let ``Metro scope preserves window accessibility policies in both contexts``() =
+let ``Metro scope preserves window accessibility policies``() =
   use host = createHost(480, 320)
 
   host.UpdatePreferences(
@@ -590,19 +557,15 @@ let ``Metro scope preserves window accessibility policies in both contexts``() =
   Assert.True(root.Inside.MetroSnapshot.HighContrast)
   Assert.Equal(1.5, root.Inside.MetroSnapshot.TextScaleFactor, 6)
 
-  Assert.Equal(0.0, root.Inside.WidgetSnapshot.TransitionMs)
-  Assert.Equal(1.5, root.Inside.WidgetSnapshot.TextScaleFactor, 6)
-  Assert.Equal(14.0 * 1.5, root.Inside.WidgetSnapshot.FontSize, 6)
-
   Assert.Equal(
-    root.Inside.WidgetSnapshot.TextColor,
-    root.Inside.WidgetSnapshot.BorderColor
+    0.0,
+    MetroTheme.effectiveMs(root.Inside.MetroSnapshot, MetroTiming.fastMs)
   )
 
   // Rebuild root and verify text scale does not compound.
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 5)
-  Assert.Equal(14.0 * 1.5, root.Inside.WidgetSnapshot.FontSize, 6)
+  Assert.Equal(1.5, root.Inside.MetroSnapshot.TextScaleFactor, 6)
 
 [<Fact>]
 let ``Metro scope explicit TextScaleFactor and HighContrast apply without compounding``
@@ -650,28 +613,28 @@ let ``Metro scope explicit TextScaleFactor and HighContrast apply without compou
   Assert.False(root.Outside.MetroSnapshot.HighContrast)
   Assert.False(root.Outside.MetroSnapshot.ReducedMotion)
   Assert.Equal(1.25, root.Outside.MetroSnapshot.TextScaleFactor, 6)
-  Assert.Equal(14.0 * 1.25, root.Outside.WidgetSnapshot.FontSize, 6)
-  Assert.Equal(MetroTiming.fastMs, root.Outside.WidgetSnapshot.TransitionMs)
+
+  Assert.Equal(
+    MetroTiming.fastMs,
+    MetroTheme.effectiveMs(root.Outside.MetroSnapshot, MetroTiming.fastMs)
+  )
 
   // Inside applies explicit 2.0 scale, HighContrast, and ReducedMotion without compounding.
   Assert.True(root.Inside.MetroSnapshot.HighContrast)
   Assert.True(root.Inside.MetroSnapshot.ReducedMotion)
   Assert.Equal(2.0, root.Inside.MetroSnapshot.TextScaleFactor, 6)
-  Assert.Equal(2.0, root.Inside.WidgetSnapshot.TextScaleFactor, 6)
-  Assert.Equal(14.0 * 2.0, root.Inside.WidgetSnapshot.FontSize, 6)
-  Assert.Equal(0.0, root.Inside.WidgetSnapshot.TransitionMs)
 
   Assert.Equal(
-    root.Inside.WidgetSnapshot.TextColor,
-    root.Inside.WidgetSnapshot.BorderColor
+    0.0,
+    MetroTheme.effectiveMs(root.Inside.MetroSnapshot, MetroTiming.fastMs)
   )
 
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 5)
-  Assert.Equal(14.0 * 2.0, root.Inside.WidgetSnapshot.FontSize, 6)
+  Assert.Equal(2.0, root.Inside.MetroSnapshot.TextScaleFactor, 6)
 
 [<Fact>]
-let ``Toggling ReducedMotion true to false restores TransitionMs on Theme Read``
+let ``Toggling ReducedMotion true to false restores Metro transition timing``
   ()
   =
   use host = createHost(480, 320)
@@ -685,7 +648,7 @@ let ``Toggling ReducedMotion true to false restores TransitionMs on Theme Read``
     )
   )
 
-  let probe = DualThemeProbe.create()
+  let probe = ThemeProbe.create()
   let window = Window(Root = probe)
 
   Metro.attach(
@@ -702,9 +665,11 @@ let ``Toggling ReducedMotion true to false restores TransitionMs on Theme Read``
 
   Assert.True(probe.MetroSnapshot.ReducedMotion)
   Assert.True(probe.MetroSnapshot.HighContrast)
-  Assert.Equal(0.0, probe.WidgetSnapshot.TransitionMs)
-  Assert.Equal(14.0 * 1.5, probe.WidgetSnapshot.FontSize, 6)
-  Assert.Equal(probe.WidgetSnapshot.TextColor, probe.WidgetSnapshot.BorderColor)
+
+  Assert.Equal(
+    0.0,
+    MetroTheme.effectiveMs(probe.MetroSnapshot, MetroTiming.fastMs)
+  )
 
   host.UpdatePreferences(
     PlatformPreferences(
@@ -720,7 +685,10 @@ let ``Toggling ReducedMotion true to false restores TransitionMs on Theme Read``
   Assert.False(probe.MetroSnapshot.ReducedMotion)
   Assert.False(probe.MetroSnapshot.HighContrast)
   Assert.Equal(1.0, probe.MetroSnapshot.TextScaleFactor, 6)
-  Assert.Equal(MetroTiming.fastMs, probe.WidgetSnapshot.TransitionMs)
-  Assert.Equal(MetroTiming.fastMs, Theme.Read(window).TransitionMs)
-  Assert.Equal(14.0, probe.WidgetSnapshot.FontSize, 6)
-  Assert.Equal(MetroPalette.dark.Border, probe.WidgetSnapshot.BorderColor)
+
+  Assert.Equal(
+    MetroTiming.fastMs,
+    MetroTheme.effectiveMs(probe.MetroSnapshot, MetroTiming.fastMs)
+  )
+
+  Assert.Equal(MetroPalette.dark.Border, probe.MetroSnapshot.Palette.Border)

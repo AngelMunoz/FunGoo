@@ -17,6 +17,24 @@ type MetroPivotInput = {
   Animation: MetroAnimation
 }
 
+module PivotConverters =
+
+  let floatConverter =
+    MotionConverter<float>(
+      1,
+      (fun value arr -> arr[0] <- value),
+      fun arr -> arr[0]
+    )
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      (fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      fun arr -> Point(X = arr[0], Y = arr[1])
+    )
+
 [<AbstractClass>]
 type MetroPivotCell() =
   inherit Cell<MetroPivotInput>()
@@ -29,16 +47,28 @@ type MetroPivotCell() =
 
   abstract View: Blob
 
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), PivotConverters.pointConverter)
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), PivotConverters.floatConverter)
+
+  member this.AnimateProgress
+    (initial: float, onChange: float -> unit)
+    : Anim<float> =
+    this.Animate(initial, (onChange), PivotConverters.floatConverter)
+
+  member this.RebuildCell() = this.Rebuild()
+
   // Gives a selection of the host to the host cell, as a Goo.Widgets control
   // does. The owner rule then rebuilds the host cell.
-  member this.Raise(callback: Action<string>, value: string) =
-    this.InvokeInputCallback(callback, value)
+  member this.Raise(callback: string -> unit, value: string) = callback value
 
 module PivotInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let zeroBorder = Edges(Length.Pixels 0.0)
+  let zeroRadius = Length.Px 0.0
+  let zeroBorder = Edges(Length.Px 0.0)
   let transparentBorder = Edges<Color>(Color.Transparent)
   let zeroPoint = Point(X = 0.0, Y = 0.0)
 
@@ -94,8 +124,8 @@ module MetroPivot =
     // Optional 3D perspective effect for the turnstile transition. ValueNone
     // keeps the 2D slide.
     Effect: ShaderEffect voption
-    HeaderScrollHandle: ElementHandle
-    ActiveTabHandle: ElementHandle
+    mutable HeaderScrollHandle: ElementHandle
+    mutable ActiveTabHandle: ElementHandle
     mutable Subscribed: bool
     mutable PendingHeaderPan: bool
     mutable Input: MetroPivotInput
@@ -120,24 +150,23 @@ module MetroPivot =
 
   // The delegates of a Pivot cell. `create` makes them once.
   type PivotDelegates = {
-    KeyLeft: Action
-    KeyRight: Action
-    KeyHome: Action
-    KeyEnd: Action
-    NavKeys: KeyBinding array
-    HeaderWheel: Action<WheelEvent>
-    HeaderMetrics: Action<ElementMetrics>
-    PointerDown: Action<PointerEvent>
-    PointerMove: Action<PointerEvent>
-    PointerUp: Action<PointerEvent>
-    PointerCancel: Action<PointerEvent>
+    KeyLeft: unit -> unit
+    KeyRight: unit -> unit
+    KeyHome: unit -> unit
+    KeyEnd: unit -> unit
+    HeaderWheel: WheelEvent -> unit
+    HeaderMetrics: ElementMetrics -> unit
+    PointerDown: PointerEvent -> unit
+    PointerMove: PointerEvent -> unit
+    PointerUp: PointerEvent -> unit
+    PointerCancel: PointerEvent -> unit
   }
 
   // The values that the functions of a Pivot cell work on.
   type PivotContext = {
     State: PivotState
     // Gives one selection to the host cell.
-    Select: Action<string>
+    Select: string -> unit
     RenderContent: string -> Blob
     Delegates: PivotDelegates
   }
@@ -187,7 +216,7 @@ module MetroPivot =
       MetroPerspective.applyParams(eff, MetroPerspective.identity))
 
   let selectIndex
-    (state: PivotState, select: Action<string>, targetIdx: int)
+    (state: PivotState, select: string -> unit, targetIdx: int)
     : unit =
     let input = state.Input
     let items = itemsOf input
@@ -196,15 +225,15 @@ module MetroPivot =
       let curIdx = PivotInternals.findItemIndex(items, input.SelectedId)
 
       if targetIdx <> curIdx then
-        select.Invoke(items[targetIdx].Id)
+        select(items[targetIdx].Id)
 
-  let selectLast(state: PivotState, select: Action<string>) : unit =
+  let selectLast(state: PivotState, select: string -> unit) : unit =
     let items = state.Input.Items
 
     if not(isNull items) && items.Length > 0 then
       selectIndex(state, select, items.Length - 1)
 
-  let navigateBy(state: PivotState, select: Action<string>, delta: int) : unit =
+  let navigateBy(state: PivotState, select: string -> unit, delta: int) : unit =
     let input = state.Input
     let items = itemsOf input
 
@@ -215,7 +244,7 @@ module MetroPivot =
         PivotInternals.stepIndex(curIdx, delta, items.Length, input.Loop)
 
       if nextIdx >= 0 && nextIdx <> curIdx then
-        select.Invoke(items[nextIdx].Id)
+        select(items[nextIdx].Id)
 
   let pointerDown(state: PivotState, e: PointerEvent) : unit =
     if e.IsPrimary then
@@ -234,7 +263,7 @@ module MetroPivot =
         state.SwipeActive <- false
 
   let pointerUp
-    (state: PivotState, select: Action<string>, e: PointerEvent)
+    (state: PivotState, select: string -> unit, e: PointerEvent)
     : unit =
     if state.SwipeActive && e.PointerId = state.SwipePointerId then
       state.SwipeActive <- false
@@ -269,7 +298,7 @@ module MetroPivot =
 
   let syncHeaderPan(state: PivotState) : unit =
     let tabBox = state.ActiveTabHandle.BorderBox
-    let stripBox = state.HeaderScrollHandle.ContentBox
+    let stripBox = state.HeaderScrollHandle.BorderBox
 
     if state.PendingHeaderPan && tabBox.Width > 0.0 && stripBox.Width > 0.0 then
       state.PendingHeaderPan <- false
@@ -291,31 +320,23 @@ module MetroPivot =
       if abs(clampedX - curScrollX) > 0.5 then
         state.HeaderScrollHandle.JumpTo(x = Nullable clampedX) |> ignore
 
-  let delegatesOf(state: PivotState, select: Action<string>) : PivotDelegates =
-    let keyLeft = Action(fun () -> navigateBy(state, select, -1))
-    let keyRight = Action(fun () -> navigateBy(state, select, 1))
-    let keyHome = Action(fun () -> selectIndex(state, select, 0))
-    let keyEnd = Action(fun () -> selectLast(state, select))
-
-    let navKeys = [|
-      KeyBinding(Key.Left, KeyModifiers.None, keyLeft)
-      KeyBinding(Key.Right, KeyModifiers.None, keyRight)
-      KeyBinding(Key.Home, KeyModifiers.None, keyHome)
-      KeyBinding(Key.End, KeyModifiers.None, keyEnd)
-    |]
+  let delegatesOf(state: PivotState, select: string -> unit) : PivotDelegates =
+    let keyLeft = fun () -> navigateBy(state, select, -1)
+    let keyRight = fun () -> navigateBy(state, select, 1)
+    let keyHome = fun () -> selectIndex(state, select, 0)
+    let keyEnd = fun () -> selectLast(state, select)
 
     {
       KeyLeft = keyLeft
       KeyRight = keyRight
       KeyHome = keyHome
       KeyEnd = keyEnd
-      NavKeys = navKeys
-      HeaderWheel = Action<WheelEvent>(fun e -> headerWheel(state, e))
-      HeaderMetrics = Action<ElementMetrics>(fun _ -> syncHeaderPan state)
-      PointerDown = Action<PointerEvent>(fun e -> pointerDown(state, e))
-      PointerMove = Action<PointerEvent>(fun e -> pointerMove(state, e))
-      PointerUp = Action<PointerEvent>(fun e -> pointerUp(state, select, e))
-      PointerCancel = Action<PointerEvent>(fun e -> pointerCancel(state, e))
+      HeaderWheel = fun e -> headerWheel(state, e)
+      HeaderMetrics = fun _ -> syncHeaderPan state
+      PointerDown = fun e -> pointerDown(state, e)
+      PointerMove = fun e -> pointerMove(state, e)
+      PointerUp = fun e -> pointerUp(state, select, e)
+      PointerCancel = fun e -> pointerCancel(state, e)
     }
 
   let mounted(ctx: PivotContext) : unit =
@@ -372,14 +393,17 @@ module MetroPivot =
           // A switch during the turnstile continues from the current value,
           // so no frame renders at p = 0 mid-flight. Fresh starts begin at 0.
           let resume =
-            if state.Progress.Running then state.Progress.Value else 0.0
+            if state.Progress.IsRunning then
+              state.Progress.Value
+            else
+              0.0
 
           MetroPerspective.applyParams(
             eff,
             MetroPerspective.turnstileIn(resume)
           )
 
-          if state.Progress.Running then
+          if state.Progress.IsRunning then
             // Play would snap back to the start value.
             state.Progress.To(1.0, spec)
           else
@@ -410,21 +434,6 @@ module MetroPivot =
     state.LastSelectedIndex <- nextIdx
 
   // Resets the swipe, the selection tracking, and the animations.
-  let unmount(ctx: PivotContext) : unit =
-    let state = ctx.State
-
-    if state.Subscribed then
-      state.ActiveTabHandle.remove_MetricsChanged ctx.Delegates.HeaderMetrics
-      state.HeaderScrollHandle.remove_MetricsChanged ctx.Delegates.HeaderMetrics
-      state.Subscribed <- false
-
-    state.PendingHeaderPan <- true
-    state.SwipeActive <- false
-    state.LastSelectedId <- ValueNone
-    state.LastSelectedIndex <- -1
-    state.ScopedReducedMotion <- false
-    snapToRest state
-
   // Builds the title, the header strip, and the content panel.
   let buildTree
     (ctx: PivotContext, input: MetroPivotInput, theme: MetroTheme)
@@ -444,9 +453,9 @@ module MetroPivot =
 
     let focusStyle =
       Style(
-        OutlineWidth = Length.Pixels 2.0,
+        OutlineWidth = Length.Px 2.0,
         OutlineColor = p.Foreground,
-        OutlineOffset = Length.Pixels -2.0
+        OutlineOffset = Length.Px -2.0
       )
 
     let hoverStyle = Style(Color = p.Foreground)
@@ -458,17 +467,14 @@ module MetroPivot =
 
     let headerStrip =
       Container(
-        Handle = state.HeaderScrollHandle,
         FlexDirection = FlexDirection.Row,
         FlexWrap = FlexWrap.NoWrap,
         AlignItems = AlignItems.Baseline,
-        Gap = Length.Pixels 24.0,
+        Gap = Length.Px 24.0,
         OverflowX = Overflow.Scroll,
         OverflowY = Overflow.Hidden,
-        ScrollbarVisibilityX = ScrollbarVisibility.Hidden,
         FlexShrink = 0.0,
         Width = Length.Percent 100.0,
-        OnWheel = delegates.HeaderWheel,
         Accessibility =
           Accessibility(
             Role = AccessibilityRole.TabList,
@@ -477,6 +483,10 @@ module MetroPivot =
           )
       )
 
+    headerStrip.Handle <- state.HeaderScrollHandle
+
+    headerStrip.OnWheel <- (fun e -> delegates.HeaderWheel(e))
+
     for i = 0 to items.Length - 1 do
       let item = items[i]
       let isSelected = i = selectedIdx
@@ -484,18 +494,10 @@ module MetroPivot =
       let itemId = item.Id
 
       let selectAction =
-        Action(fun () ->
+        fun () ->
           if not isSelected then
-            ctx.Select.Invoke(itemId))
+            ctx.Select(itemId)
 
-      let tabKeyBindings = [|
-        KeyBinding(Key.Enter, KeyModifiers.None, selectAction)
-        KeyBinding(Key.Space, KeyModifiers.None, selectAction)
-        KeyBinding(Key.Left, KeyModifiers.None, delegates.KeyLeft)
-        KeyBinding(Key.Right, KeyModifiers.None, delegates.KeyRight)
-        KeyBinding(Key.Home, KeyModifiers.None, delegates.KeyHome)
-        KeyBinding(Key.End, KeyModifiers.None, delegates.KeyEnd)
-      |]
 
       let tabBtn =
         Button(
@@ -503,7 +505,7 @@ module MetroPivot =
           FlexDirection = FlexDirection.Row,
           AlignItems = AlignItems.Center,
           FlexShrink = 0.0,
-          Padding = Edges(Length.Pixels 4.0, Length.Pixels 0.0),
+          Padding = Edges(Length.Px 4.0, Length.Px 0.0),
           BorderRadius = PivotInternals.zeroRadius,
           BorderWidth = PivotInternals.zeroBorder,
           BorderColor = PivotInternals.transparentBorder,
@@ -511,10 +513,10 @@ module MetroPivot =
           BackgroundColor = Color.Transparent,
           Color = (if isSelected then p.Foreground else inactiveColor),
           FontFamily = theme.FontFamily,
-          FontSize = Length.Pixels(headerSpec.FontSize * theme.TextScaleFactor),
+          FontSize = Length.Px(headerSpec.FontSize * theme.TextScaleFactor),
           FontWeight = float headerSpec.FontWeight,
           LetterSpacing =
-            Length.Pixels(headerSpec.LetterSpacing * theme.TextScaleFactor),
+            Length.Px(headerSpec.LetterSpacing * theme.TextScaleFactor),
           LineHeight = headerSpec.LineHeight,
           HoverStyle = hoverStyle,
           FocusStyle = focusStyle,
@@ -523,8 +525,7 @@ module MetroPivot =
           Cursor = Cursor.Pointer,
           Focusable = true,
           TabStop = true,
-          OnClick = selectAction,
-          KeyBindings = tabKeyBindings,
+          OnClick = Callback(selectAction),
           Accessibility =
             Accessibility(
               Role = AccessibilityRole.Tab,
@@ -534,7 +535,33 @@ module MetroPivot =
               SizeOfSet = Nullable items.Length
             )
         )
-          .Children(Text(Content = headerText, TextWrap = TextWrap.NoWrap))
+          .Children(
+            [| Text(Content = headerText, TextWrap = TextWrap.NoWrap) :> Blob |]
+          )
+
+      tabBtn.OnKeyDown <-
+        fun e ->
+          if e.Modifiers <> KeyModifiers.None then
+            false
+          else
+            match e.Key with
+            | Key.Enter
+            | Key.Space ->
+              selectAction()
+              true
+            | Key.Left ->
+              delegates.KeyLeft()
+              true
+            | Key.Right ->
+              delegates.KeyRight()
+              true
+            | Key.Home ->
+              delegates.KeyHome()
+              true
+            | Key.End ->
+              delegates.KeyEnd()
+              true
+            | _ -> false
 
       if isSelected then
         tabBtn.Handle <- state.ActiveTabHandle
@@ -554,14 +581,16 @@ module MetroPivot =
         FlexGrow = 1.0,
         Width = Length.Percent 100.0,
         Overflow = Overflow.Hidden,
-        TranslateAnim = state.Translate,
-        OpacityAnim = state.Opacity,
-        OnPointerDown = delegates.PointerDown,
-        OnPointerMove = delegates.PointerMove,
-        OnPointerUp = delegates.PointerUp,
-        OnPointerCancel = delegates.PointerCancel,
         Accessibility =
-          Accessibility(Role = AccessibilityRole.TabPanel, Name = activeHeader)
+          Accessibility(Role = AccessibilityRole.TabPanel, Name = activeHeader),
+        Animated =
+          AnimatedStyle(Translate = state.Translate, Opacity = state.Opacity),
+        OnPointerDown =
+          Callback<PointerEvent>((fun e -> delegates.PointerDown(e))),
+        OnPointerMove = (fun e -> delegates.PointerMove(e)),
+        OnPointerUp = Callback<PointerEvent>((fun e -> delegates.PointerUp(e))),
+        OnPointerCancel =
+          Callback<PointerEvent>((fun e -> delegates.PointerCancel(e)))
       )
 
     if selectedIdx >= 0 && selectedIdx < items.Length then
@@ -576,21 +605,46 @@ module MetroPivot =
         FlexDirection = FlexDirection.Column,
         FlexGrow = 1.0,
         Width = Length.Percent 100.0,
-        Gap = Length.Pixels 16.0,
-        KeyBindings = delegates.NavKeys
+        Gap = Length.Px 16.0
       )
+
+    root.OnKeyDown <-
+      fun e ->
+        if e.Modifiers <> KeyModifiers.None then
+          false
+        else
+          match e.Key with
+          | Key.Left ->
+            delegates.KeyLeft()
+            true
+          | Key.Right ->
+            delegates.KeyRight()
+            true
+          | Key.Home ->
+            delegates.KeyHome()
+            true
+          | Key.End ->
+            delegates.KeyEnd()
+            true
+          | _ -> false
+
+    // Children re-sets the property, so the title joins the same assignment
+    // instead of an Add that the assignment would wipe.
+    let rootChildren = ResizeArray<Blob>()
 
     input.Title
     |> ValueOption.iter(fun title ->
       if not(String.IsNullOrWhiteSpace title) then
-        root.Add(
+        rootChildren.Add(
           MetroText.create {
             MetroText.defaults(title, MetroTextRole.Badge) with
                 Tone = MetroTextTone.Secondary
           }
         ))
 
-    root.Children(headerStrip, contentPanel)
+    rootChildren.Add(headerStrip)
+    rootChildren.Add(contentPanel)
+    root.Children(rootChildren)
 
   // Reads the theme, stops a running transition under reduced motion, then
   // builds the tree.
@@ -607,9 +661,9 @@ module MetroPivot =
 
     if
       theme.ReducedMotion
-      && (state.Translate.Running
-          || state.Opacity.Running
-          || state.Progress.Running)
+      && (state.Translate.IsRunning
+          || state.Opacity.IsRunning
+          || state.Progress.IsRunning)
     then
       snapToRest state
 
@@ -623,7 +677,7 @@ module MetroPivot =
     else
       ValueSome(Metro.readWindow(host).ReducedMotion)
 
-  let private createWithEffect
+  let createWithEffect
     (
       effect: ShaderEffect voption,
       onSelect: string -> unit,
@@ -634,13 +688,19 @@ module MetroPivot =
     // The slot of the cell: the selection delegate is made before the cell
     // exists.
     let mutable self: MetroPivotCell voption = ValueNone
-    let onSelectAction = Action<string>(onSelect)
+    let onSelectAction = onSelect
+
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback<string> voption = ValueNone
 
     // One delegate for the life of the cell. It gives each selection to the
     // host cell, so the owner rule rebuilds the host.
     let select =
-      Action<string>(fun id ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onSelectAction, id)))
+      fun id ->
+        match hostCallback with
+        | ValueSome callback -> callback.Invoke(id)
+        | ValueNone ->
+          self |> ValueOption.iter(fun cell -> cell.Raise(onSelectAction, id))
 
     let context: PivotContext = {
       State = state
@@ -663,27 +723,35 @@ module MetroPivot =
 
         override _.View = buildTree(context, state.Input, Metro.read())
 
-        override _.Mounted() = mounted context
+        override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <- ValueSome(Callback<string>(onSelectAction))
 
-        override this.InputChanged(input) =
-          inputChanged(context, input, reducedMotionOf this.Host)
+          inputChanged(context, this.Props, reducedMotionOf this.Host)
 
-        override _.Unmounting() = unmount context
+        override this.Build() : Blob =
+          if not state.Subscribed then
+            state.ActiveTabHandle.add_MetricsChanged
+              context.Delegates.HeaderMetrics
 
-        override this.Build(input) : Blob =
-          build(context, input, reducedMotionOf this.Host)
+            state.HeaderScrollHandle.add_MetricsChanged
+              context.Delegates.HeaderMetrics
+
+            state.Subscribed <- true
+
+          build(context, this.Props, reducedMotionOf this.Host)
     }
 
     // The cell exists now: Goo ties each animation to it.
-    state.Translate <- cell.AnimateValue(PivotInternals.zeroPoint)
-    state.Opacity <- cell.AnimateValue(1.0)
+    state.Translate <- cell.AnimatePoint(PivotInternals.zeroPoint)
+    state.Opacity <- cell.AnimateFloat(1.0)
 
     match state.Effect with
     | ValueSome eff ->
       MetroPerspective.applyParams(eff, MetroPerspective.identity)
 
       let progress =
-        cell.Animate(
+        cell.AnimateProgress(
           0.0,
           fun p ->
             MetroPerspective.applyParams(eff, MetroPerspective.turnstileIn(p))
@@ -692,15 +760,15 @@ module MetroPivot =
       // Detaching the 3D effect when the turnstile settles runs from the
       // motion pump, not a Blob callback, so the cell rebuilds itself once.
       progress.add_Completed(
-        Action<MotionCompletionReason>(fun _ ->
+        (fun _ ->
           if state.ShaderAttached then
             state.ShaderAttached <- false
             MetroPerspective.applyParams(eff, MetroPerspective.identity)
-            cell.Rebuild())
+            cell.RebuildCell())
       )
 
       state.Progress <- progress
-    | ValueNone -> state.Progress <- cell.AnimateValue(0.0)
+    | ValueNone -> state.Progress <- cell.AnimateFloat(0.0)
 
     self <- ValueSome cell
     cell
@@ -737,4 +805,8 @@ type MetroPivot =
           Animation = ValueOption.defaultValue MetroAnimation.Default animation
     }
 
-    Cell.Mount(key, props, fun () -> MetroPivot.create(onSelect, renderContent))
+    Cell.Mount<MetroPivotInput, MetroPivotCell>(
+      props,
+      factory = (fun () -> MetroPivot.create(onSelect, renderContent)),
+      key = key
+    )

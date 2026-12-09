@@ -33,9 +33,9 @@ type MetroCalendarCell() =
   // Gives an event of this cell to the host cell, as a Goo.Widgets control
   // does. The owner rule then rebuilds the host cell.
   member this.Raise
-    (callback: Action<MetroCalendarEvent>, value: MetroCalendarEvent)
+    (callback: MetroCalendarEvent -> unit, value: MetroCalendarEvent)
     =
-    this.InvokeInputCallback(callback, value)
+    callback(value)
 
 [<Struct; NoComparison>]
 type MetroCalendarDatePickerProps = {
@@ -71,16 +71,16 @@ type MetroCalendarDatePickerCell() =
   // does. The owner rule then rebuilds the host cell.
   member this.Raise
     (
-      callback: Action<MetroCalendarDatePickerEvent>,
+      callback: MetroCalendarDatePickerEvent -> unit,
       value: MetroCalendarDatePickerEvent
     ) =
-    this.InvokeInputCallback(callback, value)
+    callback(value)
 
 module CalendarInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let metroBorder = Edges(Length.Pixels 2.0)
+  let zeroRadius = Length.Px 0.0
+  let metroBorder = Edges(Length.Px 2.0)
 
   [<Literal>]
   let defaultDayPx = 36.0
@@ -161,24 +161,19 @@ module CalendarInternals =
       (if theme.HighContrast then
          metroBorder
        else
-         Edges(Length.Pixels 0.0))
+         Edges(Length.Px 0.0))
 
     root.BorderColor <-
       Edges<Color>(if theme.HighContrast then p.Foreground else p.BorderStrong)
 
     root.BackgroundColor <- p.BackgroundAlt
 
-  let configureDayDelegate =
-    Action<CalendarInput, CalendarDay, Button>(fun input day btn ->
-      styleDay(input, day, btn))
+  let configureDayDelegate = (fun input day btn -> styleDay(input, day, btn))
 
-  let configureNavDelegate =
-    Action<CalendarInput, int, Button>(fun input dir btn ->
-      styleNav(input, dir, btn))
+  let configureNavDelegate = (fun input dir btn -> styleNav(input, dir, btn))
 
   let configureCalendarRootDelegate =
-    Action<CalendarInput, Container>(fun input root ->
-      styleCalendarRoot(input, root))
+    (fun input root -> styleCalendarRoot(input, root))
 
 [<RequireQualifiedAccess>]
 module MetroCalendar =
@@ -213,8 +208,8 @@ module MetroCalendar =
     )
 
   type CalendarHandlers = {
-    OnChange: Action<DateOnly>
-    OnMonthChange: Action<DateOnly>
+    OnChange: DateOnly -> unit
+    OnMonthChange: DateOnly -> unit
   }
 
   let createInput
@@ -244,8 +239,8 @@ module MetroCalendar =
 
   let viewOf(handlers: CalendarHandlers, props: MetroCalendarProps) : Blob =
     Cell.Mount<CalendarInput, Calendar>(
-      calendarKey,
-      createInput(handlers, props)
+      createInput(handlers, props),
+      calendarKey
     )
 
   // Each delegate gives its event to the host cell through this cell, so the
@@ -253,15 +248,14 @@ module MetroCalendar =
   let handlersOf
     (cell: MetroCalendarCell, onEvent: MetroCalendarEvent -> unit)
     : CalendarHandlers =
-    let callback = Action<MetroCalendarEvent>(onEvent)
+    let callback = onEvent
 
     {
       OnChange =
-        Action<DateOnly>(fun date ->
-          cell.Raise(callback, MetroCalendarEvent.DateSelected date))
+        (fun date -> cell.Raise(callback, MetroCalendarEvent.DateSelected date))
 
       OnMonthChange =
-        Action<DateOnly>(fun month ->
+        (fun month ->
           cell.Raise(callback, MetroCalendarEvent.MonthChanged month))
     }
 
@@ -270,9 +264,9 @@ module MetroCalendar =
 
     let cell = {
       new MetroCalendarCell() with
-        override this.View = viewOf(handlers, this.Input)
+        override this.View = viewOf(handlers, this.Props)
 
-        override _.Build(input) : Blob = viewOf(handlers, input)
+        override this.Build() : Blob = viewOf(handlers, this.Props)
     }
 
     // The cell exists now: its delegates can give events to the host cell.
@@ -297,7 +291,6 @@ type MetroCalendar =
       [<Struct>] ?firstDayOfWeek: DayOfWeek
     ) : Blob =
     Cell.Mount<MetroCalendarProps, MetroCalendarCell>(
-      key,
       {
         MetroCalendar.defaults(value) with
             Month = month
@@ -313,7 +306,8 @@ type MetroCalendar =
             Today = today
             FirstDayOfWeek = firstDayOfWeek
       },
-      fun () -> MetroCalendar.create onEvent
+      factory = (fun () -> MetroCalendar.create onEvent),
+      key = key
     )
 
 [<RequireQualifiedAccess>]
@@ -374,10 +368,10 @@ module MetroCalendarDatePicker =
     root.BoxShadows <- CalendarInternals.emptyShadows
 
   let configureCalendarRootNoBorderDelegate =
-    Action<CalendarInput, Container>(fun input root ->
+    (fun input root ->
       CalendarInternals.styleCalendarRoot(input, root)
 
-      root.BorderWidth <- Edges(Length.Pixels 0.0))
+      root.BorderWidth <- Edges(Length.Px 0.0))
 
   let customizeCalendar
     (_dpInput: DatePickerInput, cal: CalendarInput)
@@ -388,24 +382,18 @@ module MetroCalendarDatePicker =
     next.ConfigureRoot <- configureCalendarRootNoBorderDelegate
     next
 
-  let configurePopupDelegate =
-    Action<DatePickerInput, Container>(fun input popup ->
-      stylePopup(input, popup))
+  let configurePopupDelegate = (fun input popup -> stylePopup(input, popup))
 
-  let configureButtonDelegate =
-    Action<DatePickerInput, Button>(fun input btn -> styleButton(input, btn))
+  let configureButtonDelegate = (fun input btn -> styleButton(input, btn))
 
-  let configureRootDelegate =
-    Action<DatePickerInput, Container>(fun input root -> styleRoot(input, root))
+  let configureRootDelegate = (fun input root -> styleRoot(input, root))
 
-  let createCalendarDelegate =
-    Func<DatePickerInput, CalendarInput, CalendarInput>(fun dp cal ->
-      customizeCalendar(dp, cal))
+  let createCalendarDelegate = fun dp cal -> customizeCalendar(dp, cal)
 
   type DatePickerHandlers = {
-    OnChange: Action<Nullable<DateOnly>>
-    OnOpenChange: Action<bool>
-    OnInvalid: Action<string>
+    OnChange: Nullable<DateOnly> -> unit
+    OnOpenChange: bool -> unit
+    OnInvalid: string -> unit
   }
 
   let createInput
@@ -442,8 +430,8 @@ module MetroCalendarDatePicker =
     (handlers: DatePickerHandlers, props: MetroCalendarDatePickerProps)
     : Blob =
     Cell.Mount<DatePickerInput, DatePicker>(
-      datePickerKey,
-      createInput(handlers, props)
+      createInput(handlers, props),
+      datePickerKey
     )
 
   // Each delegate gives its event to the host cell through this cell, so the
@@ -453,11 +441,11 @@ module MetroCalendarDatePicker =
       cell: MetroCalendarDatePickerCell,
       onEvent: MetroCalendarDatePickerEvent -> unit
     ) : DatePickerHandlers =
-    let callback = Action<MetroCalendarDatePickerEvent>(onEvent)
+    let callback = onEvent
 
     {
       OnChange =
-        Action<Nullable<DateOnly>>(fun nullableDate ->
+        (fun nullableDate ->
           cell.Raise(
             callback,
             MetroCalendarDatePickerEvent.ValueChanged(
@@ -466,11 +454,11 @@ module MetroCalendarDatePicker =
           ))
 
       OnOpenChange =
-        Action<bool>(fun isOpen ->
+        (fun isOpen ->
           cell.Raise(callback, MetroCalendarDatePickerEvent.OpenChanged isOpen))
 
       OnInvalid =
-        Action<string>(fun raw ->
+        (fun raw ->
           cell.Raise(callback, MetroCalendarDatePickerEvent.InvalidInput raw))
     }
 
@@ -481,9 +469,9 @@ module MetroCalendarDatePicker =
 
     let cell = {
       new MetroCalendarDatePickerCell() with
-        override this.View = viewOf(handlers, this.Input)
+        override this.View = viewOf(handlers, this.Props)
 
-        override _.Build(input) : Blob = viewOf(handlers, input)
+        override this.Build() : Blob = viewOf(handlers, this.Props)
     }
 
     // The cell exists now: its delegates can give events to the host cell.
@@ -511,7 +499,6 @@ type MetroCalendarDatePicker =
       [<Struct>] ?popupWidth: float
     ) : Blob =
     Cell.Mount<MetroCalendarDatePickerProps, MetroCalendarDatePickerCell>(
-      key,
       {
         MetroCalendarDatePicker.defaults(value) with
             Open = isOpen
@@ -530,5 +517,6 @@ type MetroCalendarDatePicker =
                 MetroCalendarDatePicker.defaultPopupWidthPx
                 popupWidth
       },
-      fun () -> MetroCalendarDatePicker.create onEvent
+      factory = (fun () -> MetroCalendarDatePicker.create onEvent),
+      key = key
     )

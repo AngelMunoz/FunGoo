@@ -2,7 +2,6 @@ namespace FunGoo.Metro
 
 open System
 open Goo
-open Goo.Widgets.Icons
 open FunGoo.Children
 
 [<Struct>]
@@ -31,8 +30,8 @@ type MetroInfoBarProps = {
 module InfoBarInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let zeroBorder = Edges(Length.Pixels 0.0)
+  let zeroRadius = Length.Px 0.0
+  let zeroBorder = Edges(Length.Px 0.0)
   let transparentBorder = Edges<Color>(Color.Transparent)
 
   let successColor = Color.Rgb(0, 163, 0)
@@ -122,8 +121,8 @@ module MetroInfoBar =
           Key = "metro-infobar-content",
           FlexDirection = FlexDirection.Column,
           FlexGrow = 1.0,
-          MinWidth = Length.Pixels 0.0,
-          Gap = Length.Pixels 2.0
+          MinWidth = Length.Px 0.0,
+          Gap = Length.Px 2.0
         )
 
       props.Title
@@ -135,7 +134,7 @@ module MetroInfoBar =
               Color = p.Foreground,
               FontFamily = theme.FontFamily,
               FontSize =
-                Length.Pixels(
+                Length.Px(
                   MetroTypography.size MetroTextRole.Body
                   * theme.TextScaleFactor
                 ),
@@ -151,7 +150,7 @@ module MetroInfoBar =
             Color = p.ForegroundSecondary,
             FontFamily = theme.FontFamily,
             FontSize =
-              Length.Pixels(
+              Length.Px(
                 MetroTypography.size MetroTextRole.Caption
                 * theme.TextScaleFactor
               ),
@@ -160,7 +159,7 @@ module MetroInfoBar =
           )
         )
 
-      let icon = MaterialIcons.Create(iconName, 20.0, stripeColor)
+      let icon = MetroIcons.Create(iconName, 20.0, stripeColor)
       icon.Key <- "metro-infobar-icon"
 
       let row =
@@ -168,12 +167,12 @@ module MetroInfoBar =
           Width = Length.Percent 100.0,
           FlexDirection = FlexDirection.Row,
           AlignItems = AlignItems.Center,
-          Gap = Length.Pixels 12.0,
-          Padding = Edges(Length.Pixels 12.0, Length.Pixels 16.0),
+          Gap = Length.Px 12.0,
+          Padding = Edges(Length.Px 12.0, Length.Px 16.0),
           BorderRadius = InfoBarInternals.zeroRadius,
           BorderWidth =
             (if theme.HighContrast then
-               Edges(Length.Pixels 1.0)
+               Edges(Length.Px 1.0)
              else
                InfoBarInternals.zeroBorder),
           BorderColor =
@@ -182,7 +181,7 @@ module MetroInfoBar =
              else
                InfoBarInternals.transparentBorder),
           // Logical start stripe flips automatically in RTL layouts.
-          BorderStartWidth = Length.Pixels 4.0,
+          BorderStartWidth = Length.Px 4.0,
           BorderStartColor = stripeColor,
           BoxShadows = InfoBarInternals.emptyShadows,
           BackgroundColor = p.BackgroundAlt,
@@ -208,17 +207,17 @@ module MetroInfoBar =
           row.Add actionBtn)
 
       if props.Closable then
-        let closeAction = Action(fun () -> onEvent MetroInfoBarEvent.Closed)
+        let closeAction = fun () -> onEvent MetroInfoBarEvent.Closed
 
         let closeBtn =
           Button(
             Key = "metro-infobar-close",
-            Width = Length.Pixels 32.0,
-            Height = Length.Pixels 32.0,
+            Width = Length.Px 32.0,
+            Height = Length.Px 32.0,
             AlignItems = AlignItems.Center,
             JustifyContent = JustifyContent.Center,
             FlexShrink = 0.0,
-            Padding = Edges(Length.Pixels 0.0),
+            Padding = Edges(Length.Px 0.0),
             BorderRadius = InfoBarInternals.zeroRadius,
             BorderWidth = InfoBarInternals.zeroBorder,
             BorderColor = InfoBarInternals.transparentBorder,
@@ -228,22 +227,28 @@ module MetroInfoBar =
             ActiveStyle = Style(BackgroundColor = p.Active),
             FocusStyle =
               Style(
-                OutlineWidth = Length.Pixels 2.0,
+                OutlineWidth = Length.Px 2.0,
                 OutlineColor = p.Foreground,
-                OutlineOffset = Length.Pixels 1.0
+                OutlineOffset = Length.Px 1.0
               ),
             Cursor = Cursor.Pointer,
             Focusable = true,
             TabStop = true,
-            OnClick = closeAction,
-            KeyBindings = [|
-              KeyBinding(Key.Enter, KeyModifiers.None, closeAction)
-              KeyBinding(Key.Space, KeyModifiers.None, closeAction)
-            |],
+            OnClick = Callback(closeAction),
             Accessibility =
               Accessibility(Role = AccessibilityRole.Button, Name = "Close")
           )
-            .Children(MaterialIcons.Create("close", 16.0, p.Foreground))
+            .Children(
+              [| MetroIcons.Create("close", 16.0, p.Foreground) :> Blob |]
+            )
+
+        closeBtn.OnKeyDown <-
+          fun e ->
+            if e.Key = Key.Enter || e.Key = Key.Space then
+              closeAction()
+              true
+            else
+              false
 
         row.Add(closeBtn)
 

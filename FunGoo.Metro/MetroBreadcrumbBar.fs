@@ -3,7 +3,6 @@ namespace FunGoo.Metro
 open System
 open System.Collections.Generic
 open Goo
-open Goo.Widgets.Icons
 open Goo.Widgets.Navigation
 
 [<Struct; NoComparison>]
@@ -27,10 +26,7 @@ type MetroBreadcrumbCell() =
 
   abstract View: Blob
 
-  member this.Raise(callback: Action<string>, value: string) =
-    this.InvokeInputCallback(callback, value)
-
-  abstract Mount: key: string * props: MetroBreadcrumbProps -> Blob
+  member this.Raise(callback: string -> unit, value: string) = callback value
 
 module BreadcrumbInternals =
 
@@ -88,6 +84,7 @@ module MetroBreadcrumbBar =
 
   type CacheState = {
     IconsById: Dictionary<string, string>
+    mutable IconColor: Color
     mutable SourceItems: MetroBreadcrumbItem array
     mutable MappedItems: BreadcrumbItem array
   }
@@ -95,26 +92,33 @@ module MetroBreadcrumbBar =
   let create(onSelect: string -> unit) : MetroBreadcrumbCell =
     let cache: CacheState = {
       IconsById = Dictionary<string, string>(StringComparer.Ordinal)
+      IconColor = Color.Transparent
       SourceItems = null
       MappedItems = Array.empty
     }
 
-    let selectDelegate = Action<string>(onSelect)
+    let selectDelegate = onSelect
 
     // Builds fresh icon Blobs inside Breadcrumb.Build so focus/theme rebuilds
     // never reuse a frozen Blob.
     let createItem =
-      Func<BreadcrumbInput, BreadcrumbItem, Blob, Blob>(fun _ seg prepared ->
+      fun (_: BreadcrumbInput) (seg: BreadcrumbItem) (prepared: Blob) ->
         if not(isNull seg.Id) && prepared :? Container then
           match cache.IconsById.TryGetValue seg.Id with
           | true, iconName ->
             let c = prepared :?> Container
-            c.Children.Insert(0, MaterialIcons.Create(iconName, 16.0))
+
+            c.Children.Insert(
+              0,
+              MetroIcons.Create(iconName, 16.0, cache.IconColor)
+            )
           | false, _ -> ()
 
-        prepared)
+        prepared
 
     let createInput(props: MetroBreadcrumbProps) : BreadcrumbInput =
+      cache.IconColor <- (Metro.read()).Palette.Foreground
+
       if not(Object.ReferenceEquals(cache.SourceItems, props.Items)) then
         cache.SourceItems <- props.Items
 
@@ -134,9 +138,9 @@ module MetroBreadcrumbBar =
 
     let mountWidget(key: string, props: MetroBreadcrumbProps) : Blob =
       Cell.Mount<BreadcrumbInput, Breadcrumb>(
-        key,
         createInput props,
-        BreadcrumbInternals.newBreadcrumb
+        factory = (fun () -> BreadcrumbInternals.newBreadcrumb()),
+        key = key
       )
 
     let mutable lastView: Blob = Unchecked.defaultof<Blob>
@@ -145,13 +149,11 @@ module MetroBreadcrumbBar =
       new MetroBreadcrumbCell() with
         override _.View = lastView
 
-        override _.Build(props: MetroBreadcrumbProps) : Blob =
+        override this.Build() : Blob =
+          let props = this.Props
           let view = mountWidget(BreadcrumbInternals.subKey, props)
           lastView <- view
           view
-
-        override _.Mount(key: string, props: MetroBreadcrumbProps) : Blob =
-          mountWidget(key, props)
     }
 
 
@@ -174,4 +176,8 @@ type MetroBreadcrumbBar =
           AccessibilityName = accessibilityName |> Option.toValueOption
     }
 
-    Cell.Mount(key, props, fun () -> MetroBreadcrumbBar.create(onSelect))
+    Cell.Mount<MetroBreadcrumbProps, MetroBreadcrumbCell>(
+      props,
+      factory = (fun () -> MetroBreadcrumbBar.create(onSelect)),
+      key = key
+    )

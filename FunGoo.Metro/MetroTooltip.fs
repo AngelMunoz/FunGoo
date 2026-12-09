@@ -15,6 +15,15 @@ type MetroTooltipInput = {
   Animation: MetroAnimation
 }
 
+module TooltipConverters =
+
+  let floatConverter =
+    MotionConverter<float>(
+      1,
+      (fun value arr -> arr[0] <- value),
+      fun arr -> arr[0]
+    )
+
 [<AbstractClass>]
 type MetroTooltipCell() =
   inherit Cell<MetroTooltipInput>()
@@ -23,9 +32,16 @@ type MetroTooltipCell() =
 
   abstract View: Blob
 
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), TooltipConverters.floatConverter)
+
+  member this.RebuildCell() = this.Rebuild()
+
   // Exposes protected Cell.After and Cell.Host.IsOpen to the module functions
   // without FS0491.
-  member internal this.Schedule(delayMs: float, action: Action) : WindowTimer =
+  member internal this.Schedule
+    (delayMs: float, action: unit -> unit)
+    : WindowTimer =
     this.After(delayMs, action)
 
   member internal this.IsHostOpen: bool =
@@ -34,8 +50,8 @@ type MetroTooltipCell() =
 module TooltipInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let metroBorder = Edges(Length.Pixels 2.0)
+  let zeroRadius = Length.Px 0.0
+  let metroBorder = Edges(Length.Px 2.0)
 
   [<Literal>]
   let defaultDelayMs = 400.0
@@ -68,10 +84,10 @@ module MetroTooltip =
   }
 
   type TooltipDelegates = {
-    PointerEnter: Action<PointerEvent>
-    PointerLeave: Action<PointerEvent>
-    Focus: Action<FocusEvent>
-    Blur: Action<FocusEvent>
+    PointerEnter: PointerEvent -> unit
+    PointerLeave: PointerEvent -> unit
+    Focus: FocusEvent -> unit
+    Blur: FocusEvent -> unit
   }
 
   let cancelTimer(state: TooltipState) : unit =
@@ -173,8 +189,8 @@ module MetroTooltip =
         FlexShrink = 0.0,
         OnPointerEnter = delegates.PointerEnter,
         OnPointerLeave = delegates.PointerLeave,
-        OnFocus = delegates.Focus,
-        OnBlur = delegates.Blur
+        OnFocus = Callback<FocusEvent>(delegates.Focus),
+        OnBlur = Callback<FocusEvent>(delegates.Blur)
       )
 
     if not(isNull input.Target) then
@@ -186,7 +202,7 @@ module MetroTooltip =
         AlignItems = AlignItems.Center,
         FlexShrink = 0.0
       )
-        .Children(targetWrapper)
+        .Children([| targetWrapper :> Blob |])
 
     if visible then
       let text = if isNull input.Text then "" else input.Text
@@ -194,7 +210,7 @@ module MetroTooltip =
       let bubble =
         Container(
           Key = "metro-tooltip-bubble",
-          Padding = Edges(Length.Pixels 6.0, Length.Pixels 10.0),
+          Padding = Edges(Length.Px 6.0, Length.Px 10.0),
           BorderRadius = TooltipInternals.zeroRadius,
           BorderWidth = TooltipInternals.metroBorder,
           BorderColor =
@@ -203,7 +219,6 @@ module MetroTooltip =
             ),
           BoxShadows = TooltipInternals.emptyShadows,
           BackgroundColor = p.BackgroundAlt,
-          OpacityAnim = state.Opacity,
           HitTestSelf = false,
           Focusable = false,
           TabStop = false,
@@ -211,15 +226,20 @@ module MetroTooltip =
             Accessibility(Role = AccessibilityRole.Tooltip, Name = text)
         )
           .Children(
-            Text(
-              Content = text,
-              Color = p.Foreground,
-              FontFamily = theme.FontFamily,
-              FontSize = Length.Pixels(12.0 * theme.TextScaleFactor),
-              FontWeight = 400.0,
-              TextWrap = TextWrap.NoWrap
-            )
+            [|
+              Text(
+                Content = text,
+                Color = p.Foreground,
+                FontFamily = theme.FontFamily,
+                FontSize = Length.Px(12.0 * theme.TextScaleFactor),
+                FontWeight = 400.0,
+                TextWrap = TextWrap.NoWrap
+              )
+              :> Blob
+            |]
           )
+
+      bubble.Animated <- AnimatedStyle(Opacity = state.Opacity)
 
       let portal =
         Portal(
@@ -227,13 +247,13 @@ module MetroTooltip =
           Anchor = state.TargetHandle,
           Placement = MetroFlyout.toPortalPlacement input.Placement,
           ZIndex = 30,
-          Padding = Edges(Length.Pixels 6.0)
+          Padding = Edges(Length.Px 6.0)
         )
 
       portal.Add(bubble)
       root.Add(portal)
 
-    root :> Blob
+    root
 
   let create() : MetroTooltipCell =
     let state: TooltipState = {
@@ -269,9 +289,9 @@ module MetroTooltip =
             let sub =
               cell.Schedule(
                 delay,
-                Action(fun () ->
+                fun () ->
                   state.DelaySubscription <- ValueNone
-                  showNow state)
+                  showNow state
               )
 
             state.DelaySubscription <- ValueSome sub)
@@ -280,23 +300,23 @@ module MetroTooltip =
 
     let delegates: TooltipDelegates = {
       PointerEnter =
-        Action<PointerEvent>(fun _ ->
+        (fun _ ->
           state.Hovered <- true
           requestHoverShow())
       PointerLeave =
-        Action<PointerEvent>(fun _ ->
+        (fun _ ->
           state.Hovered <- false
 
           if state.Input.Open.IsNone then
             hideWhenUntriggered state)
       Focus =
-        Action<FocusEvent>(fun _ ->
+        (fun _ ->
           state.Focused <- true
 
           if state.Input.Open.IsNone && not state.Input.Disabled then
             showNow state)
       Blur =
-        Action<FocusEvent>(fun _ ->
+        (fun _ ->
           state.Focused <- false
 
           if state.Input.Open.IsNone then
@@ -308,7 +328,8 @@ module MetroTooltip =
         override _.IsVisible = isVisible state
         override _.View = buildView(state, delegates)
 
-        override _.InputChanged(input) =
+        override this.PropsChanged(_previous) =
+          let input = this.Props
           let previousInput = state.Input
           state.Input <- input
 
@@ -317,9 +338,8 @@ module MetroTooltip =
           else
             applyControlledOpen(previousInput, input, state)
 
-        override _.Unmounting() = hideNow state
-
-        override _.Build(input) : Blob =
+        override this.Build() : Blob =
+          let input = this.Props
           let previousInput = state.Input
           state.Input <- input
           let theme = Metro.read()
@@ -334,7 +354,7 @@ module MetroTooltip =
           buildView(state, delegates)
     }
 
-    state.Opacity <- cell.AnimateValue(0.0)
+    state.Opacity <- cell.AnimateFloat(0.0)
     self <- ValueSome cell
     cell
 
@@ -366,4 +386,8 @@ type MetroTooltip =
           Animation = ValueOption.defaultValue MetroAnimation.Default animation
     }
 
-    Cell.Mount(key, props, fun () -> MetroTooltip.create())
+    Cell.Mount<MetroTooltipInput, MetroTooltipCell>(
+      props,
+      factory = (fun () -> MetroTooltip.create()),
+      key = key
+    )

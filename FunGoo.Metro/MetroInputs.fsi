@@ -152,11 +152,6 @@ type MetroSliderProps = {
 type MetroSliderCell =
   inherit Cell<MetroSliderProps>
 
-  /// Mounts the slider widget under stable <paramref name="key"/> with
-  /// <paramref name="props"/> and the cached change delegate of this cell,
-  /// with sharp zero-radius thumb and track geometry.
-  abstract Mount: key: string * props: MetroSliderProps -> Blob
-
 /// Metro slider cell constructors wrapping
 /// <see cref="Goo.Widgets.Inputs.Slider"/>.
 [<RequireQualifiedAccess>]
@@ -170,7 +165,7 @@ module MetroSlider =
   /// Creates a <see cref="MetroSliderCell"/> that reports each value change to
   /// <paramref name="onChange"/>. The cell reads its input at each mount and
   /// at each build. A host that keeps the cell mounts it with the Goo call
-  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  /// <c>Cell.Mount(props, Func&lt;MetroSliderCell&gt;(fun () -&gt; cell), key)</c>.
   val create: onChange: (float -> unit) -> MetroSliderCell
 
 /// Static form of the Metro text box. `build` takes the data of a common

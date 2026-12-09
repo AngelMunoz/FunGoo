@@ -47,9 +47,9 @@ let private mountPivot(host: HeadlessWindowHost) : MountedPivot =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "pivot-shader",
         MetroPivot.defaults(items, mounted.SelectedId),
-        pivotFactory
+        Func<_>(pivotFactory),
+        "pivot-shader"
       ))
 
   mounted.Root <- root

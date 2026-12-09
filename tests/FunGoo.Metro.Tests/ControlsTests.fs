@@ -189,24 +189,22 @@ let ``MetroButton variants share semantics and fire clicks and key bindings``
   // Each variant is a button with the Metro motion duration.
   for btn in [| stdBtn; accBtn; linkBtn; subBtn; disBtn; pressedBtn |] do
     Assert.Equal(AccessibilityRole.Button, btn.Accessibility.Role)
-    Assert.Equal(MetroTiming.fastMs, btn.TransitionMs)
+    Assert.Equal(Nullable MetroTiming.fastMs, btn.TransitionMs)
 
   // OnClick and keyboard bindings fire when enabled.
   Assert.NotNull(stdBtn.OnClick)
-  Assert.Equal(2, stdBtn.KeyBindings.Length)
-  Assert.Equal(Key.Enter, stdBtn.KeyBindings[0].Key)
-  Assert.Equal(Key.Space, stdBtn.KeyBindings[1].Key)
+  Assert.NotNull(stdBtn.OnKeyDown)
   stdBtn.OnClick.Invoke()
   accBtn.OnClick.Invoke()
-  linkBtn.KeyBindings[0].OnPress.Invoke()
-  subBtn.KeyBindings[1].OnPress.Invoke()
+  pressKey(linkBtn, Key.Enter) |> ignore
+  pressKey(subBtn, Key.Space) |> ignore
   Assert.Equal(1111, clicks)
 
   // Disabled blocks clicks and focus and sets AccessibilityName.
   Assert.True(disBtn.Disabled)
   Assert.False(disBtn.Focusable)
-  Assert.Null(disBtn.OnClick)
-  Assert.Null(disBtn.KeyBindings)
+  Assert.True(disBtn.OnClick.IsEmpty)
+  Assert.Null(disBtn.OnKeyDown)
   Assert.Equal("Disabled action", disBtn.Accessibility.Name)
   Assert.Equal(AccessibilityChecked.True, disBtn.Accessibility.Checked)
   Assert.Equal(0, disabledClicks)
@@ -230,8 +228,8 @@ let ``MetroButton variants share semantics and fire clicks and key bindings``
 
   let hcStd = childAt(hcRoot, 0) :?> Button
   let hcAcc = childAt(hcRoot, 1) :?> Button
-  Assert.Equal(0.0, hcStd.TransitionMs)
-  Assert.Equal(0.0, hcAcc.TransitionMs)
+  Assert.Equal(Nullable 0.0, hcStd.TransitionMs)
+  Assert.Equal(Nullable 0.0, hcAcc.TransitionMs)
 
 [<Fact>]
 let ``Metro inputs expose semantics and raise callbacks``() =
@@ -256,7 +254,12 @@ let ``Metro inputs expose semantics and raise callbacks``() =
 
   let capture =
     CaptureCell.create(fun () ->
-      sliderSecond <- sliderCell.Mount("volume-slider-again", sliderProps)
+      sliderSecond <-
+        Cell.Mount(
+          sliderProps,
+          Func<MetroSliderCell>(fun () -> sliderCell),
+          "volume-slider-again"
+        )
 
       Container()
         .Children(
@@ -282,7 +285,14 @@ let ``Metro inputs expose semantics and raise callbacks``() =
             (fun () -> radioSelected <- radioSelected + 1),
             "Option B"
           ),
-          Container().Children(sliderCell.Mount("volume-slider", sliderProps))
+          Container()
+            .Children(
+              Cell.Mount(
+                sliderProps,
+                Func<MetroSliderCell>(fun () -> sliderCell),
+                "volume-slider"
+              )
+            )
         ))
 
   use host = createHost(800, 600)
@@ -306,7 +316,7 @@ let ``Metro inputs expose semantics and raise callbacks``() =
   Assert.Equal(AccessibilityRole.Switch, offSwitchBtn.Accessibility.Role)
   Assert.Equal(AccessibilityChecked.False, offSwitchBtn.Accessibility.Checked)
   Assert.Equal("Wi-Fi", offSwitchBtn.Accessibility.Name)
-  Assert.Equal(2, offSwitchBtn.KeyBindings.Length)
+  Assert.NotNull(offSwitchBtn.OnKeyDown)
   let offStateText = childAt(offSwitchBtn, 1) :?> Text
   Assert.Equal("Off", offStateText.Content)
   offSwitchBtn.OnClick.Invoke()
@@ -374,7 +384,7 @@ let ``MetroProgressBar clamps determinate values and animates without rebuilds``
   for i = 0 to 3 do
     let track = childAt(detRoot, i) :?> Container
     Assert.Equal(AccessibilityRole.ProgressBar, track.Accessibility.Role)
-    Assert.Equal(Nullable expectedNows[i], track.Accessibility.Range.Now)
+    Assert.Equal(Nullable expectedNows[i], track.Accessibility.Range.Value.Now)
 
     // The track holds one fill element.
     Assert.Equal(1, childCount track)
@@ -390,10 +400,13 @@ let ``MetroProgressBar clamps determinate values and animates without rebuilds``
       if showBar then
         Container()
           .Children(
-            MetroProgressBar.indeterminate(
-              "ind-bar",
-              width = Length.Pixels 300.0
-            )
+            [|
+              MetroProgressBar.indeterminate(
+                "ind-bar",
+                width = Length.Px 300.0
+              )
+              :> Blob
+            |]
           )
       else
         Container())
@@ -445,7 +458,7 @@ let ``MetroProgressBar clamps determinate values and animates without rebuilds``
 
   // Unmounting removes the bar from the host tree.
   showBar <- false
-  hostCell.Rebuild()
+  hostCell.RebuildCell()
   pumpFrames(host, 2)
   Assert.Equal(0, childCount(hostCell.Captured :?> Container))
 
@@ -460,21 +473,24 @@ let ``MetroProgressBar indeterminate keeps a nonzero track in shrink-wrap hosts`
   // the minimum floor of the track.
   let hostCell =
     CaptureCell.create(fun () ->
-      Container(AlignItems = AlignItems.FlexStart)
+      Container(AlignItems = AlignItems.Start)
         .Children(
-          Container()
-            .Children(
-              Cell.Mount(
-                "ind-nested",
-                {
-                  Height = 4.0
-                  Width = Length.Percent 100.0
-                  AccessibilityName = ValueNone
-                  Animation = MetroAnimation.Default
-                },
-                fun () -> barCell
+          [|
+            Container()
+              .Children(
+                Cell.Mount(
+                  {
+                    Height = 4.0
+                    Width = Length.Percent 100.0
+                    AccessibilityName = ValueNone
+                    Animation = MetroAnimation.Default
+                  },
+                  Func<_>(fun () -> barCell),
+                  "ind-nested"
+                )
               )
-            )
+            :> Blob
+          |]
         ))
 
   let window = Window(Root = hostCell)
@@ -526,21 +542,21 @@ let ``MetroProgressBar scales by Maximum and shows a caption label``() =
   Assert.Equal(2, childCount labeled)
 
   let track = childAt(labeled, 0) :?> Container
-  Assert.Equal(Nullable 100.0, track.Accessibility.Range.Maximum)
-  Assert.Equal(Nullable 50.0, track.Accessibility.Range.Now)
+  Assert.Equal(Nullable 100.0, track.Accessibility.Range.Value.Maximum)
+  Assert.Equal(Nullable 50.0, track.Accessibility.Range.Value.Now)
 
   let label = childAt(labeled, 1) :?> Text
   Assert.Equal("50%", label.Content)
 
   // Values above Maximum clamp to a Now of Maximum.
   let overTrack = childAt(root, 1) :?> Container
-  Assert.Equal(Nullable 200.0, overTrack.Accessibility.Range.Maximum)
-  Assert.Equal(Nullable 200.0, overTrack.Accessibility.Range.Now)
+  Assert.Equal(Nullable 200.0, overTrack.Accessibility.Range.Value.Maximum)
+  Assert.Equal(Nullable 200.0, overTrack.Accessibility.Range.Value.Now)
 
   // A non-positive Maximum builds as 1.0.
   let badTrack = childAt(root, 2) :?> Container
-  Assert.Equal(Nullable 1.0, badTrack.Accessibility.Range.Maximum)
-  Assert.Equal(Nullable 0.5, badTrack.Accessibility.Range.Now)
+  Assert.Equal(Nullable 1.0, badTrack.Accessibility.Range.Value.Maximum)
+  Assert.Equal(Nullable 0.5, badTrack.Accessibility.Range.Value.Now)
 
   // An indeterminate bar with ShowLabel still mounts its dot cell: the
   // label only applies to determinate values.
@@ -569,19 +585,22 @@ let ``MetroProgressRing reports the active state and follows its size``() =
   let hostCell =
     CaptureCell.create(fun () ->
       if showRing then
-        Container(AlignItems = AlignItems.FlexStart)
+        Container(AlignItems = AlignItems.Start)
           .Children(
-            Container(Handle = ringBox)
-              .Children(
-                Cell.Mount(
-                  "loading-ring",
-                  {
-                    MetroProgressRing.defaults active with
-                        Size = size
-                  },
-                  fun () -> ringCell
+            [|
+              Container(Handle = ringBox)
+                .Children(
+                  Cell.Mount(
+                    {
+                      MetroProgressRing.defaults active with
+                          Size = size
+                    },
+                    Func<_>(fun () -> ringCell),
+                    "loading-ring"
+                  )
                 )
-              )
+              :> Blob
+            |]
           )
       else
         Container())
@@ -628,7 +647,7 @@ let ``MetroProgressRing reports the active state and follows its size``() =
   // Inactive clears Busy.
   active <- false
   size <- MetroProgressRingSize.Large
-  hostCell.Rebuild()
+  hostCell.RebuildCell()
   pumpFrames(host, 3)
 
   let mutable hiddenView: Blob = null
@@ -640,7 +659,7 @@ let ``MetroProgressRing reports the active state and follows its size``() =
   let checkSize(ringSize: MetroProgressRingSize, expectedBox: float) =
     active <- true
     size <- ringSize
-    hostCell.Rebuild()
+    hostCell.RebuildCell()
     pumpFrames(host, 2)
 
     let box = ringBox.BorderBox
@@ -658,7 +677,7 @@ let ``MetroProgressRing reports the active state and follows its size``() =
 
   // Unmounting removes the ring from the host tree.
   showRing <- false
-  hostCell.Rebuild()
+  hostCell.RebuildCell()
   pumpFrames(host, 2)
   Assert.Equal(0, childCount(hostCell.Captured :?> Container))
 
@@ -671,7 +690,7 @@ let ``Warm page of Metro controls stays within bounded allocation budget``() =
   let noopBool(_: bool) = ()
 
   let buildPage() : Blob =
-    Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
+    Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 8.0)
       .Children(
         MetroText.title "Settings",
         MetroText.header "Appearance",
@@ -688,9 +707,10 @@ let ``Warm page of Metro controls stays within bounded allocation budget``() =
         MetroRadioButton.build(noopClick, "Dark", selected = true),
         Container()
           .Children(
-            budgetSliderCell.Mount(
-              "budget-slider",
-              MetroSlider.defaults(0.5, 0.0, 1.0)
+            Cell.Mount(
+              MetroSlider.defaults(0.5, 0.0, 1.0),
+              Func<MetroSliderCell>(fun () -> budgetSliderCell),
+              "budget-slider"
             )
           ),
         Container().Children(MetroProgressBar.build("budget-det", 0.65)),
@@ -701,20 +721,18 @@ let ``Warm page of Metro controls stays within bounded allocation budget``() =
   let mutable measureNext = false
   let mutable measuredBytes = -1L
 
-  let pageCell = {
-    new Cell() with
-      override _.Build() : Blob =
-        if measureNext then
-          for _ = 1 to 4 do
-            buildPage() |> ignore
+  let pageCell =
+    CaptureCell.create(fun () ->
+      if measureNext then
+        for _ = 1 to 4 do
+          buildPage() |> ignore
 
-          let before = GC.GetAllocatedBytesForCurrentThread()
-          let tree = buildPage()
-          measuredBytes <- GC.GetAllocatedBytesForCurrentThread() - before
-          tree
-        else
-          buildPage()
-  }
+        let before = GC.GetAllocatedBytesForCurrentThread()
+        let tree = buildPage()
+        measuredBytes <- GC.GetAllocatedBytesForCurrentThread() - before
+        tree
+      else
+        buildPage())
 
   let window = Window(Root = pageCell)
   Metro.attachDefault(window)
@@ -722,7 +740,7 @@ let ``Warm page of Metro controls stays within bounded allocation budget``() =
   pumpFrames(host, 2)
 
   measureNext <- true
-  pageCell.Rebuild()
+  pageCell.RebuildCell()
   pumpFrames(host, 2)
 
   // Full 17-control page builds well under 96 KB even in Debug.

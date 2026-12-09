@@ -82,7 +82,7 @@ type MetroTreeViewCell =
   /// control does. The owner rule then rebuilds the host cell, so a host
   /// does not call <c>Rebuild</c> on itself in the event callback.
   member Raise:
-    callback: Action<MetroTreeViewEvent> * value: MetroTreeViewEvent -> unit
+    callback: (MetroTreeViewEvent -> unit) * value: MetroTreeViewEvent -> unit
 
 /// Pure mappers and the cell constructor for Metro hierarchical tree views.
 [<RequireQualifiedAccess>]

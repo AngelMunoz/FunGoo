@@ -2,7 +2,6 @@ namespace FunGoo.Metro
 
 open System
 open Goo
-open Goo.Widgets.Icons
 open FunGoo.Children
 
 [<Struct; NoComparison>]
@@ -27,6 +26,24 @@ type MetroTeachingTipProps = {
   Animation: MetroAnimation
 }
 
+module TipConverters =
+
+  let floatConverter =
+    MotionConverter<float>(
+      1,
+      (fun value arr -> arr[0] <- value),
+      fun arr -> arr[0]
+    )
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      (fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      fun arr -> Point(X = arr[0], Y = arr[1])
+    )
+
 [<AbstractClass>]
 type MetroTeachingTipCell() =
   inherit Cell<MetroTeachingTipProps>()
@@ -40,15 +57,23 @@ type MetroTeachingTipCell() =
   abstract InvokeAction: unit -> unit
 
   member internal this.Raise
-    (callback: Action<MetroTeachingTipEvent>, ev: MetroTeachingTipEvent)
+    (callback: MetroTeachingTipEvent -> unit, ev: MetroTeachingTipEvent)
     : unit =
-    this.InvokeInputCallback(callback, ev)
+    callback(ev)
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), TipConverters.floatConverter)
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), TipConverters.pointConverter)
+
+  member this.RebuildCell() = this.Rebuild()
 
 module TeachingTipInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let zeroBorder = Edges(Length.Pixels 0.0)
+  let zeroRadius = Length.Px 0.0
+  let zeroBorder = Edges(Length.Px 0.0)
   let transparentBorder = Edges<Color>(Color.Transparent)
   let zeroPoint = Point(X = 0.0, Y = 0.0)
 
@@ -134,8 +159,8 @@ module MetroTeachingTip =
         Key = "metro-teaching-tip-title",
         FlexDirection = FlexDirection.Column,
         FlexGrow = 1.0,
-        MinWidth = Length.Pixels 0.0,
-        Gap = Length.Pixels 4.0
+        MinWidth = Length.Px 0.0,
+        Gap = Length.Px 4.0
       )
 
     if not(String.IsNullOrWhiteSpace titleText) then
@@ -144,7 +169,7 @@ module MetroTeachingTip =
           Content = titleText,
           Color = p.Foreground,
           FontFamily = theme.FontFamily,
-          FontSize = Length.Pixels(16.0 * theme.TextScaleFactor),
+          FontSize = Length.Px(16.0 * theme.TextScaleFactor),
           FontWeight = 600.0,
           LineHeight = 1.3
         )
@@ -158,7 +183,7 @@ module MetroTeachingTip =
             Content = sub,
             Color = p.ForegroundSecondary,
             FontFamily = theme.FontFamily,
-            FontSize = Length.Pixels(13.0 * theme.TextScaleFactor),
+            FontSize = Length.Px(13.0 * theme.TextScaleFactor),
             FontWeight = 400.0,
             LineHeight = 1.35
           )
@@ -168,24 +193,24 @@ module MetroTeachingTip =
       Container(
         Width = Length.Percent 100.0,
         FlexDirection = FlexDirection.Row,
-        AlignItems = AlignItems.FlexStart,
+        AlignItems = AlignItems.Start,
         JustifyContent = JustifyContent.SpaceBetween,
-        Gap = Length.Pixels 8.0
+        Gap = Length.Px 8.0
       )
-        .Children(titleCol)
+        .Children([| titleCol :> Blob |])
 
-    let closeAction = Action(fun () -> onEvent MetroTeachingTipEvent.Closed)
+    let closeAction = (fun () -> onEvent MetroTeachingTipEvent.Closed)
 
     if props.Closable then
       let closeBtn =
         Button(
           Key = "metro-teaching-tip-close",
-          Width = Length.Pixels 28.0,
-          Height = Length.Pixels 28.0,
+          Width = Length.Px 28.0,
+          Height = Length.Px 28.0,
           AlignItems = AlignItems.Center,
           JustifyContent = JustifyContent.Center,
           FlexShrink = 0.0,
-          Padding = Edges(Length.Pixels 0.0),
+          Padding = Edges(Length.Px 0.0),
           BorderRadius = TeachingTipInternals.zeroRadius,
           BorderWidth = TeachingTipInternals.zeroBorder,
           BorderColor = TeachingTipInternals.transparentBorder,
@@ -195,41 +220,42 @@ module MetroTeachingTip =
           ActiveStyle = Style(BackgroundColor = p.Active),
           FocusStyle =
             Style(
-              OutlineWidth = Length.Pixels 2.0,
+              OutlineWidth = Length.Px 2.0,
               OutlineColor = p.Foreground,
-              OutlineOffset = Length.Pixels 1.0
+              OutlineOffset = Length.Px 1.0
             ),
           Cursor = Cursor.Pointer,
           Focusable = true,
           TabStop = true,
-          OnClick = closeAction,
-          KeyBindings = [|
-            KeyBinding(Key.Enter, KeyModifiers.None, closeAction)
-            KeyBinding(Key.Space, KeyModifiers.None, closeAction)
-          |],
+          OnClick = Callback(closeAction),
           Accessibility =
             Accessibility(Role = AccessibilityRole.Button, Name = "Close")
         )
-          .Children(MaterialIcons.Create("close", 16.0, p.Foreground))
+          .Children(
+            [| MetroIcons.Create("close", 16.0, p.Foreground) :> Blob |]
+          )
+
+      closeBtn.OnKeyDown <-
+        fun e ->
+          if e.Key = Key.Enter || e.Key = Key.Space then
+            closeAction()
+            true
+          else
+            false
 
       headerRow.Add(closeBtn)
 
     let panel =
       Container(
         Key = "metro-teaching-tip-panel",
-        MinWidth = Length.Pixels(max 160.0 minWidth),
-        MaxWidth = Length.Pixels(max minWidth maxWidth),
+        MinWidth = Length.Px(max 160.0 minWidth),
+        MaxWidth = Length.Px(max minWidth maxWidth),
         FlexDirection = FlexDirection.Column,
-        Gap = Length.Pixels 8.0,
-        Padding = Edges(Length.Pixels 12.0, Length.Pixels 16.0),
+        Gap = Length.Px 8.0,
+        Padding = Edges(Length.Px 12.0, Length.Px 16.0),
         BorderRadius = TeachingTipInternals.zeroRadius,
         BorderWidth =
-          Edges(
-            Length.Pixels 3.0,
-            Length.Pixels 1.0,
-            Length.Pixels 1.0,
-            Length.Pixels 1.0
-          ),
+          Edges(Length.Px 3.0, Length.Px 1.0, Length.Px 1.0, Length.Px 1.0),
         BorderColor =
           Edges<Color>(
             theme.Accent.Base,
@@ -242,18 +268,28 @@ module MetroTeachingTip =
         HitTestSelf = true,
         Focusable = true,
         TabStop = false,
-        KeyBindings =
-          (if props.LightDismiss then
-             [| KeyBinding(Key.Escape, KeyModifiers.None, closeAction) |]
-           else
-             Array.empty),
         Accessibility =
           Accessibility(Role = AccessibilityRole.Dialog, Name = a11yName)
       )
-        .Children(headerRow)
+        .Children([| headerRow :> Blob |])
 
-    args.Translate |> ValueOption.iter(fun anim -> panel.TranslateAnim <- anim)
-    args.Opacity |> ValueOption.iter(fun anim -> panel.OpacityAnim <- anim)
+    if props.LightDismiss then
+      panel.OnKeyDown <-
+        fun e ->
+          if e.Key = Key.Escape && e.Modifiers = KeyModifiers.None then
+            closeAction()
+            true
+          else
+            false
+
+    match args.Translate, args.Opacity with
+    | ValueSome translate, ValueSome opacity ->
+      panel.Animated <- AnimatedStyle(Translate = translate, Opacity = opacity)
+    | ValueSome translate, ValueNone ->
+      panel.Animated <- AnimatedStyle(Translate = translate)
+    | ValueNone, ValueSome opacity ->
+      panel.Animated <- AnimatedStyle(Opacity = opacity)
+    | ValueNone, ValueNone -> ()
 
     props.Body
     |> ValueOption.iter(fun bodyText ->
@@ -263,7 +299,7 @@ module MetroTeachingTip =
             Content = bodyText,
             Color = p.Foreground,
             FontFamily = theme.FontFamily,
-            FontSize = Length.Pixels(13.0 * theme.TextScaleFactor),
+            FontSize = Length.Px(13.0 * theme.TextScaleFactor),
             FontWeight = 400.0,
             LineHeight = 1.4
           )
@@ -282,13 +318,16 @@ module MetroTeachingTip =
         panel.Add(
           Container(
             FlexDirection = FlexDirection.Row,
-            Padding = Edges(Length.Pixels 4.0, Length.Pixels 0.0)
+            Padding = Edges(Length.Px 4.0, Length.Px 0.0)
           )
             .Children(
-              MetroButton.accent(
-                actionLabel,
-                fun () -> onEvent MetroTeachingTipEvent.ActionInvoked
-              )
+              [|
+                MetroButton.accent(
+                  actionLabel,
+                  fun () -> onEvent MetroTeachingTipEvent.ActionInvoked
+                )
+                :> Blob
+              |]
             )
         ))
 
@@ -308,8 +347,11 @@ module MetroTeachingTip =
     )
 
   let wrapInPortal
-    (props: MetroTeachingTipProps, panel: Container, dismissOpt: Action voption)
-    : Blob =
+    (
+      props: MetroTeachingTipProps,
+      panel: Container,
+      dismissOpt: (unit -> unit) voption
+    ) : Blob =
     // A null anchor presents the window-centered tip, as a missing anchor does.
     let anchorOpt =
       props.Anchor |> ValueOption.filter(fun anchor -> not(isNull anchor))
@@ -322,7 +364,7 @@ module MetroTeachingTip =
           Anchor = anchor,
           Placement = MetroFlyout.toPortalPlacement props.Placement,
           ZIndex = 32,
-          Padding = Edges(Length.Pixels 8.0),
+          Padding = Edges(Length.Px 8.0),
           FocusScope = FocusScopeOptions(Modal = false, RestoreFocus = true)
         )
       | ValueNone ->
@@ -331,19 +373,19 @@ module MetroTeachingTip =
           ZIndex = 32,
           Width = Length.Percent 100.0,
           FlexDirection = FlexDirection.Column,
-          JustifyContent = JustifyContent.FlexStart,
+          JustifyContent = JustifyContent.Start,
           AlignItems = AlignItems.Center,
-          Padding = Edges(Length.Pixels 24.0),
+          Padding = Edges(Length.Px 24.0),
           FocusScope = FocusScopeOptions(Modal = false, RestoreFocus = true)
         )
 
     dismissOpt
     |> ValueOption.iter(fun d ->
       if props.LightDismiss then
-        portal.OnDismiss <- Action<PopupDismissReason>(fun _ -> d.Invoke()))
+        portal.OnDismiss <- Callback<PopupDismissReason>((fun _ -> d())))
 
     portal.Add(panel)
-    portal :> Blob
+    portal
 
   let create
     (props: MetroTeachingTipProps, onEvent: MetroTeachingTipEvent -> unit)
@@ -354,7 +396,6 @@ module MetroTeachingTip =
         Accessibility =
           Accessibility(Role = AccessibilityRole.None, Hidden = true)
       )
-      :> Blob
     else
       let panel =
         buildSurfaceCore(
@@ -367,7 +408,7 @@ module MetroTeachingTip =
           onEvent
         )
 
-      let dismiss = Action(fun () -> onEvent MetroTeachingTipEvent.Closed)
+      let dismiss = (fun () -> onEvent MetroTeachingTipEvent.Closed)
       wrapInPortal(props, panel, ValueSome dismiss)
 
   type TipState = {
@@ -406,7 +447,7 @@ module MetroTeachingTip =
     }
 
     let mutable self: MetroTeachingTipCell voption = ValueNone
-    let onEventAction = Action<MetroTeachingTipEvent>(onEvent)
+    let onEventAction = onEvent
 
     let emit(ev: MetroTeachingTipEvent) =
       match ev with
@@ -416,7 +457,7 @@ module MetroTeachingTip =
         self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev))
       | _ -> self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev))
 
-    let dismissAction = Action(fun () -> emit MetroTeachingTipEvent.Closed)
+    let dismissAction = (fun () -> emit MetroTeachingTipEvent.Closed)
 
     let renderCurrent() : Blob =
       if not state.Presented && not state.Props.Open then
@@ -425,7 +466,6 @@ module MetroTeachingTip =
           Accessibility =
             Accessibility(Role = AccessibilityRole.None, Hidden = true)
         )
-        :> Blob
       else
         let panel =
           buildSurfaceCore(
@@ -502,16 +542,13 @@ module MetroTeachingTip =
         override _.InvokeAction() =
           emit MetroTeachingTipEvent.ActionInvoked
 
-        override _.InputChanged(props) =
+        override this.PropsChanged(_previous) =
+          let props = this.Props
           state.Props <- props
           applyTransition(props.Open, state.LastReducedMotion)
 
-        override _.Unmounting() =
-          state.LastOpen <- false
-          state.Dismissed <- false
-          snapClosed state
-
-        override _.Build(props) : Blob =
+        override this.Build() : Blob =
+          let props = this.Props
           state.Props <- props
           let theme = Metro.read()
           state.Theme <- theme
@@ -523,21 +560,21 @@ module MetroTeachingTip =
             snapOpen state
           elif
             theme.ReducedMotion
-            && (state.Translate.Running || state.Opacity.Running)
+            && (state.Translate.IsRunning || state.Opacity.IsRunning)
           then
             if props.Open then snapOpen state else snapClosed state
 
           renderCurrent()
     }
 
-    state.Translate <- cell.AnimateValue(TeachingTipInternals.zeroPoint)
-    state.Opacity <- cell.AnimateValue(0.0)
+    state.Translate <- cell.AnimatePoint(TeachingTipInternals.zeroPoint)
+    state.Opacity <- cell.AnimateFloat(0.0)
 
     state.Opacity.add_Completed(
-      Action<MotionCompletionReason>(fun _ ->
+      (fun _ ->
         if not state.Props.Open && state.Presented then
           state.Presented <- false
-          self |> ValueOption.iter(fun c -> c.Rebuild()))
+          self |> ValueOption.iter(fun c -> c.RebuildCell()))
     )
 
     self <- ValueSome cell

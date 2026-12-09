@@ -34,6 +34,15 @@ type DialogRenderArgs = {
   Backdrop: Anim<float> voption
 }
 
+module MsgDialogConverters =
+
+  let floatConverter =
+    MotionConverter<float>(
+      1,
+      (fun value arr -> arr[0] <- value),
+      fun arr -> arr[0]
+    )
+
 [<AbstractClass>]
 type MetroMessageDialogCell() =
   inherit Cell<MetroMessageDialogProps>()
@@ -44,18 +53,23 @@ type MetroMessageDialogCell() =
 
   abstract Handle: result: MetroMessageDialogResult -> unit
 
-  // Gives one dialog result to the host cell through InvokeInputCallback.
+  // Gives one dialog result to the host cell.
   member this.Raise
     (
-      callback: Action<MetroMessageDialogResult>,
+      callback: MetroMessageDialogResult -> unit,
       result: MetroMessageDialogResult
     ) =
-    this.InvokeInputCallback(callback, result)
+    callback(result)
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), MsgDialogConverters.floatConverter)
+
+  member this.RebuildCell() = this.Rebuild()
 
 module MessageDialogInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
+  let zeroRadius = Length.Px 0.0
 
   let defaultCommands = [|
     {
@@ -92,9 +106,9 @@ module MessageDialogInternals =
     let footer =
       Container(
         FlexDirection = FlexDirection.Row,
-        JustifyContent = JustifyContent.FlexEnd,
+        JustifyContent = JustifyContent.End,
         AlignItems = AlignItems.Center,
-        Gap = Length.Pixels 12.0,
+        Gap = Length.Px 12.0,
         Width = Length.Percent 100.0
       )
 
@@ -125,8 +139,8 @@ module MessageDialogInternals =
       Container(
         FlexDirection = FlexDirection.Column,
         Width = Length.Percent 100.0,
-        MaxWidth = Length.Pixels 560.0,
-        Gap = Length.Pixels 16.0
+        MaxWidth = Length.Px 560.0,
+        Gap = Length.Px 16.0
       )
 
     props.Title
@@ -143,15 +157,10 @@ module MessageDialogInternals =
         Width = Length.Percent 100.0,
         AlignItems = AlignItems.Center,
         JustifyContent = JustifyContent.Center,
-        Padding = Edges(Length.Pixels 24.0, Length.Pixels 32.0),
+        Padding = Edges(Length.Px 24.0, Length.Px 32.0),
         BorderRadius = zeroRadius,
         BorderWidth =
-          Edges(
-            Length.Pixels 2.0,
-            Length.Pixels 0.0,
-            Length.Pixels 2.0,
-            Length.Pixels 0.0
-          ),
+          Edges(Length.Px 2.0, Length.Px 0.0, Length.Px 2.0, Length.Px 0.0),
         BorderColor =
           Edges<Color>(
             (if theme.HighContrast then
@@ -174,9 +183,10 @@ module MessageDialogInternals =
             Modal = Nullable true
           )
       )
-        .Children(inner)
+        .Children([| inner :> Blob |])
 
-    args.Scale |> ValueOption.iter(fun s -> band.ScaleAnim <- s)
+    args.Scale
+    |> ValueOption.iter(fun s -> band.Animated <- AnimatedStyle(Scale = s))
 
     let primaryCmd =
       commands
@@ -184,12 +194,16 @@ module MessageDialogInternals =
       |> Option.defaultValue commands[0]
 
     let enterAction =
-      Action(fun () ->
+      (fun () ->
         onResult(MetroMessageDialogResult.CommandInvoked primaryCmd.Id))
 
-    let bindings = [| KeyBinding(Key.Enter, KeyModifiers.None, enterAction) |]
-
-    band.KeyBindings <- bindings
+    band.OnKeyDown <-
+      fun e ->
+        if e.Key = Key.Enter && e.Modifiers = KeyModifiers.None then
+          enterAction()
+          true
+        else
+          false
 
     let scrim =
       if theme.IsDark then
@@ -201,7 +215,7 @@ module MessageDialogInternals =
       Container(
         Key = "msg-dialog-backdrop",
         Position = PositionType.Absolute,
-        Inset = Length.Pixels 0.0,
+        Inset = Length.Px 0.0,
         Width = Length.Percent 100.0,
         Height = Length.Percent 100.0,
         BackgroundColor = scrim
@@ -209,12 +223,15 @@ module MessageDialogInternals =
 
     if props.Dismissible then
       backdrop.OnPointerDown <-
-        Action<PointerEvent>(fun _ ->
-          onResult MetroMessageDialogResult.Dismissed)
+        Callback<PointerEvent>(
+          (fun _ -> onResult MetroMessageDialogResult.Dismissed)
+        )
 
-    args.Backdrop |> ValueOption.iter(fun b -> backdrop.OpacityAnim <- b)
+    args.Backdrop
+    |> ValueOption.iter(fun b ->
+      backdrop.Animated <- AnimatedStyle(Opacity = b))
 
-    struct (backdrop :> Blob, band :> Blob)
+    struct (backdrop, band)
 
   let buildPortal
     (args: DialogRenderArgs, onResult: MetroMessageDialogResult -> unit)
@@ -237,12 +254,13 @@ module MessageDialogInternals =
 
     if props.Dismissible then
       portal.OnDismiss <-
-        Action<PopupDismissReason>(fun _ ->
-          onResult MetroMessageDialogResult.Dismissed)
+        Callback<PopupDismissReason>(
+          (fun _ -> onResult MetroMessageDialogResult.Dismissed)
+        )
 
     portal.Add(backdrop)
     portal.Add(band)
-    portal :> Blob
+    portal
 
 [<RequireQualifiedAccess>]
 module MetroMessageDialog =
@@ -275,7 +293,7 @@ module MetroMessageDialog =
     (props: MetroMessageDialogProps, onResult: MetroMessageDialogResult -> unit)
     : Blob =
     if not props.Open then
-      Container(Key = "msg-dialog-closed", Display = Display.None) :> Blob
+      Container(Key = "msg-dialog-closed", Display = Display.None)
     else
       MessageDialogInternals.buildPortal(
         {
@@ -300,7 +318,7 @@ module MetroMessageDialog =
 
   type DialogContext = {
     State: DialogState
-    Raise: Action<MetroMessageDialogResult>
+    Raise: MetroMessageDialogResult -> unit
   }
 
   let initialState() : DialogState = {
@@ -331,7 +349,7 @@ module MetroMessageDialog =
     let state = ctx.State
 
     if not(isVisible state) then
-      Container(Key = "msg-dialog-closed", Display = Display.None) :> Blob
+      Container(Key = "msg-dialog-closed", Display = Display.None)
     else
       MessageDialogInternals.buildPortal(
         {
@@ -339,7 +357,7 @@ module MetroMessageDialog =
           Scale = ValueSome state.Scale
           Backdrop = ValueSome state.Backdrop
         },
-        fun result -> ctx.Raise.Invoke(result)
+        fun result -> ctx.Raise(result)
       )
 
   let inputChanged
@@ -397,11 +415,6 @@ module MetroMessageDialog =
 
     state.LastOpen <- ValueSome input.Open
 
-  let unmount(state: DialogState) : unit =
-    state.LastOpen <- ValueNone
-    state.ScopedReducedMotion <- false
-    snapClosed state
-
   let buildCell
     (
       ctx: DialogContext,
@@ -434,15 +447,23 @@ module MetroMessageDialog =
     : MetroMessageDialogCell =
     let state = initialState()
     let mutable self: MetroMessageDialogCell voption = ValueNone
-    let onResultAction = Action<MetroMessageDialogResult>(onResult)
+    let onResultAction = onResult
+
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback<MetroMessageDialogResult> voption =
+      ValueNone
 
     let raiseResult(result: MetroMessageDialogResult) =
       if not state.Closing && not state.Requested then
         state.Requested <- true
 
-        self |> ValueOption.iter(fun cell -> cell.Raise(onResultAction, result))
+        match hostCallback with
+        | ValueSome callback -> callback.Invoke(result)
+        | ValueNone ->
+          self
+          |> ValueOption.iter(fun cell -> cell.Raise(onResultAction, result))
 
-    let raise = Action<MetroMessageDialogResult>(raiseResult)
+    let raise = raiseResult
 
     let context: DialogContext = { State = state; Raise = raise }
 
@@ -453,23 +474,27 @@ module MetroMessageDialog =
         override _.View = view context
         override _.Handle(result) = raiseResult result
 
-        override this.InputChanged(input) =
+        override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <-
+              ValueSome(Callback<MetroMessageDialogResult>(onResultAction))
+
+          let input = this.Props
           inputChanged(context, input, reducedMotionOf this.Host)
 
-        override _.Unmounting() = unmount state
-
-        override this.Build(input) : Blob =
+        override this.Build() : Blob =
+          let input = this.Props
           buildCell(context, input, reducedMotionOf this.Host)
     }
 
-    state.Scale <- cell.AnimateValue(0.95)
-    state.Backdrop <- cell.AnimateValue(0.0)
+    state.Scale <- cell.AnimateFloat(0.95)
+    state.Backdrop <- cell.AnimateFloat(0.0)
 
     state.Backdrop.add_Completed(
-      Action<MotionCompletionReason>(fun _ ->
+      (fun _ ->
         if not state.Props.Open && state.Closing then
           state.Closing <- false
-          cell.Rebuild())
+          cell.RebuildCell())
     )
 
     self <- ValueSome cell
@@ -525,4 +550,8 @@ type MetroMessageDialog =
           Animation = ValueOption.defaultValue MetroAnimation.Default animation
     }
 
-    Cell.Mount(key, props, fun () -> MetroMessageDialog.createCell(onResult))
+    Cell.Mount<MetroMessageDialogProps, MetroMessageDialogCell>(
+      props,
+      factory = (fun () -> MetroMessageDialog.createCell(onResult)),
+      key = key
+    )

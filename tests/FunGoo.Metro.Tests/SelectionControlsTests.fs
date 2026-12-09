@@ -70,11 +70,14 @@ let ``MetroPivot pans its header strip when off-screen tabs are selected and on 
     CaptureCell.create(fun () ->
       Container(Width = Length.Percent 100.0, Height = Length.Percent 100.0)
         .Children(
-          Cell.Mount(
-            "pan-pivot",
-            MetroPivot.defaults(widePivotItems, selected),
-            fun () -> pivot
-          )
+          [|
+            Cell.Mount(
+              MetroPivot.defaults(widePivotItems, selected),
+              Func<_>(fun () -> pivot),
+              "pan-pivot"
+            )
+            :> Blob
+          |]
         ))
 
   let window = Window(Root = root)
@@ -91,7 +94,7 @@ let ``MetroPivot pans its header strip when off-screen tabs are selected and on 
 
   // Selecting the last off-screen tab pans the header strip automatically.
   selected <- "sec-14"
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 4)
 
   Assert.True(
@@ -104,7 +107,7 @@ let ``MetroPivot pans its header strip when off-screen tabs are selected and on 
   root.DuringBuild(host, fun () -> tree <- pivot.View)
   let headerStrip = childAt(tree, 0) :?> Container
   let beforeWheel = pivot.HeaderScrollHandle.ScrollOffset.X
-  headerStrip.OnWheel.Invoke(WheelEvent(Delta = Point(X = 0.0, Y = 2.0)))
+  headerStrip.OnWheel.Invoke(wheelEvent(0.0, 2.0))
   pumpFrames(host, 2)
   Assert.True(pivot.HeaderScrollHandle.ScrollOffset.X < beforeWheel)
 
@@ -167,8 +170,7 @@ let ``MetroLongListSelector flattens non-empty groups and disables empty jump ti
   tileG.OnClick.Invoke()
   Assert.Equal("g", jumped)
 
-  let esc = findKeyBinding((gridTree :?> Container).KeyBindings, Key.Escape)
-  esc.OnPress.Invoke()
+  pressKey(gridTree :?> Element, Key.Escape) |> ignore
   Assert.True(cancelled)
 
 [<Fact>]
@@ -188,14 +190,14 @@ let ``MetroLongListSelectorCell rebuilds host via owner rule``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "lls",
         {
           MetroLongListSelector.defaults sampleGroups with
               SelectedIds = selectedIds
               JumpOpen = jumpOpen
-              Height = ValueSome(Length.Pixels 240.0)
+              Height = ValueSome(Length.Px 240.0)
         },
-        fun () -> cell
+        Func<_>(fun () -> cell),
+        "lls"
       ))
 
   let window = Window(Root = root)
@@ -262,13 +264,13 @@ let ``MetroListPicker resolves Auto mode by threshold and rebuilds host via owne
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "picker",
         {
           MetroListPicker.defaults(threeItems, chosen) with
               Open = isOpen
               Header = ValueSome "CHOOSE"
         },
-        fun () -> picker
+        Func<_>(fun () -> picker),
+        "picker"
       ))
 
   let window = Window(Root = root)
@@ -320,18 +322,18 @@ let ``MetroTreeView raises its events and the owner rule rebuilds the host``() =
       expanded <- MetroTreeView.applyExpanded(expanded, id, isExp)
 
   let cell = MetroTreeView.create onEvent
-  let treeEvent = Action<MetroTreeViewEvent>(onEvent)
+  let treeEvent = onEvent
 
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "tree",
         {
           MetroTreeView.defaults nodes with
               SelectedIds = selected
               ExpandedIds = expanded
         },
-        fun () -> cell
+        Func<_>(fun () -> cell),
+        "tree"
       ))
 
   use host = createHost(800, 600)
@@ -372,11 +374,14 @@ let ``the pivot header wheel stays clamped at the two ends``() =
     CaptureCell.create(fun () ->
       Container(Width = Length.Percent 100.0, Height = Length.Percent 100.0)
         .Children(
-          Cell.Mount(
-            "pan-pivot",
-            MetroPivot.defaults(widePivotItems, selected),
-            fun () -> pivot
-          )
+          [|
+            Cell.Mount(
+              MetroPivot.defaults(widePivotItems, selected),
+              Func<_>(fun () -> pivot),
+              "pan-pivot"
+            )
+            :> Blob
+          |]
         ))
 
   let window = Window(Root = root)
@@ -390,12 +395,12 @@ let ``the pivot header wheel stays clamped at the two ends``() =
   let mutable tree: Blob = null
   root.DuringBuild(host, fun () -> tree <- pivot.View)
   let headerStrip = childAt(tree, 0) :?> Container
-  headerStrip.OnWheel.Invoke(WheelEvent(Delta = Point(X = 0.0, Y = 2.0)))
+  headerStrip.OnWheel.Invoke(wheelEvent(0.0, 2.0))
   pumpFrames(host, 2)
   Assert.Equal(0.0, pivot.HeaderScrollHandle.ScrollOffset.X, 3)
 
   // A wheel down pans to the end of the strip range.
-  headerStrip.OnWheel.Invoke(WheelEvent(Delta = Point(X = 0.0, Y = -100.0)))
+  headerStrip.OnWheel.Invoke(wheelEvent(0.0, -100.0))
   pumpFrames(host, 2)
 
   Assert.Equal(
@@ -405,7 +410,7 @@ let ``the pivot header wheel stays clamped at the two ends``() =
   )
 
   // A further wheel down at the end must leave the offset at the end.
-  headerStrip.OnWheel.Invoke(WheelEvent(Delta = Point(X = 0.0, Y = -100.0)))
+  headerStrip.OnWheel.Invoke(wheelEvent(0.0, -100.0))
   pumpFrames(host, 2)
 
   Assert.Equal(

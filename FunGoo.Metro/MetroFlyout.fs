@@ -27,6 +27,24 @@ type MetroFlyoutProps = {
   Animation: MetroAnimation
 }
 
+module FlyoutConverters =
+
+  let floatConverter =
+    MotionConverter<float>(
+      1,
+      (fun value arr -> arr[0] <- value),
+      fun arr -> arr[0]
+    )
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      (fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      fun arr -> Point(X = arr[0], Y = arr[1])
+    )
+
 [<AbstractClass>]
 type MetroFlyoutCell() =
   inherit Cell<MetroFlyoutProps>()
@@ -39,14 +57,22 @@ type MetroFlyoutCell() =
 
   abstract Dismiss: unit -> unit
 
-  // Gives one dismiss request to the host cell through InvokeInputCallback.
-  member this.Raise(callback: Action) = this.InvokeInputCallback(callback)
+  // Gives one dismiss request to the host cell.
+  member this.Raise(callback: unit -> unit) = callback()
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), FlyoutConverters.floatConverter)
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), FlyoutConverters.pointConverter)
+
+  member this.RebuildCell() = this.Rebuild()
 
 module FlyoutInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let metroBorder = Edges(Length.Pixels 2.0)
+  let zeroRadius = Length.Px 0.0
+  let metroBorder = Edges(Length.Px 2.0)
   let zeroPoint = Point(X = 0.0, Y = 0.0)
 
   let toPortalPlacement(placement: MetroFlyoutPlacement) : PortalPlacement =
@@ -97,8 +123,8 @@ module FlyoutInternals =
       Container(
         Key = "metro-flyout-panel",
         FlexDirection = FlexDirection.Column,
-        MinWidth = Length.Pixels minWidth,
-        Padding = Edges(Length.Pixels 16.0),
+        MinWidth = Length.Px minWidth,
+        Padding = Edges(Length.Px 16.0),
         BorderRadius = zeroRadius,
         BorderWidth = metroBorder,
         BorderColor =
@@ -114,10 +140,16 @@ module FlyoutInternals =
     props.MaxWidth
     |> ValueOption.iter(fun maxW ->
       if Double.IsFinite maxW && maxW >= minWidth then
-        panel.MaxWidth <- Length.Pixels maxW)
+        panel.MaxWidth <- Length.Px maxW)
 
-    args.Translate |> ValueOption.iter(fun anim -> panel.TranslateAnim <- anim)
-    args.Opacity |> ValueOption.iter(fun anim -> panel.OpacityAnim <- anim)
+    match args.Translate, args.Opacity with
+    | ValueSome translate, ValueSome opacity ->
+      panel.Animated <- AnimatedStyle(Translate = translate, Opacity = opacity)
+    | ValueSome translate, ValueNone ->
+      panel.Animated <- AnimatedStyle(Translate = translate)
+    | ValueNone, ValueSome opacity ->
+      panel.Animated <- AnimatedStyle(Opacity = opacity)
+    | ValueNone, ValueNone -> ()
 
     let content = renderContent()
 
@@ -130,15 +162,15 @@ module FlyoutInternals =
         Anchor = props.Anchor,
         Placement = toPortalPlacement props.Placement,
         ZIndex = 20,
-        Padding = Edges(Length.Pixels 6.0),
+        Padding = Edges(Length.Px 6.0),
         FocusScope = FocusScopeOptions(Modal = false, RestoreFocus = true)
       )
 
     if props.LightDismiss then
-      portal.OnDismiss <- Action<PopupDismissReason>(fun _ -> onDismiss())
+      portal.OnDismiss <- Callback<PopupDismissReason>((fun _ -> onDismiss()))
 
     portal.Add(panel)
-    portal :> Blob
+    portal
 
 [<RequireQualifiedAccess>]
 module MetroFlyout =
@@ -164,7 +196,7 @@ module MetroFlyout =
       renderContent: unit -> Blob
     ) : Blob =
     if not props.Open || isNull props.Anchor then
-      Container(Key = "metro-flyout-closed", Display = Display.None) :> Blob
+      Container(Key = "metro-flyout-closed", Display = Display.None)
     else
       FlyoutInternals.buildPortal(
         {
@@ -190,7 +222,7 @@ module MetroFlyout =
 
   type FlyoutContext = {
     State: FlyoutState
-    RaiseDismiss: Action
+    RaiseDismiss: unit -> unit
     RenderContent: unit -> Blob
   }
 
@@ -223,7 +255,7 @@ module MetroFlyout =
     let state = ctx.State
 
     if not(isVisible state) then
-      Container(Key = "metro-flyout-closed", Display = Display.None) :> Blob
+      Container(Key = "metro-flyout-closed", Display = Display.None)
     else
       FlyoutInternals.buildPortal(
         {
@@ -231,7 +263,7 @@ module MetroFlyout =
           Translate = ValueSome state.Translate
           Opacity = ValueSome state.Opacity
         },
-        (fun () -> ctx.RaiseDismiss.Invoke()),
+        (fun () -> ctx.RaiseDismiss()),
         ctx.RenderContent
       )
 
@@ -291,11 +323,6 @@ module MetroFlyout =
 
     state.LastOpen <- ValueSome nextOpen
 
-  let unmount(state: FlyoutState) : unit =
-    state.LastOpen <- ValueNone
-    state.ScopedReducedMotion <- false
-    snapClosed state
-
   let buildCell
     (ctx: FlyoutContext, input: MetroFlyoutProps, hostReduced: bool voption)
     : Blob =
@@ -328,15 +355,21 @@ module MetroFlyout =
     : MetroFlyoutCell =
     let state = initialState()
     let mutable self: MetroFlyoutCell voption = ValueNone
-    let onDismissAction = Action(onDismiss)
+    let onDismissAction = onDismiss
+
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback voption = ValueNone
 
     let requestDismiss() =
       if not state.Closing && not state.Requested then
         state.Requested <- true
 
-        self |> ValueOption.iter(fun cell -> cell.Raise onDismissAction)
+        match hostCallback with
+        | ValueSome callback -> callback.Invoke()
+        | ValueNone ->
+          self |> ValueOption.iter(fun cell -> cell.Raise onDismissAction)
 
-    let raiseDismiss = Action(requestDismiss)
+    let raiseDismiss = requestDismiss
 
     let context: FlyoutContext = {
       State = state
@@ -353,25 +386,28 @@ module MetroFlyout =
         override _.View = view context
         override _.Dismiss() = requestDismiss()
 
-        override this.InputChanged(input) =
+        override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <- ValueSome(Callback(onDismissAction))
+
+          let input = this.Props
           inputChanged(context, input, reducedMotionOf this.Host)
 
-        override _.Unmounting() = unmount state
-
-        override this.Build(input) : Blob =
+        override this.Build() : Blob =
+          let input = this.Props
           buildCell(context, input, reducedMotionOf this.Host)
     }
 
-    state.Translate <- cell.AnimateValue(FlyoutInternals.zeroPoint)
-    state.Opacity <- cell.AnimateValue(0.0)
+    state.Translate <- cell.AnimatePoint(FlyoutInternals.zeroPoint)
+    state.Opacity <- cell.AnimateFloat(0.0)
 
     // Unmounting the portal after the close fade finishes runs from the motion
     // pump, so this cell rebuilds itself once.
     state.Opacity.add_Completed(
-      Action<MotionCompletionReason>(fun _ ->
+      (fun _ ->
         if not state.Props.Open && state.Closing then
           state.Closing <- false
-          cell.Rebuild())
+          cell.RebuildCell())
     )
 
     self <- ValueSome cell
@@ -432,8 +468,8 @@ type MetroFlyout =
           Animation = ValueOption.defaultValue MetroAnimation.Default animation
     }
 
-    Cell.Mount(
-      key,
+    Cell.Mount<MetroFlyoutProps, MetroFlyoutCell>(
       props,
-      fun () -> MetroFlyout.createCell(onDismiss, renderContent)
+      factory = (fun () -> MetroFlyout.createCell(onDismiss, renderContent)),
+      key = key
     )

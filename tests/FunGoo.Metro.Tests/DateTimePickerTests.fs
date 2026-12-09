@@ -3,6 +3,7 @@ module FunGoo.Metro.Tests.DateTimePickerTests
 open System
 open Xunit
 open Goo
+open Goo.Embedding
 open FunGoo.Metro
 open FunGoo.Metro.Tests.TestHost
 open FunGoo.Metro.Tests.TestSupport
@@ -134,12 +135,12 @@ let ``MetroLoopingSelector wraps when Loop is true and clamps when Loop is false
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "roller",
         {
           MetroLoopingSelector.defaults(digits, selected) with
               Loop = loopMode
         },
-        fun () -> rollerCell
+        Func<_>(fun () -> rollerCell),
+        "roller"
       ))
 
   let window, _ = attachWindow(host, root)
@@ -156,7 +157,7 @@ let ``MetroLoopingSelector wraps when Loop is true and clamps when Loop is false
 
   // Non-looping mode clamps at the upper end.
   loopMode <- false
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   let buildsAtEnd = root.Builds
@@ -189,9 +190,9 @@ let ``MetroDatePickerRoller clamps month-end days and propagates changes via own
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "date-roller",
         MetroDatePickerRoller.defaults currentDate,
-        fun () -> rollerCell
+        Func<_>(fun () -> rollerCell),
+        "date-roller"
       ))
 
   attachWindow(host, root) |> ignore
@@ -249,13 +250,13 @@ let ``MetroTimePickerRoller supports 12-hour and 24-hour formatting and stepping
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "time-roller",
         {
           MetroTimePickerRoller.defaults currentTime with
               Format = MetroClockFormat.TwelveHour
               MinuteIncrement = 15
         },
-        fun () -> rollerCell
+        Func<_>(fun () -> rollerCell),
+        "time-roller"
       ))
 
   attachWindow(host, root) |> ignore
@@ -301,23 +302,23 @@ let ``MetroDatePicker and MetroTimePicker stage drafts and commit or cancel clea
       |> fun c ->
         c.Add(
           Cell.Mount(
-            "dp",
             {
               MetroDatePicker.defaults dateVal with
                   Open = dateOpen
             },
-            fun () -> dateCell
+            Func<_>(fun () -> dateCell),
+            "dp"
           )
         )
 
         c.Add(
           Cell.Mount(
-            "tp",
             {
               MetroTimePicker.defaults timeVal with
                   Open = timeOpen
             },
-            fun () -> timeCell
+            Func<_>(fun () -> timeCell),
+            "tp"
           )
         )
 
@@ -366,7 +367,7 @@ let ``a date past MaxYear shows and commits the last valid year``() =
 
     let root =
       CaptureCell.create(fun () ->
-        Cell.Mount("date-roller", rollerInput, fun () -> rollerCell))
+        Cell.Mount(rollerInput, Func<_>(fun () -> rollerCell), "date-roller"))
 
     attachWindow(host, root) |> ignore
 
@@ -403,7 +404,6 @@ let ``a date past MaxYear shows and commits the last valid year``() =
     let root =
       CaptureCell.create(fun () ->
         Cell.Mount(
-          "dp",
           {
             MetroDatePicker.defaults dateVal with
                 Open = dateOpen
@@ -411,7 +411,8 @@ let ``a date past MaxYear shows and commits the last valid year``() =
                 MinYear = 1950
                 MaxYear = 2050
           },
-          fun () -> dateCell
+          Func<_>(fun () -> dateCell),
+          "dp"
         ))
 
     let window, sem = attachWindow(host, root)
@@ -466,7 +467,7 @@ let ``a minute off the step shows and commits the snapped minute``() =
 
     let root =
       CaptureCell.create(fun () ->
-        Cell.Mount("time-roller", rollerInput, fun () -> rollerCell))
+        Cell.Mount(rollerInput, Func<_>(fun () -> rollerCell), "time-roller"))
 
     attachWindow(host, root) |> ignore
 
@@ -506,13 +507,13 @@ let ``a minute off the step shows and commits the snapped minute``() =
     let root =
       CaptureCell.create(fun () ->
         Cell.Mount(
-          "tp",
           {
             MetroTimePicker.defaults timeVal with
                 Open = timeOpen
                 MinuteIncrement = 15
           },
-          fun () -> timeCell
+          Func<_>(fun () -> timeCell),
+          "tp"
         ))
 
     let window, sem = attachWindow(host, root)
@@ -581,23 +582,23 @@ let ``cancel closes the date and time fields without a commit``() =
       |> fun c ->
         c.Add(
           Cell.Mount(
-            "dp",
             {
               MetroDatePicker.defaults dateVal with
                   Open = dateOpen
             },
-            fun () -> dateCell
+            Func<_>(fun () -> dateCell),
+            "dp"
           )
         )
 
         c.Add(
           Cell.Mount(
-            "tp",
             {
               MetroTimePicker.defaults timeVal with
                   Open = timeOpen
             },
-            fun () -> timeCell
+            Func<_>(fun () -> timeCell),
+            "tp"
           )
         )
 
@@ -674,12 +675,12 @@ let ``the open sheet publishes a dialog with Accept and Cancel``() =
     "CHOOSE DATE",
     fun () ->
       Cell.Mount(
-        "dp",
         {
           MetroDatePicker.defaults(ValueSome(DateOnly(2026, 5, 10))) with
               Open = true
         },
-        fun () -> dateCell
+        Func<_>(fun () -> dateCell),
+        "dp"
       )
   )
 
@@ -687,12 +688,12 @@ let ``the open sheet publishes a dialog with Accept and Cancel``() =
     "CHOOSE TIME",
     fun () ->
       Cell.Mount(
-        "tp",
         {
           MetroTimePicker.defaults(ValueSome(TimeOnly(8, 15))) with
               Open = true
         },
-        fun () -> timeCell
+        Func<_>(fun () -> timeCell),
+        "tp"
       )
   )
 
@@ -718,12 +719,12 @@ let ``Escape dismisses the open date sheet without a commit``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "dp",
         {
           MetroDatePicker.defaults dateVal with
               Open = dateOpen
         },
-        fun () -> dateCell
+        Func<_>(fun () -> dateCell),
+        "dp"
       ))
 
   attachWindow(host, root) |> ignore
@@ -777,12 +778,12 @@ let ``Accept in the sheet commits the date and closes the field``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "dp",
         {
           MetroDatePicker.defaults dateVal with
               Open = dateOpen
         },
-        fun () -> dateCell
+        Func<_>(fun () -> dateCell),
+        "dp"
       ))
 
   let window, sem = attachWindow(host, root)
@@ -831,23 +832,23 @@ let ``Handle commits a valid date and a snapped time``() =
       |> fun c ->
         c.Add(
           Cell.Mount(
-            "dp",
             {
               MetroDatePicker.defaults dateVal with
                   MaxYear = 2050
             },
-            fun () -> dateCell
+            Func<_>(fun () -> dateCell),
+            "dp"
           )
         )
 
         c.Add(
           Cell.Mount(
-            "tp",
             {
               MetroTimePicker.defaults timeVal with
                   MinuteIncrement = 15
             },
-            fun () -> timeCell
+            Func<_>(fun () -> timeCell),
+            "tp"
           )
         )
 
@@ -879,12 +880,12 @@ let ``PeriodRoller is empty in the 24-hour format``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "time-roller",
         {
           MetroTimePickerRoller.defaults currentTime with
               Format = clockFormat
         },
-        fun () -> rollerCell
+        Func<_>(fun () -> rollerCell),
+        "time-roller"
       ))
 
   attachWindow(host, root) |> ignore
@@ -894,7 +895,7 @@ let ``PeriodRoller is empty in the 24-hour format``() =
   Assert.True(timeRoller.PeriodRoller.IsSome)
 
   clockFormat <- MetroClockFormat.TwentyFourHour
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   Assert.True(timeRoller.PeriodRoller.IsNone)
@@ -916,13 +917,13 @@ let ``an open date draft follows a change of year bounds``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "dp",
         {
           MetroDatePicker.defaults dateVal with
               Open = dateOpen
               MaxYear = maxYear
         },
-        fun () -> dateCell
+        Func<_>(fun () -> dateCell),
+        "dp"
       ))
 
   attachWindow(host, root) |> ignore
@@ -935,7 +936,7 @@ let ``an open date draft follows a change of year bounds``() =
   Assert.Equal(DateOnly(2026, 5, 10), dp.DraftDate)
 
   maxYear <- 2020
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   Assert.True(dp.IsOpen)
@@ -962,13 +963,13 @@ let ``an open time draft follows a change of minute step``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "tp",
         {
           MetroTimePicker.defaults timeVal with
               Open = timeOpen
               MinuteIncrement = step
         },
-        fun () -> timeCell
+        Func<_>(fun () -> timeCell),
+        "tp"
       ))
 
   attachWindow(host, root) |> ignore
@@ -981,7 +982,7 @@ let ``an open time draft follows a change of minute step``() =
   Assert.Equal(TimeOnly(10, 7), tp.DraftTime)
 
   step <- 15
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   Assert.True(tp.IsOpen)
@@ -1019,28 +1020,28 @@ let ``the stripped roller shows a selection band with centered text weights``
       |> fun c ->
         c.Add(
           Cell.Mount(
-            "roller",
             MetroLoopingSelector.defaults(digits, selected),
-            fun () -> rollerCell
+            Func<_>(fun () -> rollerCell),
+            "roller"
           )
         )
 
         c.Add(
           Cell.Mount(
-            "time-roller",
             {
               MetroTimePickerRoller.defaults(TimeOnly(9, 30)) with
                   MinuteIncrement = 15
             },
-            fun () -> timeCell
+            Func<_>(fun () -> timeCell),
+            "time-roller"
           )
         )
 
         c.Add(
           Cell.Mount(
-            "date-roller",
             MetroDatePickerRoller.defaults(DateOnly(2026, 5, 10)),
-            fun () -> dateCell
+            Func<_>(fun () -> dateCell),
+            "date-roller"
           )
         )
 
@@ -1086,12 +1087,11 @@ let ``the stripped roller shows a selection band with centered text weights``
   let band = requireBlobByKey(view, "looping-selection-band") :?> Container
   Assert.False(band.HitTestSelf)
 
-  let readTextStyle(text: Text) =
-    let mutable props: TextStyleProperties =
-      Unchecked.defaultof<TextStyleProperties>
-
-    Assert.True(text.TryGetTextStyle(&props))
-    props
+  let readTextStyle(text: Text) : Style =
+    if text.StyleRanges.Count > 0 then
+      text.StyleRanges[0].Style
+    else
+      Style(FontWeight = text.FontWeight, Color = text.Color)
 
   let centerProps =
     readTextStyle(

@@ -16,7 +16,7 @@ let private directionRoot(direction: Direction, child: Blob) : Blob =
     Height = Length.Percent 100.0,
     Direction = direction
   )
-    .Children(child)
+    .Children([| child :> Blob |])
 
 /// Left and right insets of the content box inside the border box.
 let private insets(handle: ElementHandle) : float * float =
@@ -37,8 +37,8 @@ let ``MetroHub mirrors section order and peek padding in RTL``() =
       (Container(
         Key = $"rtl-hub-body-{id}",
         Handle = bodies[id],
-        Width = Length.Pixels 200.0,
-        Height = Length.Pixels 100.0
+        Width = Length.Px 200.0,
+        Height = Length.Px 100.0
       )
       :> Blob))
 
@@ -60,12 +60,12 @@ let ``MetroHub mirrors section order and peek padding in RTL``() =
       directionRoot(
         (if rtl then Direction.RightToLeft else Direction.LeftToRight),
         Cell.Mount(
-          "hub",
           {
             MetroHub.defaults("Workspace", sections) with
                 SectionGap = 32.0
           },
-          fun () -> hubCell
+          Func<_>(fun () -> hubCell),
+          "hub"
         )
       ))
 
@@ -87,7 +87,7 @@ let ``MetroHub mirrors section order and peek padding in RTL``() =
 
   // RTL: source order right to left, gap kept, peek moves to the left.
   rtl <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   let rtlAx = bodies["a"].BorderBox.X
@@ -113,8 +113,8 @@ let ``MetroPanorama mirrors section order and viewport insets in RTL``() =
         (Container(
           Key = $"rtl-pano-body-{id}",
           Handle = bodies[id],
-          Width = Length.Pixels 240.0,
-          Height = Length.Pixels 100.0
+          Width = Length.Px 240.0,
+          Height = Length.Px 100.0
         )
         :> Blob)
     )
@@ -129,9 +129,9 @@ let ``MetroPanorama mirrors section order and viewport insets in RTL``() =
       directionRoot(
         (if rtl then Direction.RightToLeft else Direction.LeftToRight),
         Cell.Mount(
-          "panorama",
           MetroPanorama.defaults("Title", sections),
-          fun () -> panoCell
+          Func<_>(fun () -> panoCell),
+          "panorama"
         )
       ))
 
@@ -155,7 +155,7 @@ let ``MetroPanorama mirrors section order and viewport insets in RTL``() =
   // child cell stays opaque to its parent, so the background layer (keyed
   // `metro-panorama-bg`) is covered by code inspection, not by lookup.
   rtl <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   let rtlAx = bodies["a"].BorderBox.X
@@ -189,9 +189,9 @@ let ``MetroPivot keeps header structure and keyboard order in RTL``() =
       directionRoot(
         (if rtl then Direction.RightToLeft else Direction.LeftToRight),
         Cell.Mount(
-          "pivot",
           MetroPivot.defaults(items, "b"),
-          fun () -> pivotCell
+          Func<_>(fun () -> pivotCell),
+          "pivot"
         )
       ))
 
@@ -214,12 +214,11 @@ let ``MetroPivot keeps header structure and keyboard order in RTL``() =
       let tab = requireBlobByKey(viewTree, $"pivot-tab-{id}") :?> Button
       Assert.NotNull(tab.OnClick)
 
-      // Every header keeps the physical arrow and home/end bindings.
-      let keys = tab.KeyBindings |> Array.map(fun b -> b.Key)
-      Assert.Contains(Key.Left, keys)
-      Assert.Contains(Key.Right, keys)
-      Assert.Contains(Key.Home, keys)
-      Assert.Contains(Key.End, keys)
+      // Every header keeps the physical arrow and home/end keys.
+      Assert.NotNull(tab.OnKeyDown)
+
+      for key in [| Key.Left; Key.Right; Key.Home; Key.End |] do
+        pressKey(tab, key) |> ignore
 
     Assert.True((findBlobByKey(viewTree, "rtl-pivot-content-b")).IsSome)
 
@@ -229,7 +228,7 @@ let ``MetroPivot keeps header structure and keyboard order in RTL``() =
 
   // ... and unchanged under an RTL ancestor.
   rtl <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
   captureView()
   checkHeaders()
@@ -249,20 +248,23 @@ let ``MetroSemanticZoom mirrors the toggle to the end side in RTL``() =
   let root =
     CaptureCell.create(fun () ->
       Container(
-        Width = Length.Pixels 600.0,
-        Height = Length.Pixels 400.0,
+        Width = Length.Px 600.0,
+        Height = Length.Px 400.0,
         Direction =
           (if rtl then Direction.RightToLeft else Direction.LeftToRight)
       )
         .Children(
-          Cell.Mount(
-            "zoom",
-            {
-              MetroSemanticZoom.defaults zoomedOut with
-                  AccessibilityName = ValueSome(if rtl then "R" else "L")
-            },
-            fun () -> zoomCell
-          )
+          [|
+            Cell.Mount(
+              {
+                MetroSemanticZoom.defaults zoomedOut with
+                    AccessibilityName = ValueSome(if rtl then "R" else "L")
+              },
+              Func<_>(fun () -> zoomCell),
+              "zoom"
+            )
+            :> Blob
+          |]
         ))
 
   let window = Window(Root = root)
@@ -291,16 +293,19 @@ let ``MetroSemanticZoom mirrors the toggle to the end side in RTL``() =
     let freshRoot =
       CaptureCell.create(fun () ->
         Container(
-          Width = Length.Pixels 600.0,
-          Height = Length.Pixels 400.0,
+          Width = Length.Px 600.0,
+          Height = Length.Px 400.0,
           Direction = direction
         )
           .Children(
-            Cell.Mount(
-              "zoom-fresh",
-              MetroSemanticZoom.defaults false,
-              fun () -> freshCell
-            )
+            [|
+              Cell.Mount(
+                MetroSemanticZoom.defaults false,
+                Func<_>(fun () -> freshCell),
+                "zoom-fresh"
+              )
+              :> Blob
+            |]
           ))
 
     let freshWindow = Window(Root = freshRoot)
@@ -326,8 +331,8 @@ let ``MetroWrapPanel mirrors item order in RTL``() =
       (Container(
         Key = $"rtl-wrap-{i}",
         Handle = handles[i],
-        Width = Length.Pixels 100.0,
-        Height = Length.Pixels 50.0
+        Width = Length.Px 100.0,
+        Height = Length.Px 50.0
       )
       :> Blob)
   |]
@@ -355,7 +360,7 @@ let ``MetroWrapPanel mirrors item order in RTL``() =
   Assert.Equal(200.0, xs[2], 1)
 
   rtl <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   let rtlXs = handles |> Array.map(fun h -> h.BorderBox.X)
@@ -390,7 +395,7 @@ let ``MetroPersonPicture keeps the presence badge in LTR and RTL``() =
   )
 
   rtl <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   Assert.True(
@@ -424,9 +429,9 @@ let ``MetroTabView builds its strip and panel in RTL``() =
       directionRoot(
         (if rtl then Direction.RightToLeft else Direction.LeftToRight),
         Cell.Mount(
-          "tabview",
           MetroTabView.defaults(items, "queue"),
-          fun () -> tabCell
+          Func<_>(fun () -> tabCell),
+          "tabview"
         )
       ))
 
@@ -448,7 +453,7 @@ let ``MetroTabView builds its strip and panel in RTL``() =
   checkTree()
 
   rtl <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
   readView()
   checkTree()

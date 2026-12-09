@@ -3,7 +3,6 @@ namespace FunGoo.Metro
 open System
 open System.Collections.Generic
 open Goo
-open Goo.Widgets.Icons
 open FunGoo.Children
 
 [<Struct>]
@@ -61,12 +60,12 @@ module MetroTileMetrics =
 module TileInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let zeroBorder = Edges(Length.Pixels 0.0)
-  let hcBorder = Edges(Length.Pixels 2.0)
+  let zeroRadius = Length.Px 0.0
+  let zeroBorder = Edges(Length.Px 0.0)
+  let hcBorder = Edges(Length.Px 2.0)
   let transparentBorder = Edges<Color>(Color.Transparent)
   let zeroPoint = Point(X = 0.0, Y = 0.0)
-  let pressScaleTransform = PanelTransform(Scale = 0.97)
+  let pressScaleTransform = Transform(Scale = 0.97)
 
   let resolveCellSize(cellSize: float) : float =
     if Double.IsFinite cellSize && cellSize > 0.0 then
@@ -290,8 +289,7 @@ module MetroIconicTile =
     let iconName = if isNull props.IconName then "apps" else props.IconName
     let iconSize = TileInternals.iconSizeFor props.Size
 
-    let icon =
-      MaterialIcons.Create(iconName, iconSize, Nullable accent.OnAccent)
+    let icon = MetroIcons.Create(iconName, iconSize, accent.OnAccent)
 
     let hoverBg = if theme.IsDark then accent.Light else accent.Dark
     let hoverStyle = Style(BackgroundColor = hoverBg)
@@ -308,9 +306,9 @@ module MetroIconicTile =
 
     let focusStyle =
       Style(
-        OutlineWidth = Length.Pixels 2.0,
+        OutlineWidth = Length.Px 2.0,
         OutlineColor = p.Foreground,
-        OutlineOffset = Length.Pixels 2.0
+        OutlineOffset = Length.Px 2.0
       )
 
     let borderWidth =
@@ -342,9 +340,9 @@ module MetroIconicTile =
         AlignItems = AlignItems.Center,
         JustifyContent = JustifyContent.Center,
         FlexGrow = 1.0,
-        Gap = Length.Pixels 10.0
+        Gap = Length.Px 10.0
       )
-        .Children(icon)
+        .Children([| icon :> Blob |])
 
     props.Count
     |> ValueOption.iter(fun count ->
@@ -355,7 +353,7 @@ module MetroIconicTile =
           Content = string count,
           Color = accent.OnAccent,
           FontFamily = theme.FontFamily,
-          FontSize = Length.Pixels(countSize * theme.TextScaleFactor),
+          FontSize = Length.Px(countSize * theme.TextScaleFactor),
           FontWeight = 300.0,
           TextWrap = TextWrap.NoWrap
         )
@@ -363,13 +361,13 @@ module MetroIconicTile =
 
     let tileBtn =
       Button(
-        Width = Length.Pixels w,
-        Height = Length.Pixels h,
+        Width = Length.Px w,
+        Height = Length.Px h,
         FlexDirection = FlexDirection.Column,
         JustifyContent = JustifyContent.SpaceBetween,
         AlignItems = AlignItems.Stretch,
         FlexShrink = 0.0,
-        Padding = Edges(Length.Pixels pad),
+        Padding = Edges(Length.Px pad),
         BorderRadius = TileInternals.zeroRadius,
         BoxShadows = TileInternals.emptyShadows,
         BorderWidth = borderWidth,
@@ -392,13 +390,16 @@ module MetroIconicTile =
       )
 
     if not props.Disabled then
-      let clickAction = Action(onClick)
-      tileBtn.OnClick <- clickAction
+      let clickAction = onClick
+      tileBtn.OnClick <- Callback(clickAction)
 
-      tileBtn.KeyBindings <- [|
-        KeyBinding(Key.Enter, KeyModifiers.None, clickAction)
-        KeyBinding(Key.Space, KeyModifiers.None, clickAction)
-      |]
+      tileBtn.OnKeyDown <-
+        fun e ->
+          if e.Key = Key.Enter || e.Key = Key.Space then
+            clickAction()
+            true
+          else
+            false
 
     tileBtn.Add(centerRow)
 
@@ -409,7 +410,7 @@ module MetroIconicTile =
           Color = accent.OnAccent,
           FontFamily = theme.FontFamily,
           FontSize =
-            Length.Pixels(
+            Length.Px(
               MetroTypography.size MetroTextRole.Caption * theme.TextScaleFactor
             ),
           FontWeight = 400.0,
@@ -468,6 +469,24 @@ type MetroLiveTileInput = {
   Animation: MetroAnimation
 }
 
+module TileConverters =
+
+  let floatConverter =
+    MotionConverter<float>(
+      1,
+      (fun value arr -> arr[0] <- value),
+      fun arr -> arr[0]
+    )
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      (fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      fun arr -> Point(X = arr[0], Y = arr[1])
+    )
+
 [<AbstractClass>]
 type MetroLiveTileCell() =
   inherit Cell<MetroLiveTileInput>()
@@ -482,13 +501,30 @@ type MetroLiveTileCell() =
 
   // Gives a click of the host to the host cell, as a Goo.Widgets control
   // does. The owner rule then rebuilds the host cell.
-  member this.Raise(callback: Action) = this.InvokeInputCallback(callback)
+  member this.Raise(callback: unit -> unit) = callback()
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), TileConverters.floatConverter)
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), TileConverters.pointConverter)
+
+  member this.AnimateTilt(onChange: Point -> unit) : Anim<Point> =
+    this.Animate(
+      TileInternals.zeroPoint,
+      (onChange),
+      TileConverters.pointConverter
+    )
+
+  member this.RebuildCell() = this.Rebuild()
+
+  member internal this.CellLifetime: Threading.CancellationToken = this.Lifetime
 
   // Runs an action again and again on the window timer of this cell. `Every`
   // is a protected member of the cell, and F# does not permit a call to it
   // from a function outside the type.
   member internal this.ScheduleEvery
-    (intervalMs: float, action: Action)
+    (intervalMs: float, action: unit -> unit)
     : WindowTimer =
     this.Every(intervalMs, action)
 
@@ -529,16 +565,15 @@ module MetroLiveTile =
     State: LiveTileState
     Tilt: TiltEngine
     /// Gives one click to the host cell.
-    Click: Action
-    /// The bindings of the Enter key and of the Space key. `create` makes
-    /// them once.
-    Keys: KeyBinding array
+    Click: unit -> unit
+    /// The Enter and Space key handler. `create` makes it once.
+    Keys: KeyEvent -> bool
   }
 
   /// The host window with the handler of its preferences.
   type HostAttachment = {
     Host: Window voption
-    Handler: Action<PlatformPreferences>
+    Handler: PlatformPreferences -> unit
   }
 
   let emptyInput: MetroLiveTileInput = {
@@ -645,7 +680,7 @@ module MetroLiveTile =
       stopTimer state
       state.ActiveIntervalMs <- interval
 
-      let advance = Action(fun () -> advanceFace ctx)
+      let advance = fun () -> advanceFace ctx
       state.Timer <- ValueSome(cell.ScheduleEvery(interval, advance))
 
   /// Keeps the index of the face inside the new faces, then syncs the timer.
@@ -680,7 +715,7 @@ module MetroLiveTile =
 
   /// Unsubscribes the handler, stops the timer, and puts the face at rest.
   let unmount
-    (ctx: LiveTileContext, handler: Action<PlatformPreferences>)
+    (ctx: LiveTileContext, handler: PlatformPreferences -> unit)
     : unit =
     let state = ctx.State
     state.IsMounted <- false
@@ -729,9 +764,9 @@ module MetroLiveTile =
 
     let focusStyle =
       Style(
-        OutlineWidth = Length.Pixels 2.0,
+        OutlineWidth = Length.Px 2.0,
         OutlineColor = p.Foreground,
-        OutlineOffset = Length.Pixels 2.0
+        OutlineOffset = Length.Px 2.0
       )
 
     let borderWidth =
@@ -761,17 +796,18 @@ module MetroLiveTile =
         AlignItems = AlignItems.Stretch,
         FlexGrow = 1.0,
         Width = Length.Percent 100.0,
-        Height = Length.Percent 100.0,
-        TranslateAnim = state.Translate,
-        OpacityAnim = state.Opacity
+        Height = Length.Percent 100.0
       )
+
+    faceContainer.Animated <-
+      AnimatedStyle(Translate = state.Translate, Opacity = state.Opacity)
 
     faceOpt
     |> ValueOption.iter(fun face ->
       let bodyGroup =
         Container(
           FlexDirection = FlexDirection.Column,
-          Gap = Length.Pixels 4.0,
+          Gap = Length.Px 4.0,
           FlexGrow = 1.0
         )
 
@@ -782,7 +818,7 @@ module MetroLiveTile =
             Content = metric,
             Color = accent.OnAccent,
             FontFamily = theme.FontFamily,
-            FontSize = Length.Pixels(34.0 * theme.TextScaleFactor),
+            FontSize = Length.Px(34.0 * theme.TextScaleFactor),
             FontWeight = 300.0,
             LineHeight = 1.05,
             TextWrap = TextWrap.NoWrap,
@@ -797,7 +833,7 @@ module MetroLiveTile =
             Content = subtitle,
             Color = accent.OnAccent,
             FontFamily = theme.FontFamily,
-            FontSize = Length.Pixels(13.0 * theme.TextScaleFactor),
+            FontSize = Length.Px(13.0 * theme.TextScaleFactor),
             FontWeight = 400.0,
             TextMaxLines = 2,
             TextTrimming = TextTrimming.Ellipsis
@@ -813,7 +849,7 @@ module MetroLiveTile =
             Color = accent.OnAccent,
             FontFamily = theme.FontFamily,
             FontSize =
-              Length.Pixels(
+              Length.Px(
                 MetroTypography.size MetroTextRole.Caption
                 * theme.TextScaleFactor
               ),
@@ -825,12 +861,12 @@ module MetroLiveTile =
 
     let tileBtn =
       Button(
-        Width = Length.Pixels w,
-        Height = Length.Pixels h,
+        Width = Length.Px w,
+        Height = Length.Px h,
         FlexDirection = FlexDirection.Column,
         AlignItems = AlignItems.Stretch,
         FlexShrink = 0.0,
-        Padding = Edges(Length.Pixels 12.0),
+        Padding = Edges(Length.Px 12.0),
         BorderRadius = TileInternals.zeroRadius,
         BoxShadows = TileInternals.emptyShadows,
         BorderWidth = borderWidth,
@@ -853,11 +889,11 @@ module MetroLiveTile =
       )
 
     if not input.Disabled then
-      tileBtn.OnClick <- ctx.Click
-      tileBtn.KeyBindings <- ctx.Keys
+      tileBtn.OnClick <- Callback(ctx.Click)
+      tileBtn.OnKeyDown <- ctx.Keys
 
     TiltEngine.applyToBlob(ctx.Tilt, tileBtn)
-    tileBtn.Children(faceContainer)
+    tileBtn.Children([| faceContainer :> Blob |])
 
   /// Reads the theme, stops the cycle and the animations under reduced
   /// motion, then builds the tree.
@@ -899,13 +935,13 @@ module MetroLiveTile =
 
   /// The window of a cell with the handler of its preferences.
   let attachmentOf
-    (host: Window, handler: Action<PlatformPreferences>)
+    (host: Window, handler: PlatformPreferences -> unit)
     : HostAttachment = {
     Host = (if isNull host then ValueNone else ValueSome host)
     Handler = handler
   }
 
-  let private createWithEffect
+  let createWithEffect
     (effect: ShaderEffect voption, onClick: unit -> unit)
     : MetroLiveTileCell =
     let state = initialState()
@@ -913,18 +949,20 @@ module MetroLiveTile =
 
     // The slot of the cell: the click delegate is made before the cell exists.
     let mutable self: MetroLiveTileCell voption = ValueNone
-    let onClickAction = Action(onClick)
+    let onClickAction = onClick
 
     // One delegate for the life of the cell. It gives each click to the host
     // cell, so the owner rule rebuilds the host.
     let click =
-      Action(fun () ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onClickAction)))
+      fun () -> self |> ValueOption.iter(fun cell -> cell.Raise(onClickAction))
 
-    let keys = [|
-      KeyBinding(Key.Enter, KeyModifiers.None, click)
-      KeyBinding(Key.Space, KeyModifiers.None, click)
-    |]
+    let keys: KeyEvent -> bool =
+      fun e ->
+        if e.Key = Key.Enter || e.Key = Key.Space then
+          click()
+          true
+        else
+          false
 
     let context: LiveTileContext = {
       State = state
@@ -935,9 +973,9 @@ module MetroLiveTile =
 
     // One delegate for the life of the cell. The host window subscribes to it.
     let onPreferencesChanged =
-      Action<PlatformPreferences>(fun _ ->
+      fun _ ->
         self
-        |> ValueOption.iter(fun cell -> syncTimer(cell, context, state.Input)))
+        |> ValueOption.iter(fun cell -> syncTimer(cell, context, state.Input))
 
     let cell = {
       new MetroLiveTileCell() with
@@ -948,21 +986,39 @@ module MetroLiveTile =
 
         override _.Builds = state.Builds
 
-        override this.Mounted() =
-          mounted(this, context, attachmentOf(this.Host, onPreferencesChanged))
+        override this.PropsChanged(_previous) =
+          if not state.IsMounted then
+            mounted(
+              this,
+              context,
+              attachmentOf(this.Host, onPreferencesChanged)
+            )
 
-        override this.InputChanged(input) = inputChanged(this, context, input)
+            this.CellLifetime.Register(
+              (fun () -> unmount(context, onPreferencesChanged))
+            )
+            |> ignore
 
-        override _.Unmounting() = unmount(context, onPreferencesChanged)
+          let input = this.Props
+          inputChanged(this, context, input)
 
-        override this.Build(input) : Blob =
+        override this.Build() : Blob =
+          let input = this.Props
           build(context, input, reducedMotionOf this.Host)
     }
 
     // The cell exists now: Goo ties each animation to it.
-    state.Translate <- cell.AnimateValue(TileInternals.zeroPoint)
-    state.Opacity <- cell.AnimateValue(1.0)
-    TiltEngine.attach(tilt, cell)
+    state.Translate <- cell.AnimatePoint(TileInternals.zeroPoint)
+    state.Opacity <- cell.AnimateFloat(1.0)
+
+    TiltEngine.attach(
+      tilt,
+      cell.AnimateFloat,
+      cell.AnimatePoint,
+      cell.AnimateTilt,
+      cell.RebuildCell
+    )
+
     self <- ValueSome cell
     cell
 
@@ -995,7 +1051,11 @@ type MetroLiveTile =
           Animation = ValueOption.defaultValue MetroAnimation.Default animation
     }
 
-    Cell.Mount(key, props, fun () -> MetroLiveTile.create(onClick))
+    Cell.Mount<MetroLiveTileInput, MetroLiveTileCell>(
+      props,
+      factory = (fun () -> MetroLiveTile.create(onClick)),
+      key = key
+    )
 
 /// Arguments for rendering one tile face.
 type FaceRenderArgs = {
@@ -1006,7 +1066,7 @@ type FaceRenderArgs = {
 }
 
 /// Adds the metric, subtitle, and title of one face to its container.
-module private TileFaceContent =
+module TileFaceContent =
 
   let render(args: FaceRenderArgs) : unit =
     let face = args.Face
@@ -1016,7 +1076,7 @@ module private TileFaceContent =
     let bodyGroup =
       Container(
         FlexDirection = FlexDirection.Column,
-        Gap = Length.Pixels 4.0,
+        Gap = Length.Px 4.0,
         FlexGrow = 1.0
       )
 
@@ -1027,7 +1087,7 @@ module private TileFaceContent =
           Content = metric,
           Color = accent.OnAccent,
           FontFamily = theme.FontFamily,
-          FontSize = Length.Pixels(34.0 * theme.TextScaleFactor),
+          FontSize = Length.Px(34.0 * theme.TextScaleFactor),
           FontWeight = 300.0,
           LineHeight = 1.05,
           TextWrap = TextWrap.NoWrap,
@@ -1042,7 +1102,7 @@ module private TileFaceContent =
           Content = subtitle,
           Color = accent.OnAccent,
           FontFamily = theme.FontFamily,
-          FontSize = Length.Pixels(13.0 * theme.TextScaleFactor),
+          FontSize = Length.Px(13.0 * theme.TextScaleFactor),
           FontWeight = 400.0,
           TextMaxLines = 2,
           TextTrimming = TextTrimming.Ellipsis
@@ -1060,7 +1120,7 @@ module private TileFaceContent =
           Color = accent.OnAccent,
           FontFamily = theme.FontFamily,
           FontSize =
-            Length.Pixels(
+            Length.Px(
               MetroTypography.size MetroTextRole.Caption * theme.TextScaleFactor
             ),
           FontWeight = 400.0,
@@ -1095,13 +1155,30 @@ type MetroCycleTileCell() =
 
   // Gives a click of the host to the host cell, as a Goo.Widgets control
   // does. The owner rule then rebuilds the host cell.
-  member this.Raise(callback: Action) = this.InvokeInputCallback(callback)
+  member this.Raise(callback: unit -> unit) = callback()
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), TileConverters.floatConverter)
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), TileConverters.pointConverter)
+
+  member this.AnimateTilt(onChange: Point -> unit) : Anim<Point> =
+    this.Animate(
+      TileInternals.zeroPoint,
+      (onChange),
+      TileConverters.pointConverter
+    )
+
+  member this.RebuildCell() = this.Rebuild()
+
+  member internal this.CellLifetime: Threading.CancellationToken = this.Lifetime
 
   // Runs an action again and again on the window timer of this cell. `Every`
   // is a protected member of the cell, and F# does not permit a call to it
   // from a function outside the type.
   member internal this.ScheduleEvery
-    (intervalMs: float, action: Action)
+    (intervalMs: float, action: unit -> unit)
     : WindowTimer =
     this.Every(intervalMs, action)
 
@@ -1131,16 +1208,15 @@ module MetroCycleTile =
     State: CycleTileState
     Tilt: TiltEngine
     /// Gives one click to the host cell.
-    Click: Action
-    /// The bindings of the Enter key and of the Space key. `create` makes
-    /// them once.
-    Keys: KeyBinding array
+    Click: unit -> unit
+    /// The Enter and Space key handler. `create` makes it once.
+    Keys: KeyEvent -> bool
   }
 
   /// The host window with the handler of its preferences.
   type HostAttachment = {
     Host: Window voption
-    Handler: Action<PlatformPreferences>
+    Handler: PlatformPreferences -> unit
   }
 
   let emptyInput: MetroCycleTileInput = {
@@ -1257,7 +1333,7 @@ module MetroCycleTile =
       stopTimer state
       state.ActiveIntervalMs <- interval
 
-      let advance = Action(fun () -> advanceFace ctx)
+      let advance = fun () -> advanceFace ctx
       state.Timer <- ValueSome(cell.ScheduleEvery(interval, advance))
 
   /// Keeps the index of the face inside the new faces, then syncs the timer.
@@ -1290,7 +1366,7 @@ module MetroCycleTile =
 
   /// Unsubscribes the handler, stops the timer, and puts the face at rest.
   let unmount
-    (ctx: CycleTileContext, handler: Action<PlatformPreferences>)
+    (ctx: CycleTileContext, handler: PlatformPreferences -> unit)
     : unit =
     let state = ctx.State
     state.IsMounted <- false
@@ -1342,9 +1418,9 @@ module MetroCycleTile =
 
     let focusStyle =
       Style(
-        OutlineWidth = Length.Pixels 2.0,
+        OutlineWidth = Length.Px 2.0,
         OutlineColor = p.Foreground,
-        OutlineOffset = Length.Pixels 2.0
+        OutlineOffset = Length.Px 2.0
       )
 
     let borderWidth =
@@ -1372,10 +1448,11 @@ module MetroCycleTile =
         AlignItems = AlignItems.Stretch,
         FlexGrow = 1.0,
         Width = Length.Percent 100.0,
-        Height = Length.Percent 100.0,
-        TranslateAnim = state.Translate,
-        OpacityAnim = state.Opacity
+        Height = Length.Percent 100.0
       )
+
+    faceContainer.Animated <-
+      AnimatedStyle(Translate = state.Translate, Opacity = state.Opacity)
 
     faceOpt
     |> ValueOption.iter(fun face ->
@@ -1388,12 +1465,12 @@ module MetroCycleTile =
 
     let tileBtn =
       Button(
-        Width = Length.Pixels w,
-        Height = Length.Pixels h,
+        Width = Length.Px w,
+        Height = Length.Px h,
         FlexDirection = FlexDirection.Column,
         AlignItems = AlignItems.Stretch,
         FlexShrink = 0.0,
-        Padding = Edges(Length.Pixels 12.0),
+        Padding = Edges(Length.Px 12.0),
         BorderRadius = TileInternals.zeroRadius,
         BoxShadows = TileInternals.emptyShadows,
         BorderWidth = borderWidth,
@@ -1416,11 +1493,11 @@ module MetroCycleTile =
       )
 
     if not input.Disabled then
-      tileBtn.OnClick <- ctx.Click
-      tileBtn.KeyBindings <- ctx.Keys
+      tileBtn.OnClick <- Callback(ctx.Click)
+      tileBtn.OnKeyDown <- ctx.Keys
 
     TiltEngine.applyToBlob(ctx.Tilt, tileBtn)
-    tileBtn.Children(faceContainer)
+    tileBtn.Children([| faceContainer :> Blob |])
 
   /// Reads the theme, stops the cycle and the animations under reduced
   /// motion, then builds the tree.
@@ -1465,13 +1542,13 @@ module MetroCycleTile =
 
   /// The window of a cell with the handler of its preferences.
   let attachmentOf
-    (host: Window, handler: Action<PlatformPreferences>)
+    (host: Window, handler: PlatformPreferences -> unit)
     : HostAttachment = {
     Host = (if isNull host then ValueNone else ValueSome host)
     Handler = handler
   }
 
-  let private createWithEffect
+  let createWithEffect
     (effect: ShaderEffect voption, onClick: unit -> unit)
     : MetroCycleTileCell =
     let state = initialState()
@@ -1479,18 +1556,20 @@ module MetroCycleTile =
 
     // The slot of the cell: the click delegate is made before the cell exists.
     let mutable self: MetroCycleTileCell voption = ValueNone
-    let onClickAction = Action(onClick)
+    let onClickAction = onClick
 
     // One delegate for the life of the cell. It gives each click to the host
     // cell, so the owner rule rebuilds the host.
     let click =
-      Action(fun () ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onClickAction)))
+      fun () -> self |> ValueOption.iter(fun cell -> cell.Raise(onClickAction))
 
-    let keys = [|
-      KeyBinding(Key.Enter, KeyModifiers.None, click)
-      KeyBinding(Key.Space, KeyModifiers.None, click)
-    |]
+    let keys: KeyEvent -> bool =
+      fun e ->
+        if e.Key = Key.Enter || e.Key = Key.Space then
+          click()
+          true
+        else
+          false
 
     let context: CycleTileContext = {
       State = state
@@ -1501,9 +1580,9 @@ module MetroCycleTile =
 
     // One delegate for the life of the cell. The host window subscribes to it.
     let onPreferencesChanged =
-      Action<PlatformPreferences>(fun _ ->
+      fun _ ->
         self
-        |> ValueOption.iter(fun cell -> syncTimer(cell, context, state.Input)))
+        |> ValueOption.iter(fun cell -> syncTimer(cell, context, state.Input))
 
     let cell = {
       new MetroCycleTileCell() with
@@ -1514,21 +1593,39 @@ module MetroCycleTile =
 
         override _.Builds = state.Builds
 
-        override this.Mounted() =
-          mounted(this, context, attachmentOf(this.Host, onPreferencesChanged))
+        override this.PropsChanged(_previous) =
+          if not state.IsMounted then
+            mounted(
+              this,
+              context,
+              attachmentOf(this.Host, onPreferencesChanged)
+            )
 
-        override this.InputChanged(input) = inputChanged(this, context, input)
+            this.CellLifetime.Register(
+              (fun () -> unmount(context, onPreferencesChanged))
+            )
+            |> ignore
 
-        override _.Unmounting() = unmount(context, onPreferencesChanged)
+          let input = this.Props
+          inputChanged(this, context, input)
 
-        override this.Build(input) : Blob =
+        override this.Build() : Blob =
+          let input = this.Props
           build(context, input, reducedMotionOf this.Host)
     }
 
     // The cell exists now: Goo ties each animation to it.
-    state.Translate <- cell.AnimateValue(TileInternals.zeroPoint)
-    state.Opacity <- cell.AnimateValue(1.0)
-    TiltEngine.attach(tilt, cell)
+    state.Translate <- cell.AnimatePoint(TileInternals.zeroPoint)
+    state.Opacity <- cell.AnimateFloat(1.0)
+
+    TiltEngine.attach(
+      tilt,
+      cell.AnimateFloat,
+      cell.AnimatePoint,
+      cell.AnimateTilt,
+      cell.RebuildCell
+    )
+
     self <- ValueSome cell
     cell
 
@@ -1562,7 +1659,11 @@ type MetroCycleTile =
           Animation = ValueOption.defaultValue MetroAnimation.Default animation
     }
 
-    Cell.Mount(key, props, fun () -> MetroCycleTile.create(onClick))
+    Cell.Mount<MetroCycleTileInput, MetroCycleTileCell>(
+      props,
+      factory = (fun () -> MetroCycleTile.create(onClick)),
+      key = key
+    )
 
 [<Struct; NoComparison>]
 type MetroFlipTileInput = {
@@ -1590,7 +1691,24 @@ type MetroFlipTileCell() =
 
   // Gives a click of the host to the host cell, as a Goo.Widgets control
   // does. The owner rule then rebuilds the host cell.
-  member this.Raise(callback: Action) = this.InvokeInputCallback(callback)
+  member this.Raise(callback: unit -> unit) = callback()
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), TileConverters.floatConverter)
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), TileConverters.pointConverter)
+
+  member this.AnimateTilt(onChange: Point -> unit) : Anim<Point> =
+    this.Animate(
+      TileInternals.zeroPoint,
+      (onChange),
+      TileConverters.pointConverter
+    )
+
+  member this.RebuildCell() = this.Rebuild()
+
+  member internal this.CellLifetime: Threading.CancellationToken = this.Lifetime
 
 
 
@@ -1607,7 +1725,7 @@ module MetroFlipTile =
     mutable FlipTarget: bool
     mutable FlipShrinking: bool
     mutable FlipSubscribed: bool
-    mutable FlipHandler: Action<MotionCompletionReason>
+    mutable FlipHandler: MotionCompletionReason -> unit
     mutable IsMounted: bool
     mutable LastReducedMotion: bool
     mutable ScopedReducedMotion: bool
@@ -1624,16 +1742,15 @@ module MetroFlipTile =
     State: FlipTileState
     Tilt: TiltEngine
     /// Gives one click to the host cell.
-    Click: Action
-    /// The bindings of the Enter key and of the Space key. `create` makes
-    /// them once.
-    Keys: KeyBinding array
+    Click: unit -> unit
+    /// The Enter and Space key handler. `create` makes it once.
+    Keys: KeyEvent -> bool
   }
 
   /// The host window with the handler of its preferences.
   type HostAttachment = {
     Host: Window voption
-    Handler: Action<PlatformPreferences>
+    Handler: PlatformPreferences -> unit
   }
 
   let emptyFace: MetroLiveTileFace = {
@@ -1678,7 +1795,7 @@ module MetroFlipTile =
     FlipTarget = false
     FlipShrinking = false
     FlipSubscribed = false
-    FlipHandler = Unchecked.defaultof<Action<MotionCompletionReason>>
+    FlipHandler = Unchecked.defaultof<MotionCompletionReason -> unit>
     IsMounted = false
     LastReducedMotion = false
     ScopedReducedMotion = false
@@ -1754,7 +1871,7 @@ module MetroFlipTile =
   // Unsubscribes the handlers, drops a pending flip, and puts the face at
   // rest.
   let unmount
-    (ctx: FlipTileContext, handler: Action<PlatformPreferences>)
+    (ctx: FlipTileContext, handler: PlatformPreferences -> unit)
     : unit =
     let state = ctx.State
     state.IsMounted <- false
@@ -1819,9 +1936,9 @@ module MetroFlipTile =
 
     let focusStyle =
       Style(
-        OutlineWidth = Length.Pixels 2.0,
+        OutlineWidth = Length.Px 2.0,
         OutlineColor = p.Foreground,
-        OutlineOffset = Length.Pixels 2.0
+        OutlineOffset = Length.Px 2.0
       )
 
     let borderWidth =
@@ -1846,9 +1963,10 @@ module MetroFlipTile =
         AlignItems = AlignItems.Stretch,
         FlexGrow = 1.0,
         Width = Length.Percent 100.0,
-        Height = Length.Percent 100.0,
-        ScaleAnim = state.Scale
+        Height = Length.Percent 100.0
       )
+
+    faceContainer.Animated <- AnimatedStyle(Scale = state.Scale)
 
     TileFaceContent.render {
       FaceContainer = faceContainer
@@ -1859,12 +1977,12 @@ module MetroFlipTile =
 
     let tileBtn =
       Button(
-        Width = Length.Pixels w,
-        Height = Length.Pixels h,
+        Width = Length.Px w,
+        Height = Length.Px h,
         FlexDirection = FlexDirection.Column,
         AlignItems = AlignItems.Stretch,
         FlexShrink = 0.0,
-        Padding = Edges(Length.Pixels 12.0),
+        Padding = Edges(Length.Px 12.0),
         BorderRadius = TileInternals.zeroRadius,
         BoxShadows = TileInternals.emptyShadows,
         BorderWidth = borderWidth,
@@ -1887,11 +2005,11 @@ module MetroFlipTile =
       )
 
     if not input.Disabled then
-      tileBtn.OnClick <- ctx.Click
-      tileBtn.KeyBindings <- ctx.Keys
+      tileBtn.OnClick <- Callback(ctx.Click)
+      tileBtn.OnKeyDown <- ctx.Keys
 
     TiltEngine.applyToBlob(ctx.Tilt, tileBtn)
-    tileBtn.Children(faceContainer)
+    tileBtn.Children([| faceContainer :> Blob |])
 
   // Reads the theme, starts a flip for a changed `Flipped` value, rests the
   // face under reduced motion, then builds the tree.
@@ -1938,13 +2056,13 @@ module MetroFlipTile =
 
   /// The window of a cell with the handler of its preferences.
   let attachmentOf
-    (host: Window, handler: Action<PlatformPreferences>)
+    (host: Window, handler: PlatformPreferences -> unit)
     : HostAttachment = {
     Host = (if isNull host then ValueNone else ValueSome host)
     Handler = handler
   }
 
-  let private createWithEffect
+  let createWithEffect
     (effect: ShaderEffect voption, onClick: unit -> unit)
     : MetroFlipTileCell =
     let state = initialState()
@@ -1952,14 +2070,14 @@ module MetroFlipTile =
 
     // The slot of the cell: the click delegate is made before the cell exists.
     let mutable self: MetroFlipTileCell voption = ValueNone
-    let onClickAction = Action(onClick)
+    let onClickAction = onClick
 
     // One delegate for the life of the cell. It flips the tile, then gives
     // each click to the host cell, so the owner rule rebuilds the host. The
     // tile owns the click callback, so Goo rebuilds the tile as well. A
     // click during the shrink reverses the pending target and restarts.
     let click =
-      Action(fun () ->
+      fun () ->
         self
         |> ValueOption.iter(fun cell ->
           let target =
@@ -1969,12 +2087,15 @@ module MetroFlipTile =
               not state.Flipped
 
           requestFlip(state, target)
-          cell.Raise(onClickAction)))
+          cell.Raise(onClickAction))
 
-    let keys = [|
-      KeyBinding(Key.Enter, KeyModifiers.None, click)
-      KeyBinding(Key.Space, KeyModifiers.None, click)
-    |]
+    let keys: KeyEvent -> bool =
+      fun e ->
+        if e.Key = Key.Enter || e.Key = Key.Space then
+          click()
+          true
+        else
+          false
 
     let context: FlipTileContext = {
       State = state
@@ -1985,18 +2106,17 @@ module MetroFlipTile =
 
     // One delegate for the life of the cell. The host window subscribes to it.
     let onPreferencesChanged =
-      Action<PlatformPreferences>(fun _ ->
-        self |> ValueOption.iter(fun _ -> syncMotion context))
+      fun _ -> self |> ValueOption.iter(fun _ -> syncMotion context)
 
     // One handler for the life of the cell. The shrink completion swaps the
     // side and grows back; completions outside the shrink phase are ignored.
     let onFlipCompleted =
-      Action<MotionCompletionReason>(fun _ ->
+      fun _ ->
         if state.FlipShrinking then
           state.FlipShrinking <- false
           state.Flipped <- state.FlipTarget
           state.Scale.Play(0.0, 1.0, faceSpecOf state)
-          self |> ValueOption.iter(fun cell -> cell.Rebuild()))
+          self |> ValueOption.iter(fun cell -> cell.RebuildCell())
 
     let cell = {
       new MetroFlipTileCell() with
@@ -2004,25 +2124,39 @@ module MetroFlipTile =
         override _.View = view(context, state.Input, Metro.read())
         override _.Builds = state.Builds
 
-        override this.Mounted() =
-          mounted(context, attachmentOf(this.Host, onPreferencesChanged))
+        override this.PropsChanged(_previous) =
+          if not state.IsMounted then
+            mounted(context, attachmentOf(this.Host, onPreferencesChanged))
 
-        override _.InputChanged(input) = inputChanged(context, input)
+            this.CellLifetime.Register(
+              (fun () -> unmount(context, onPreferencesChanged))
+            )
+            |> ignore
 
-        override _.Unmounting() = unmount(context, onPreferencesChanged)
+          let input = this.Props
+          inputChanged(context, input)
 
-        override this.Build(input) : Blob =
+        override this.Build() : Blob =
+          let input = this.Props
           build(context, input, reducedMotionOf this.Host)
     }
 
     // The cell exists now: Goo ties each animation to it.
-    state.Translate <- cell.AnimateValue(TileInternals.zeroPoint)
-    state.Opacity <- cell.AnimateValue(1.0)
-    state.Scale <- cell.AnimateValue(1.0)
+    state.Translate <- cell.AnimatePoint(TileInternals.zeroPoint)
+    state.Opacity <- cell.AnimateFloat(1.0)
+    state.Scale <- cell.AnimateFloat(1.0)
     state.FlipHandler <- onFlipCompleted
     state.FlipSubscribed <- true
     state.Scale.add_Completed(onFlipCompleted)
-    TiltEngine.attach(tilt, cell)
+
+    TiltEngine.attach(
+      tilt,
+      cell.AnimateFloat,
+      cell.AnimatePoint,
+      cell.AnimateTilt,
+      cell.RebuildCell
+    )
+
     self <- ValueSome cell
     cell
 
@@ -2056,4 +2190,8 @@ type MetroFlipTile =
           Animation = ValueOption.defaultValue MetroAnimation.Default animation
     }
 
-    Cell.Mount(key, props, fun () -> MetroFlipTile.create(onClick))
+    Cell.Mount<MetroFlipTileInput, MetroFlipTileCell>(
+      props,
+      factory = (fun () -> MetroFlipTile.create(onClick)),
+      key = key
+    )

@@ -2,7 +2,6 @@ namespace FunGoo.Metro
 
 open System
 open Goo
-open Goo.Widgets.Icons
 open FunGoo.Children
 
 [<Struct; NoComparison>]
@@ -29,6 +28,17 @@ type MetroFlipViewEvent =
   | PointerUp of pointer: PointerEvent
   | PointerCanceled of pointer: PointerEvent
 
+module FlipConverters =
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      (fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      fun arr -> Point(X = arr[0], Y = arr[1])
+    )
+
 [<AbstractClass>]
 type MetroFlipViewCell() =
   inherit Cell<MetroFlipViewInput>()
@@ -45,23 +55,27 @@ type MetroFlipViewCell() =
 
   // Gives a navigation request of the host to the host cell, as a
   // Goo.Widgets control does. The owner rule then rebuilds the host cell.
-  member this.Raise(callback: Action<string>, value: string) =
-    this.InvokeInputCallback(callback, value)
+  member this.Raise(callback: string -> unit, value: string) = callback value
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), FlipConverters.pointConverter)
 
   // Runs an action once on the window timer of this cell. `After` is a
   // protected member of the cell, and F# does not permit a call to it from a
   // function outside the type.
-  member internal this.Schedule(delayMs: float, action: Action) : WindowTimer =
+  member internal this.Schedule
+    (delayMs: float, action: unit -> unit)
+    : WindowTimer =
     this.After(delayMs, action)
 
 module FlipInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let zeroBorder = Edges(Length.Pixels 0.0)
-  let hcBorder = Edges(Length.Pixels 2.0)
+  let zeroRadius = Length.Px 0.0
+  let zeroBorder = Edges(Length.Px 0.0)
+  let hcBorder = Edges(Length.Px 2.0)
   let transparentBorder = Edges<Color>(Color.Transparent)
-  let zeroPadding = Edges(Length.Pixels 0.0)
+  let zeroPadding = Edges(Length.Px 0.0)
   let zeroPoint = Point(X = 0.0, Y = 0.0)
 
   [<Literal>]
@@ -117,14 +131,13 @@ module FlipInternals =
       tryIndexOf(items, selectedId) |> ValueOption.defaultValue 0
 
   // The values of the cell that the tree reads for one build.
-  [<Struct; NoComparison>]
   type FlipViewState = {
     Input: MetroFlipViewInput
     ActiveIndex: int
     OutgoingId: string voption
     Direction: float
     TrackTranslate: Anim<Point>
-    ViewportHandle: ElementHandle
+    mutable ViewportHandle: ElementHandle
   }
 
   let buildView
@@ -148,9 +161,9 @@ module FlipInternals =
 
     let focusStyle =
       Style(
-        OutlineWidth = Length.Pixels 2.0,
+        OutlineWidth = Length.Px 2.0,
         OutlineColor = p.Foreground,
-        OutlineOffset = Length.Pixels 2.0
+        OutlineOffset = Length.Px 2.0
       )
 
     let hoverStyle = Style(BackgroundColor = p.Hover)
@@ -174,32 +187,47 @@ module FlipInternals =
 
     let stepBy(delta: int) = navigate(activeIndex + delta)
 
-    let keyBindings = [|
-      KeyBinding(Key.Left, KeyModifiers.None, fun () -> stepBy -1)
-      KeyBinding(Key.Right, KeyModifiers.None, fun () -> stepBy 1)
-      KeyBinding(Key.PageUp, KeyModifiers.None, fun () -> stepBy -1)
-      KeyBinding(Key.PageDown, KeyModifiers.None, fun () -> stepBy 1)
-      KeyBinding(Key.Home, KeyModifiers.None, fun () -> navigate 0)
-      KeyBinding(Key.End, KeyModifiers.None, fun () -> navigate(count - 1))
-    |]
+
+
+    let keyHandler =
+      fun (e: KeyEvent) ->
+        match e.Key with
+        | Key.Left
+        | Key.PageUp ->
+          stepBy -1
+          true
+        | Key.Right
+        | Key.PageDown ->
+          stepBy 1
+          true
+        | Key.Home ->
+          navigate 0
+          true
+        | Key.End ->
+          navigate(count - 1)
+          true
+        | _ -> false
 
     let panel(key: string, item: MetroFlipViewItem, isSelected: bool) : Blob =
-      Container(
-        Key = key,
-        FlexDirection = FlexDirection.Column,
-        Width = Length.Percent 100.0,
-        Height = Length.Percent 100.0,
-        FlexShrink = 0.0,
-        Overflow = Overflow.Hidden,
-        TranslateAnim = state.TrackTranslate,
-        Accessibility =
-          Accessibility(
-            Role = AccessibilityRole.ListItem,
-            Name = itemName item,
-            Selected = Nullable isSelected
-          )
-      )
-        .Children(renderItem item.Id)
+      let node =
+        Container(
+          Key = key,
+          FlexDirection = FlexDirection.Column,
+          Width = Length.Percent 100.0,
+          Height = Length.Percent 100.0,
+          FlexShrink = 0.0,
+          Overflow = Overflow.Hidden,
+          Accessibility =
+            Accessibility(
+              Role = AccessibilityRole.ListItem,
+              Name = itemName item,
+              Selected = Nullable isSelected
+            )
+        )
+          .Children([| renderItem item.Id |])
+
+      node.Animated <- AnimatedStyle(Translate = state.TrackTranslate)
+      node
 
     let outgoingItem =
       state.OutgoingId
@@ -210,25 +238,34 @@ module FlipInternals =
 
     let viewport =
       Container(
-        Handle = state.ViewportHandle,
         FlexDirection = FlexDirection.Row,
         FlexWrap = FlexWrap.NoWrap,
         AlignItems = AlignItems.Stretch,
         FlexGrow = 1.0,
         Width = Length.Percent 100.0,
         Overflow = Overflow.Hidden,
-        OnPointerDown = (fun e -> onEvent(MetroFlipViewEvent.PointerDown e)),
-        OnPointerMove = (fun e -> onEvent(MetroFlipViewEvent.PointerMoved e)),
-        OnPointerUp = (fun e -> onEvent(MetroFlipViewEvent.PointerUp e)),
-        OnPointerCancel =
-          (fun e -> onEvent(MetroFlipViewEvent.PointerCanceled e)),
         Accessibility =
           Accessibility(
             Role = AccessibilityRole.List,
             Name =
               (input.AccessibilityName |> ValueOption.defaultValue "Flip view")
+          ),
+        OnPointerDown =
+          Callback<PointerEvent>(
+            (fun e -> onEvent(MetroFlipViewEvent.PointerDown e))
+          ),
+        OnPointerMove = (fun e -> onEvent(MetroFlipViewEvent.PointerMoved e)),
+        OnPointerUp =
+          Callback<PointerEvent>(
+            (fun e -> onEvent(MetroFlipViewEvent.PointerUp e))
+          ),
+        OnPointerCancel =
+          Callback<PointerEvent>(
+            (fun e -> onEvent(MetroFlipViewEvent.PointerCanceled e))
           )
       )
+
+    viewport.Handle <- state.ViewportHandle
 
     // A forward slide keeps the outgoing panel first. A backward slide puts the
     // incoming panel first, so it starts one viewport to the left.
@@ -267,16 +304,16 @@ module FlipInternals =
 
         let iconColor = if enabled then p.Foreground else p.ForegroundDisabled
 
-        let icon = MaterialIcons.Create(iconName, 20.0, Nullable iconColor)
+        let icon = MetroIcons.Create(iconName, 20.0, iconColor)
 
         let button =
           Button(
             Key = key,
             Position = PositionType.Absolute,
             Top = Length.Percent 50.0,
-            Margin = Edges(Length.Pixels -20.0, Length.Pixels 0.0),
-            Width = Length.Pixels 40.0,
-            Height = Length.Pixels 40.0,
+            Margin = Edges(Length.Px -20.0, Length.Px 0.0),
+            Width = Length.Px 40.0,
+            Height = Length.Px 40.0,
             AlignItems = AlignItems.Center,
             JustifyContent = JustifyContent.Center,
             Padding = zeroPadding,
@@ -298,15 +335,15 @@ module FlipInternals =
             Accessibility =
               Accessibility(Role = AccessibilityRole.Button, Name = label)
           )
-            .Children(icon)
+            .Children([| icon :> Blob |])
 
         if isStart then
-          button.Start <- Length.Pixels 0.0
+          button.Start <- Length.Px 0.0
         else
-          button.End <- Length.Pixels 0.0
+          button.End <- Length.Px 0.0
 
         if enabled then
-          button.OnClick <- fun () -> navigate targetIdx
+          button.OnClick <- Callback(fun () -> navigate targetIdx)
 
         button
 
@@ -329,9 +366,9 @@ module FlipInternals =
         Container(
           Key = indicatorsKey,
           Position = PositionType.Absolute,
-          Bottom = Length.Pixels 12.0,
-          Start = Length.Pixels 0.0,
-          End = Length.Pixels 0.0,
+          Bottom = Length.Px 12.0,
+          Start = Length.Px 0.0,
+          End = Length.Px 0.0,
           FlexDirection = FlexDirection.Row,
           JustifyContent = JustifyContent.Center,
           AlignItems = AlignItems.Center,
@@ -350,9 +387,9 @@ module FlipInternals =
 
         let dot =
           Container(
-            Width = Length.Pixels size,
-            Height = Length.Pixels size,
-            BorderRadius = Length.Pixels(size * 0.5),
+            Width = Length.Px size,
+            Height = Length.Px size,
+            BorderRadius = Length.Px(size * 0.5),
             BackgroundColor = p.Foreground,
             Opacity = (if isActive || theme.HighContrast then 1.0 else 0.4)
           )
@@ -365,8 +402,8 @@ module FlipInternals =
         dots.Add(
           Button(
             Key = $"flip-indicator-{i}",
-            Width = Length.Pixels 24.0,
-            Height = Length.Pixels 24.0,
+            Width = Length.Px 24.0,
+            Height = Length.Px 24.0,
             AlignItems = AlignItems.Center,
             JustifyContent = JustifyContent.Center,
             Padding = zeroPadding,
@@ -382,7 +419,7 @@ module FlipInternals =
             Cursor = Cursor.Pointer,
             Focusable = true,
             TabStop = true,
-            OnClick = (fun () -> navigate i),
+            OnClick = Callback(fun () -> navigate i),
             Accessibility =
               Accessibility(
                 Role = AccessibilityRole.Tab,
@@ -390,19 +427,22 @@ module FlipInternals =
                 Selected = Nullable isActive
               )
           )
-            .Children(dot)
+            .Children([| dot :> Blob |])
         )
 
       viewport.Add(dots)
 
-    Container(
-      FlexDirection = FlexDirection.Column,
-      FlexGrow = 1.0,
-      Width = Length.Percent 100.0,
-      Overflow = Overflow.Hidden,
-      KeyBindings = keyBindings
-    )
-      .Children(viewport)
+    let root =
+      Container(
+        FlexDirection = FlexDirection.Column,
+        FlexGrow = 1.0,
+        Width = Length.Percent 100.0,
+        Overflow = Overflow.Hidden
+      )
+        .Children([| viewport :> Blob |])
+
+    root.OnKeyDown <- keyHandler
+    root
 
 [<RequireQualifiedAccess>]
 module MetroFlipView =
@@ -425,7 +465,7 @@ module MetroFlipView =
 
   /// State of a flip view cell. One mutable field per concern.
   type FlipState = {
-    ViewportHandle: ElementHandle
+    mutable ViewportHandle: ElementHandle
     mutable Input: MetroFlipViewInput
     mutable Theme: MetroTheme
     mutable LastSelectedId: string voption
@@ -446,7 +486,7 @@ module MetroFlipView =
   type FlipContext = {
     State: FlipState
     /// Gives one navigation request to the host cell.
-    Select: Action<string>
+    Select: string -> unit
     RenderItem: string -> Blob
   }
 
@@ -544,7 +584,7 @@ module MetroFlipView =
       let currentIdx = FlipInternals.indexOf(items, input.SelectedId)
 
       if targetIdx <> currentIdx then
-        ctx.Select.Invoke(items[targetIdx].Id)
+        ctx.Select(items[targetIdx].Id)
 
   let navigateBy(ctx: FlipContext, delta: int) : unit =
     let input = ctx.State.Input
@@ -604,8 +644,8 @@ module MetroFlipView =
     let timer =
       cell.Schedule(
         wait.DelayMs,
-        Action(fun () ->
-          let running = ctx.State.TrackTranslate.Running
+        (fun () ->
+          let running = ctx.State.TrackTranslate.IsRunning
 
           if running && wait.RemainingMs > FlipInternals.settlePollMs then
             scheduleSlideEnd(
@@ -711,15 +751,6 @@ module MetroFlipView =
 
   /// Cancels the slide timer and the pointer gesture, then puts the track
   /// at rest.
-  let unmount(state: FlipState) : unit =
-    cancelSlideTimer state
-    state.SwipeActive <- false
-    state.OutgoingId <- ValueNone
-    state.SlideDirection <- 1.0
-    state.LastSelectedId <- ValueNone
-    state.ScopedReducedMotion <- false
-    state.TrackTranslate.Snap(FlipInternals.zeroPoint)
-
   /// Reads the theme, ends a slide under reduced motion, then builds the
   /// tree.
   let build
@@ -746,12 +777,12 @@ module MetroFlipView =
     // The slot of the cell: the selection delegate is made before the cell
     // exists.
     let mutable self: MetroFlipViewCell voption = ValueNone
-    let onSelectAction = Action<string>(onSelect)
+    let onSelectAction = onSelect
 
     // One delegate for the life of the cell. It gives each navigation request
     // to the host cell, so the owner rule rebuilds the host.
     let select =
-      Action<string>(fun id ->
+      (fun id ->
         self |> ValueOption.iter(fun cell -> cell.Raise(onSelectAction, id)))
 
     let context: FlipContext = {
@@ -769,7 +800,9 @@ module MetroFlipView =
 
         override this.Handle(event) = handle(context, event)
 
-        override this.InputChanged(input) =
+        override this.PropsChanged(_previous) =
+          let input = this.Props
+
           inputChanged(
             this,
             context,
@@ -779,14 +812,13 @@ module MetroFlipView =
             }
           )
 
-        override _.Unmounting() = unmount state
-
-        override this.Build(input) : Blob =
+        override this.Build() : Blob =
+          let input = this.Props
           build(context, input, (hostFacts this.Host).ReducedMotion)
     }
 
     // The cell exists now: Goo ties the animation to it.
-    state.TrackTranslate <- cell.AnimateValue(FlipInternals.zeroPoint)
+    state.TrackTranslate <- cell.AnimatePoint(FlipInternals.zeroPoint)
     self <- ValueSome cell
     cell
 
@@ -805,7 +837,6 @@ type MetroFlipView =
       [<Struct>] ?animation: MetroAnimation
     ) : Blob =
     Cell.Mount<MetroFlipViewInput, MetroFlipViewCell>(
-      key,
       {
         MetroFlipView.defaults(items, Option.defaultValue "" selectedId) with
             ShowNavigation = ValueOption.defaultValue true showNavigation
@@ -814,5 +845,6 @@ type MetroFlipView =
             Animation =
               ValueOption.defaultValue MetroAnimation.Default animation
       },
-      fun () -> MetroFlipView.create(onSelect, renderItem)
+      factory = (fun () -> MetroFlipView.create(onSelect, renderItem)),
+      key = key
     )

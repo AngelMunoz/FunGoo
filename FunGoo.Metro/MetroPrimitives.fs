@@ -2,7 +2,6 @@ namespace FunGoo.Metro
 
 open System
 open Goo
-open Goo.Widgets.Icons
 open Goo.Widgets.Layout
 open FunGoo.Children
 
@@ -25,8 +24,8 @@ type MetroIconProps = {
 module PrimitivesInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let zeroBorder = Edges(Length.Pixels 0.0)
+  let zeroRadius = Length.Px 0.0
+  let zeroBorder = Edges(Length.Px 0.0)
   let transparentBorder = Edges<Color>(Color.Transparent)
 
 [<RequireQualifiedAccess>]
@@ -65,9 +64,9 @@ module MetroIcon =
     let name = if isNull props.Glyph then "" else props.Glyph
 
     if String.IsNullOrWhiteSpace name then
-      Container(Width = Length.Pixels px, Height = Length.Pixels px) :> Blob
+      Container(Width = Length.Px px, Height = Length.Px px)
     else
-      MaterialIcons.Create(name, px, color) :> Blob
+      MetroIcons.Create(name, px, color)
 
   let named(glyph: string) : Blob = create(defaults glyph)
 
@@ -103,18 +102,18 @@ type MetroBorderProps = {
 module MetroBorder =
 
   let defaults() : MetroBorderProps = {
-    Thickness = Edges(Length.Pixels 2.0)
+    Thickness = Edges(Length.Px 2.0)
     BorderColor = ValueNone
     Background = ValueNone
-    Padding = Edges(Length.Pixels 12.0)
+    Padding = Edges(Length.Px 12.0)
     CornerRadius = 0.0
   }
 
   let card() : MetroBorderProps = {
-    Thickness = Edges(Length.Pixels 1.0)
+    Thickness = Edges(Length.Px 1.0)
     BorderColor = ValueNone
     Background = ValueNone
-    Padding = Edges(Length.Pixels 16.0)
+    Padding = Edges(Length.Px 16.0)
     CornerRadius = 0.0
   }
 
@@ -140,7 +139,7 @@ module MetroBorder =
       Container(
         FlexDirection = FlexDirection.Column,
         Padding = props.Padding,
-        BorderRadius = Length.Pixels radius,
+        BorderRadius = Length.Px radius,
         BorderWidth = props.Thickness,
         BorderColor = Edges<Color>(borderCol),
         BoxShadows = PrimitivesInternals.emptyShadows,
@@ -221,7 +220,7 @@ module MetroExpander =
         Content = content,
         Expanded = props.Expanded,
         Disabled = props.Disabled,
-        OnExpandedChange = Action<bool>(onExpandedChange),
+        OnExpandedChange = (onExpandedChange),
         AccessibilityName = a11yName,
         HeaderHeight = Nullable 44.0,
         HeaderPadding = Nullable 12.0,
@@ -266,7 +265,7 @@ type MetroExpander =
 [<Struct; NoComparison>]
 type MetroImageProps = {
   Source: ImageSourceProvider voption
-  Fit: ImageFit
+  Fit: ContentFit
   Width: Length voption
   Height: Length voption
   Bordered: bool
@@ -280,7 +279,7 @@ module MetroImage =
 
   let defaults(source: ImageSourceProvider voption) : MetroImageProps = {
     Source = source
-    Fit = ImageFit.Cover
+    Fit = ContentFit.Cover
     Width = ValueNone
     Height = ValueNone
     Bordered = false
@@ -308,7 +307,7 @@ module MetroImage =
         BoxShadows = PrimitivesInternals.emptyShadows,
         BorderWidth =
           (if props.Bordered then
-             Edges(Length.Pixels 1.0)
+             Edges(Length.Px 1.0)
            else
              PrimitivesInternals.zeroBorder),
         BorderColor =
@@ -355,7 +354,7 @@ type MetroImage =
   static member inline build
     (
       ?source: ImageSourceProvider,
-      [<Struct>] ?fit: ImageFit,
+      [<Struct>] ?fit: ContentFit,
       [<Struct>] ?width: Length,
       [<Struct>] ?height: Length,
       [<Struct>] ?bordered: bool,
@@ -366,7 +365,7 @@ type MetroImage =
     MetroImage.create(
       {
         MetroImage.defaults(source |> Option.toValueOption) with
-            Fit = fit |> ValueOption.defaultValue ImageFit.Cover
+            Fit = fit |> ValueOption.defaultValue ContentFit.Cover
             Width = width
             Height = height
             Bordered = ValueOption.defaultValue false bordered
@@ -494,8 +493,8 @@ module MetroPersonPicture =
     let box =
       Container(
         Position = PositionType.Relative,
-        Width = Length.Pixels edge,
-        Height = Length.Pixels edge,
+        Width = Length.Px edge,
+        Height = Length.Px edge,
         FlexShrink = 0.0,
         AlignItems = AlignItems.Center,
         JustifyContent = JustifyContent.Center,
@@ -503,7 +502,7 @@ module MetroPersonPicture =
         BorderRadius = PrimitivesInternals.zeroRadius,
         BorderWidth =
           (if theme.HighContrast then
-             Edges(Length.Pixels 2.0)
+             Edges(Length.Px 2.0)
            else
              PrimitivesInternals.zeroBorder),
         BorderColor =
@@ -522,7 +521,7 @@ module MetroPersonPicture =
       box.Add(
         Image(
           Source = src,
-          Fit = ImageFit.Cover,
+          Fit = ContentFit.Cover,
           Width = Length.Percent 100.0,
           Height = Length.Percent 100.0
         )
@@ -533,7 +532,7 @@ module MetroPersonPicture =
           Content = initials,
           Color = accent.OnAccent,
           FontFamily = theme.FontFamily,
-          FontSize = Length.Pixels(fontSizeFor props.AvatarSize),
+          FontSize = Length.Px(fontSizeFor props.AvatarSize),
           FontWeight = 300.0,
           TextWrap = TextWrap.NoWrap
         )
@@ -547,12 +546,12 @@ module MetroPersonPicture =
         Container(
           Key = "metro-person-picture-presence",
           Position = PositionType.Absolute,
-          End = Length.Pixels 0.0,
-          Bottom = Length.Pixels 0.0,
-          Width = Length.Pixels badgeEdge,
-          Height = Length.Pixels badgeEdge,
+          End = Length.Px 0.0,
+          Bottom = Length.Px 0.0,
+          Width = Length.Px badgeEdge,
+          Height = Length.Px badgeEdge,
           BorderRadius = PrimitivesInternals.zeroRadius,
-          BorderWidth = Edges(Length.Pixels 2.0),
+          BorderWidth = Edges(Length.Px 2.0),
           BorderColor = Edges<Color>(p.Background),
           BackgroundColor = dotColor
         )
@@ -685,21 +684,27 @@ module MetroRichTextBlock =
       let txt = if isNull r.RunText then "" else r.RunText
       spans[i] <- TextSpan(txt, toSpanStyle(r, theme))
 
-    let node = Text(spans)
-    node.Color <- p.Foreground
-    node.FontFamily <- theme.FontFamily
-    node.FontSize <- Length.Pixels(spec.FontSize * theme.TextScaleFactor)
-    node.FontWeight <- float spec.FontWeight
-    node.LineHeight <- spec.LineHeight
-
-    node.LetterSpacing <-
-      Length.Pixels(spec.LetterSpacing * theme.TextScaleFactor)
-
-    node.TextTransform <-
-      if spec.Uppercase then
-        TextTransform.Uppercase
-      else
-        TextTransform.None
+    let node =
+      Text(
+        spans,
+        Color = p.Foreground,
+        FontFamily = theme.FontFamily,
+        FontSize = Length.Px(spec.FontSize * theme.TextScaleFactor),
+        FontWeight = float spec.FontWeight,
+        LineHeight = spec.LineHeight,
+        LetterSpacing = Length.Px(spec.LetterSpacing * theme.TextScaleFactor),
+        TextTransform =
+          (if spec.Uppercase then
+             TextTransform.Uppercase
+           else
+             TextTransform.None),
+        Selectable = props.Selectable,
+        TextTrimming =
+          (if props.TrimEllipsis then
+             TextTrimming.Ellipsis
+           else
+             TextTrimming.None)
+      )
 
     // The concatenated text of the runs is the accessible name.
     let name = node.Content
@@ -714,14 +719,6 @@ module MetroRichTextBlock =
         ))
       |> ValueOption.defaultWith(fun () ->
         Accessibility(Role = AccessibilityRole.Text, Name = name))
-
-    node.Selectable <- props.Selectable
-
-    node.TextTrimming <-
-      if props.TrimEllipsis then
-        TextTrimming.Ellipsis
-      else
-        TextTrimming.None
 
     props.MaxLines
     |> ValueOption.iter(fun maxL ->

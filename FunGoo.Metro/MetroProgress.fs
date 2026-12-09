@@ -65,8 +65,24 @@ module ProgressInternals =
   let ringActiveWindow = 0.84
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
+  let zeroRadius = Length.Px 0.0
   let zeroPoint = Point(X = 0.0, Y = 0.0)
+
+  let floatConverter =
+    MotionConverter<float>(
+      1,
+      (fun value arr -> arr[0] <- value),
+      fun arr -> arr[0]
+    )
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      (fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      fun arr -> Point(X = arr[0], Y = arr[1])
+    )
 
   let clamp01(value: float) : float =
     if not(Double.IsFinite value) || value <= 0.0 then 0.0
@@ -149,7 +165,7 @@ module ProgressInternals =
       else 1.0
 
   // Paint-bound infinite simulations driven by a periodic simulation, so Goo
-  // ticks TranslateAnim and OpacityAnim without rebuilding the owning Cell.
+  // ticks the animated translate and opacity without rebuilding the cell.
   let barDotXSimulation
     (
       periodic: Simulation,
@@ -239,8 +255,7 @@ module ProgressInternals =
       override _.Done(_elapsed: float) : bool = false
   }
 
-  let zeroYFactory =
-    Func<float, float, float, Simulation>(fun _ _ _ -> constantInfinite 0.0)
+  let zeroYFactory = fun _ _ _ -> constantInfinite 0.0
 
   let isInstant(animation: MetroAnimation) : bool =
     match animation with
@@ -262,6 +277,12 @@ type MetroIndeterminateBarCell() =
   abstract TrackHandle: ElementHandle
 
   abstract View: Blob
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), ProgressInternals.pointConverter)
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), ProgressInternals.floatConverter)
 
 [<RequireQualifiedAccess>]
 module MetroIndeterminateBar =
@@ -382,7 +403,7 @@ module MetroIndeterminateBar =
       Container(
         Handle = state.TrackHandle,
         Width = input.Width,
-        Height = Length.Pixels state.DotSize,
+        Height = Length.Px state.DotSize,
         Position = PositionType.Relative,
         BackgroundColor = Color.Transparent,
         BorderRadius = ProgressInternals.zeroRadius,
@@ -395,7 +416,7 @@ module MetroIndeterminateBar =
     // hides the dots. The floor keeps the track visible there and never
     // binds a definite host.
     if input.Width.IsPercent then
-      track.MinWidth <- Length.Pixels ProgressInternals.defaultTrackWidth
+      track.MinWidth <- Length.Px ProgressInternals.defaultTrackWidth
 
     if theme.ReducedMotion || ProgressInternals.isInstant input.Animation then
       // A static indicator bar of 30 percent of the track.
@@ -419,20 +440,25 @@ module MetroIndeterminateBar =
       track.Add(indicator)
     else
       for i = 0 to ProgressInternals.dotCount - 1 do
-        track.Add(
+        let dot =
           Container(
-            Width = Length.Pixels state.DotSize,
-            Height = Length.Pixels state.DotSize,
+            Width = Length.Px state.DotSize,
+            Height = Length.Px state.DotSize,
             Position = PositionType.Absolute,
             Left = ProgressInternals.zeroRadius,
             Top = ProgressInternals.zeroRadius,
             BorderRadius = ProgressInternals.zeroRadius,
             BoxShadows = ProgressInternals.emptyShadows,
-            BackgroundColor = theme.Accent.Base,
-            TranslateAnim = state.Translate[i],
-            OpacityAnim = state.Opacity[i]
+            BackgroundColor = theme.Accent.Base
           )
-        )
+
+        dot.Animated <-
+          AnimatedStyle(
+            Translate = state.Translate[i],
+            Opacity = state.Opacity[i]
+          )
+
+        track.Add(dot)
 
     track
 
@@ -480,18 +506,16 @@ module MetroIndeterminateBar =
 
         override _.View = view(context, state.Input, Metro.read())
 
-        override _.Unmounting() = stopDots state
-
-        override _.Build(input) : Blob = build(context, input)
+        override bar.Build() : Blob = build(context, bar.Props)
     }
 
     // The cell exists now: Goo ties each animation to it.
     state.Translate <-
       Array.init ProgressInternals.dotCount (fun _ ->
-        cell.AnimateValue(Point(X = -4.0, Y = 0.0)))
+        cell.AnimatePoint(Point(X = -4.0, Y = 0.0)))
 
     state.Opacity <-
-      Array.init ProgressInternals.dotCount (fun _ -> cell.AnimateValue(0.0))
+      Array.init ProgressInternals.dotCount (fun _ -> cell.AnimateFloat(0.0))
 
     cell
 
@@ -553,7 +577,7 @@ module MetroProgressBar =
         Container(
           Key = key,
           Width = props.Width,
-          Height = Length.Pixels height,
+          Height = Length.Px height,
           FlexDirection = FlexDirection.Row,
           BackgroundColor = trackBg,
           BorderRadius = ProgressInternals.zeroRadius,
@@ -571,19 +595,16 @@ module MetroProgressBar =
                 )
             )
         )
-          .Children(fill)
+          .Children([| fill :> Blob |])
 
       if props.ShowLabel then
         let percent = int(Math.Round(clamped * 100.0))
 
-        Container(
-          FlexDirection = FlexDirection.Column,
-          Gap = Length.Pixels 4.0
-        )
+        Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 4.0)
           .Children(track, MetroText.caption $"{percent}%%")
         :> Blob
       else
-        track :> Blob)
+        track)
     |> ValueOption.defaultWith(fun () ->
       let input: MetroIndeterminateBarInput = {
         Height = props.Height
@@ -593,10 +614,9 @@ module MetroProgressBar =
       }
 
       Cell.Mount<MetroIndeterminateBarInput, MetroIndeterminateBarCell>(
-        key,
         input,
-        Func<MetroIndeterminateBarCell>(fun () ->
-          MetroIndeterminateBar.create())
+        factory = (fun () -> MetroIndeterminateBar.create()),
+        key = key
       ))
 
 [<Sealed; AbstractClass>]
@@ -658,6 +678,12 @@ type MetroProgressRingCell() =
   inherit Cell<MetroProgressRingProps>()
 
   abstract View: Blob
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), ProgressInternals.pointConverter)
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), ProgressInternals.floatConverter)
 
 [<RequireQualifiedAccess>]
 module MetroProgressRing =
@@ -789,8 +815,8 @@ module MetroProgressRing =
 
     let root =
       Container(
-        Width = Length.Pixels state.BoxSize,
-        Height = Length.Pixels state.BoxSize,
+        Width = Length.Px state.BoxSize,
+        Height = Length.Px state.BoxSize,
         Position = PositionType.Relative,
         Visibility =
           (if input.Active then
@@ -807,23 +833,28 @@ module MetroProgressRing =
           )
       )
 
-    let dotRadius = Length.Pixels(state.DotSize * 0.5)
+    let dotRadius = Length.Px(state.DotSize * 0.5)
 
     for i = 0 to ProgressInternals.dotCount - 1 do
-      root.Add(
+      let dot =
         Container(
-          Width = Length.Pixels state.DotSize,
-          Height = Length.Pixels state.DotSize,
+          Width = Length.Px state.DotSize,
+          Height = Length.Px state.DotSize,
           Position = PositionType.Absolute,
           Left = ProgressInternals.zeroRadius,
           Top = ProgressInternals.zeroRadius,
           BorderRadius = dotRadius,
           BoxShadows = ProgressInternals.emptyShadows,
-          BackgroundColor = dotColor,
-          TranslateAnim = state.Translate[i],
-          OpacityAnim = state.Opacity[i]
+          BackgroundColor = dotColor
         )
-      )
+
+      dot.Animated <-
+        AnimatedStyle(
+          Translate = state.Translate[i],
+          Opacity = state.Opacity[i]
+        )
+
+      root.Add(dot)
 
     root
 
@@ -868,18 +899,16 @@ module MetroProgressRing =
 
         override _.View = view(context, state.Input, Metro.read())
 
-        override _.Unmounting() = snapHidden state
-
-        override _.Build(input) : Blob = build(context, input)
+        override ring.Build() : Blob = build(context, ring.Props)
     }
 
     // The cell exists now: Goo ties each animation to it.
     state.Translate <-
       Array.init ProgressInternals.dotCount (fun _ ->
-        cell.AnimateValue(ProgressInternals.zeroPoint))
+        cell.AnimatePoint(ProgressInternals.zeroPoint))
 
     state.Opacity <-
-      Array.init ProgressInternals.dotCount (fun _ -> cell.AnimateValue(0.0))
+      Array.init ProgressInternals.dotCount (fun _ -> cell.AnimateFloat(0.0))
 
     cell
 
@@ -897,7 +926,6 @@ type MetroProgressRing =
     let d = MetroProgressRing.defaults(active)
 
     Cell.Mount<MetroProgressRingProps, MetroProgressRingCell>(
-      key,
       {
         d with
             Size = ValueOption.defaultValue d.Size size
@@ -907,5 +935,6 @@ type MetroProgressRing =
               |> ValueOption.orElse d.AccessibilityName
             Animation = ValueOption.defaultValue d.Animation animation
       },
-      Func<MetroProgressRingCell>(fun () -> MetroProgressRing.create())
+      factory = (fun () -> MetroProgressRing.create()),
+      key = key
     )

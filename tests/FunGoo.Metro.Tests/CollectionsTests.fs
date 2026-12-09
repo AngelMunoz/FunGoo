@@ -60,7 +60,7 @@ let ``MetroListBox builds one box that holds the Metro list``() =
         events.Add,
         "box-list",
         choices,
-        ?height = ValueSome(Length.Pixels 200.0)
+        ?height = ValueSome(Length.Px 200.0)
       ))
 
   use host = createHost(800, 600)
@@ -79,7 +79,10 @@ let ``MetroGridView mounts a held cell inside a build``() =
 
   let root =
     CaptureCell.create(fun () ->
-      Container().Children(Cell.Mount("grid", props, fun () -> cell)))
+      Container()
+        .Children(
+          [| Cell.Mount(props, Func<_>(fun () -> cell), "grid") :> Blob |]
+        ))
 
   use host = createHost(800, 600)
   let window = Window(Root = root)

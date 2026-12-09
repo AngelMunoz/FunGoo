@@ -3,8 +3,8 @@ namespace FunGoo.Metro
 open System
 open Goo
 open Goo.Widgets.Data
-open Goo.Widgets.Icons
 open FunGoo.Children
+open FunGoo.Setters
 
 /// Bordered Metro list box. `MetroListBox.create` builds it.
 [<RequireQualifiedAccess>]
@@ -23,8 +23,8 @@ module MetroListBox =
       Width = Length.Percent 100.0,
       FlexShrink = 0.0,
       Overflow = Overflow.Hidden,
-      BorderRadius = Length.Pixels 0.0,
-      BorderWidth = Edges(Length.Pixels borderWidthPx),
+      BorderRadius = Length.Px 0.0,
+      BorderWidth = Edges(Length.Px borderWidthPx),
       BorderColor =
         Edges<Color>(
           if theme.HighContrast then p.Foreground else p.BorderStrong
@@ -33,9 +33,9 @@ module MetroListBox =
     )
       .Children(
         Cell.Mount<MetroListViewProps, MetroListViewCell>(
-          key,
           props,
-          fun () -> MetroListView.create onEvent
+          factory = (fun () -> MetroListView.create onEvent),
+          key = key
         )
       )
 
@@ -96,8 +96,8 @@ type MetroGridViewCell() =
 
   // Gives an event of this cell to the host cell, as a Goo.Widgets control
   // does. The owner rule then rebuilds the host cell.
-  member this.Raise(callback: Action<MetroListEvent>, value: MetroListEvent) =
-    this.InvokeInputCallback(callback, value)
+  member this.Raise(callback: MetroListEvent -> unit, value: MetroListEvent) =
+    callback value
 
 [<RequireQualifiedAccess>]
 module MetroGridView =
@@ -140,12 +140,12 @@ module MetroGridView =
 
   // The key and the builder delegates of the virtual collection.
   type GridDelegates = {
-    ItemKey: Func<GridTile, string>
-    ItemBuilder: Func<GridTile, Blob>
+    ItemKey: GridTile -> string
+    ItemBuilder: GridTile -> Blob
   }
 
-  let tileBorder = Edges(Length.Pixels 2.0)
-  let zeroRadius = Length.Pixels 0.0
+  let tileBorder = Edges(Length.Px 2.0)
+  let zeroRadius = Length.Px 0.0
 
   let resolveTileSize(tileSize: float) : float =
     if Double.IsFinite tileSize && tileSize > 0.0 then
@@ -218,22 +218,22 @@ module MetroGridView =
 
     let focusStyle =
       Style(
-        OutlineWidth = Length.Pixels 2.0,
+        OutlineWidth = Length.Px 2.0,
         OutlineColor = p.Foreground,
-        OutlineOffset = Length.Pixels 2.0
+        OutlineOffset = Length.Px 2.0
       )
 
     let tile =
       Button(
         // A virtual item requires its content key to equal the item key.
         Key = item.Id,
-        Width = Length.Pixels size,
-        Height = Length.Pixels size,
+        Width = Length.Px size,
+        Height = Length.Px size,
         FlexDirection = FlexDirection.Column,
         AlignItems = AlignItems.Center,
         JustifyContent = JustifyContent.Center,
-        Gap = Length.Pixels 8.0,
-        Padding = Edges(Length.Pixels 8.0),
+        Gap = Length.Px 8.0,
+        Padding = Edges(Length.Px 8.0),
         FlexShrink = 0.0,
         Overflow = Overflow.Hidden,
         BorderRadius = zeroRadius,
@@ -258,7 +258,7 @@ module MetroGridView =
         Cursor = Cursor.Pointer,
         Focusable = true,
         TabStop = true,
-        OnClick = (fun () -> request(ctx, item.Id)),
+        OnClick = Callback(fun () -> request(ctx, item.Id)),
         Accessibility =
           Accessibility(
             Role = AccessibilityRole.GridCell,
@@ -269,9 +269,7 @@ module MetroGridView =
 
     item.IconName
     |> ValueOption.iter(fun iconName ->
-      tile.Add(
-        MaterialIcons.Create(iconName, size * 0.28, Nullable p.Foreground)
-      ))
+      tile.Add(MetroIcons.Create(iconName, size * 0.28, p.Foreground)))
 
     tile.Add(
       Text(
@@ -279,7 +277,7 @@ module MetroGridView =
         Color = p.Foreground,
         FontFamily = theme.FontFamily,
         FontSize =
-          Length.Pixels(
+          Length.Px(
             MetroTypography.size MetroTextRole.Caption * theme.TextScaleFactor
           ),
         FontWeight = 400.0,
@@ -307,27 +305,27 @@ module MetroGridView =
     ctx.State.TileSize <- size
 
     let grid =
-      ``<Program>``.VirtualItems<GridTile>(
+      (``<Program>``.VirtualItems<GridTile>(
         tilesOf props,
         size,
         size,
         delegates.ItemKey,
         delegates.ItemBuilder
-      )
-
-    grid.FlexDirection <- FlexDirection.Row
-    grid.FlexWrap <- FlexWrap.Wrap
-    grid.AlignContent <- AlignContent.FlexStart
-    grid.Gap <- Length.Pixels gapPx
-    grid.Width <- Length.Percent 100.0
+      ))
+        .FlexDirection(FlexDirection.Row)
+        .FlexWrap(FlexWrap.Wrap)
+        .AlignContent(AlignContent.Start)
+        .Gap(Length.Px gapPx)
+        .Width(Length.Percent 100.0)
+        .Accessibility(
+          Accessibility(
+            Role = AccessibilityRole.Grid,
+            Name =
+              (props.AccessibilityName |> ValueOption.defaultValue "Grid view")
+          )
+        )
 
     props.Height |> ValueOption.iter(fun height -> grid.Height <- height)
-
-    grid.Accessibility <-
-      Accessibility(
-        Role = AccessibilityRole.Grid,
-        Name = (props.AccessibilityName |> ValueOption.defaultValue "Grid view")
-      )
 
     grid
 
@@ -344,22 +342,20 @@ module MetroGridView =
     // One instance each: every build of the cell gives the virtual
     // collection the same key and builder delegates.
     let delegates: GridDelegates = {
-      ItemKey = Func<GridTile, string>(fun tile -> tile.Item.Id)
+      ItemKey = fun tile -> tile.Item.Id
 
-      ItemBuilder =
-        Func<GridTile, Blob>(fun tile ->
-          buildTile(ctx, tile, ctx.State.TileSize))
+      ItemBuilder = fun tile -> buildTile(ctx, tile, ctx.State.TileSize)
     }
 
-    let callback = Action<MetroListEvent>(onEvent)
+    let callback = onEvent
 
     // The cell exists now: each delegate gives its event to the host cell
     // through it, so the owner rule rebuilds the host with the new props.
     let cell = {
       new MetroGridViewCell() with
-        override this.View = buildGrid(ctx, this.Input, delegates)
+        override this.View = buildGrid(ctx, this.Props, delegates)
 
-        override _.Build(input) : Blob = buildGrid(ctx, input, delegates)
+        override this.Build() : Blob = buildGrid(ctx, this.Props, delegates)
     }
 
     ctx.Raise <- (fun event -> cell.Raise(callback, event))
@@ -380,7 +376,6 @@ type MetroGridView =
       ?accessibilityName: string
     ) : Blob =
     Cell.Mount<MetroGridViewProps, MetroGridViewCell>(
-      key,
       {
         MetroGridView.defaults(items) with
             SelectedIds = Option.defaultValue Array.empty selectedIds
@@ -390,5 +385,6 @@ type MetroGridView =
             Height = height
             AccessibilityName = accessibilityName |> Option.toValueOption
       },
-      fun () -> MetroGridView.create onEvent
+      factory = (fun () -> MetroGridView.create onEvent),
+      key = key
     )

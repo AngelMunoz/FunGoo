@@ -52,7 +52,7 @@ type MetroDatePickerRollerCell =
   /// Gives one date change to the host cell through
   /// <c>InvokeInputCallback</c>,
   /// so the owner rule rebuilds the host cell.
-  member Raise: callback: Action<DateOnly> * value: DateOnly -> unit
+  member Raise: callback: (DateOnly -> unit) * value: DateOnly -> unit
 
 /// Pure date clamping and cell constructors for
 /// <see cref="MetroDatePickerRollerCell"/>.
@@ -115,7 +115,7 @@ type MetroTimePickerRollerCell =
   /// Gives one time change to the host cell through
   /// <c>InvokeInputCallback</c>,
   /// so the owner rule rebuilds the host cell.
-  member Raise: callback: Action<TimeOnly> * value: TimeOnly -> unit
+  member Raise: callback: (TimeOnly -> unit) * value: TimeOnly -> unit
 
 /// Pure time formatting and cell constructors for
 /// <see cref="MetroTimePickerRollerCell"/>.
@@ -194,7 +194,8 @@ type MetroDatePickerCell =
   /// Gives one event to the host cell through <c>InvokeInputCallback</c>, so
   /// the owner rule rebuilds the host cell.
   member Raise:
-    callback: Action<MetroDatePickerEvent> * value: MetroDatePickerEvent -> unit
+    callback: (MetroDatePickerEvent -> unit) * value: MetroDatePickerEvent ->
+      unit
 
 /// Formatting helpers and cell constructors for <see
 /// cref="MetroDatePickerCell"/>.
@@ -272,7 +273,8 @@ type MetroTimePickerCell =
   /// Gives one event to the host cell through <c>InvokeInputCallback</c>, so
   /// the owner rule rebuilds the host cell.
   member Raise:
-    callback: Action<MetroTimePickerEvent> * value: MetroTimePickerEvent -> unit
+    callback: (MetroTimePickerEvent -> unit) * value: MetroTimePickerEvent ->
+      unit
 
 /// Static builder for a time picker. <c>mount</c> makes the
 /// <see cref="MetroTimePickerInput"/> record from its parameters. Then

@@ -27,6 +27,24 @@ type MetroSplitViewInput = {
   Animation: MetroAnimation
 }
 
+module SplitConverters =
+
+  let floatConverter =
+    MotionConverter<float>(
+      1,
+      (fun value arr -> arr[0] <- value),
+      fun arr -> arr[0]
+    )
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      (fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      fun arr -> Point(X = arr[0], Y = arr[1])
+    )
+
 [<AbstractClass>]
 type MetroSplitViewCell() =
   inherit Cell<MetroSplitViewInput>()
@@ -37,13 +55,21 @@ type MetroSplitViewCell() =
 
   abstract DismissOverlay: unit -> unit
 
-  member internal this.Raise(callback: Action<bool>, isOpen: bool) : unit =
-    this.InvokeInputCallback(callback, isOpen)
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), SplitConverters.pointConverter)
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), SplitConverters.floatConverter)
+
+  member this.RebuildCell() = this.Rebuild()
+
+  member internal this.Raise(callback: bool -> unit, isOpen: bool) : unit =
+    callback(isOpen)
 
 module SplitViewInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
+  let zeroRadius = Length.Px 0.0
   let zeroPoint = Point(X = 0.0, Y = 0.0)
   let scrimColor = Color.Rgba(0, 0, 0, 102)
 
@@ -86,7 +112,7 @@ module MetroSplitView =
   }
 
   type SplitState = {
-    PaneHandle: ElementHandle
+    mutable PaneHandle: ElementHandle
     ContentHandle: ElementHandle
     mutable Input: MetroSplitViewInput
     mutable Theme: MetroTheme
@@ -103,8 +129,8 @@ module MetroSplitView =
     State: SplitState
     RenderPane: unit -> Blob
     RenderContent: unit -> Blob
-    BackdropPress: Action<PointerEvent>
-    EscapeBindings: KeyBinding array
+    BackdropPress: PointerEvent -> unit
+    EscapeAction: unit -> unit
   }
 
   let snapOverlayOpen(state: SplitState) : unit =
@@ -137,7 +163,7 @@ module MetroSplitView =
         Handle = state.ContentHandle,
         FlexDirection = FlexDirection.Column,
         FlexGrow = 1.0,
-        MinWidth = Length.Pixels 0.0,
+        MinWidth = Length.Px 0.0,
         Height = Length.Percent 100.0,
         Overflow = Overflow.Hidden,
         BackgroundColor = p.Background
@@ -150,7 +176,7 @@ module MetroSplitView =
 
     let innerPaneContent =
       Container(
-        Width = Length.Pixels openW,
+        Width = Length.Px openW,
         Height = Length.Percent 100.0,
         FlexShrink = 0.0,
         FlexDirection = FlexDirection.Column,
@@ -181,7 +207,7 @@ module MetroSplitView =
         Container(
           Key = "metro-splitview-pane",
           Handle = state.PaneHandle,
-          Width = Length.Pixels targetW,
+          Width = Length.Px targetW,
           Height = Length.Percent 100.0,
           FlexShrink = 0.0,
           Overflow = Overflow.Hidden,
@@ -193,15 +219,15 @@ module MetroSplitView =
           Accessibility =
             Accessibility(Role = AccessibilityRole.Group, Name = a11yName)
         )
-          .Children(innerPaneContent)
+          .Children([| innerPaneContent :> Blob |])
 
       if showDivider then
         match input.PanePlacement with
         | MetroSplitViewPlacement.Start ->
-          pane.BorderEndWidth <- Length.Pixels 1.0
+          pane.BorderEndWidth <- Length.Px 1.0
           pane.BorderEndColor <- dividerColor
         | MetroSplitViewPlacement.End ->
-          pane.BorderStartWidth <- Length.Pixels 1.0
+          pane.BorderStartWidth <- Length.Px 1.0
           pane.BorderStartColor <- dividerColor
 
       let root =
@@ -221,7 +247,7 @@ module MetroSplitView =
         root.Add(contentHost)
         root.Add(pane)
 
-      root :> Blob
+      root
 
     | MetroSplitViewMode.Overlay ->
       let root =
@@ -231,14 +257,18 @@ module MetroSplitView =
           Width = Length.Percent 100.0,
           Height = Length.Percent 100.0,
           FlexDirection = FlexDirection.Row,
-          Overflow = Overflow.Hidden,
-          KeyBindings =
-            (if input.Open && input.LightDismissOverlay then
-               ctx.EscapeBindings
-             else
-               Array.empty)
+          Overflow = Overflow.Hidden
         )
-          .Children(contentHost)
+          .Children([| contentHost :> Blob |])
+
+      if input.Open && input.LightDismissOverlay then
+        root.OnKeyDown <-
+          fun e ->
+            if e.Key = Key.Escape && e.Modifiers = KeyModifiers.None then
+              ctx.EscapeAction()
+              true
+            else
+              false
 
       if input.Open || state.OverlayClosing then
         let canDismiss = input.Open && input.LightDismissOverlay
@@ -251,51 +281,55 @@ module MetroSplitView =
           Container(
             Key = "metro-splitview-backdrop",
             Position = PositionType.Absolute,
-            Top = Length.Pixels 0.0,
-            Right = Length.Pixels 0.0,
-            Bottom = Length.Pixels 0.0,
-            Left = Length.Pixels 0.0,
+            Top = Length.Px 0.0,
+            Right = Length.Px 0.0,
+            Bottom = Length.Px 0.0,
+            Left = Length.Px 0.0,
             BackgroundColor = SplitViewInternals.scrimColor,
-            OpacityAnim = state.BackdropOpacity,
             HitTestSelf = canDismiss
           )
 
+        backdrop.Animated <- AnimatedStyle(Opacity = state.BackdropOpacity)
+
         if canDismiss then
-          backdrop.OnPointerDown <- ctx.BackdropPress
+          backdrop.OnPointerDown <-
+            Callback<PointerEvent>(fun e -> ctx.BackdropPress e)
+
 
         let pane =
           Container(
             Key = "metro-splitview-pane",
-            Handle = state.PaneHandle,
             Position = PositionType.Absolute,
-            Top = Length.Pixels 0.0,
-            Bottom = Length.Pixels 0.0,
-            Width = Length.Pixels openW,
+            Top = Length.Px 0.0,
+            Bottom = Length.Px 0.0,
+            Width = Length.Px openW,
             Overflow = Overflow.Hidden,
             BorderRadius = SplitViewInternals.zeroRadius,
             BoxShadows = SplitViewInternals.emptyShadows,
             BackgroundColor = p.BackgroundAlt,
-            TranslateAnim = state.PaneTranslate,
             HitTestSelf = true,
             Accessibility =
               Accessibility(Role = AccessibilityRole.Group, Name = a11yName)
           )
-            .Children(innerPaneContent)
+            .Children([| innerPaneContent :> Blob |])
+
+        pane.Animated <- AnimatedStyle(Translate = state.PaneTranslate)
+        pane.Handle <- state.PaneHandle
 
         match input.PanePlacement with
         | MetroSplitViewPlacement.Start ->
-          pane.Start <- Length.Pixels 0.0
-          pane.BorderEndWidth <- Length.Pixels 1.0
+          pane.Start <- Length.Px 0.0
+          pane.BorderEndWidth <- Length.Px 1.0
           pane.BorderEndColor <- dividerColor
         | MetroSplitViewPlacement.End ->
-          pane.End <- Length.Pixels 0.0
-          pane.BorderStartWidth <- Length.Pixels 1.0
+          pane.End <- Length.Px 0.0
+          pane.BorderStartWidth <- Length.Px 1.0
           pane.BorderStartColor <- dividerColor
 
         root.Add(backdrop)
         root.Add(pane)
 
-      root :> Blob
+      root
 
   let syncOverlayMotion
     (state: SplitState, input: MetroSplitViewInput, reducedMotion: bool)
@@ -388,25 +422,30 @@ module MetroSplitView =
     }
 
     let mutable self: MetroSplitViewCell voption = ValueNone
-    let onChangeAction = Action<bool>(onOpenChange)
+    let onChangeAction = onOpenChange
+
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback<bool> voption = ValueNone
 
     let requestClose() =
       if state.Input.Open then
-        self |> ValueOption.iter(fun cell -> cell.Raise(onChangeAction, false))
+        match hostCallback with
+        | ValueSome callback -> callback.Invoke(false)
+        | ValueNone ->
+          self
+          |> ValueOption.iter(fun cell -> cell.Raise(onChangeAction, false))
 
-    let escapeAction = Action(fun () -> requestClose())
+    let escapeAction = fun () -> requestClose()
 
     let ctx: SplitContext = {
       State = state
       RenderPane = renderPane
       RenderContent = renderContent
       BackdropPress =
-        Action<PointerEvent>(fun e ->
+        fun e ->
           if e.IsPrimary then
-            requestClose())
-      EscapeBindings = [|
-        KeyBinding(Key.Escape, KeyModifiers.None, escapeAction)
-      |]
+            requestClose()
+      EscapeAction = escapeAction
     }
 
     let cell = {
@@ -418,7 +457,11 @@ module MetroSplitView =
         override _.PaneHandle = state.PaneHandle
         override _.DismissOverlay() = requestClose()
 
-        override this.InputChanged(input) =
+        override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <- ValueSome(Callback<bool>(onChangeAction))
+
+          let input = this.Props
           state.Input <- input
 
           let reducedMotion =
@@ -429,11 +472,8 @@ module MetroSplitView =
 
           syncOverlayMotion(state, input, reducedMotion)
 
-        override _.Unmounting() =
-          state.LastOverlayOpen <- ValueNone
-          snapOverlayClosed state
-
-        override this.Build(input) : Blob =
+        override this.Build() : Blob =
+          let input = this.Props
           state.Input <- input
           let theme = Metro.read()
           state.Theme <- theme
@@ -447,7 +487,11 @@ module MetroSplitView =
           state.LastReducedMotion <- theme.ReducedMotion
 
           state.RightToLeft <-
-            Goo.Widgets.Theme.Read().Direction = Direction.RightToLeft
+            match Goo.Theme.Read() with
+            | null -> false
+            | theme ->
+              (theme.Direction |> ValueOption.ofNullable) =
+                ValueSome Direction.RightToLeft
 
           if theme.ReducedMotion then
             if input.DisplayMode = MetroSplitViewMode.Overlay && input.Open then
@@ -458,14 +502,14 @@ module MetroSplitView =
           buildView(ctx, theme)
     }
 
-    state.PaneTranslate <- cell.AnimateValue(SplitViewInternals.zeroPoint)
-    state.BackdropOpacity <- cell.AnimateValue(0.0)
+    state.PaneTranslate <- cell.AnimatePoint(SplitViewInternals.zeroPoint)
+    state.BackdropOpacity <- cell.AnimateFloat(0.0)
 
     state.BackdropOpacity.add_Completed(
-      Action<MotionCompletionReason>(fun _ ->
+      (fun _ ->
         if not state.Input.Open && state.OverlayClosing then
           state.OverlayClosing <- false
-          self |> ValueOption.iter(fun c -> c.Rebuild()))
+          self |> ValueOption.iter(fun c -> c.RebuildCell()))
     )
 
     self <- ValueSome cell
@@ -504,8 +548,10 @@ type MetroSplitView =
           Animation = ValueOption.defaultValue MetroAnimation.Default animation
     }
 
-    Cell.Mount(
-      key,
+    Cell.Mount<MetroSplitViewInput, MetroSplitViewCell>(
       props,
-      fun () -> MetroSplitView.create(onOpenChange, renderPane, renderContent)
+      factory =
+        (fun () ->
+          MetroSplitView.create(onOpenChange, renderPane, renderContent)),
+      key = key
     )

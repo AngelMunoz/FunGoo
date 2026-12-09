@@ -2,7 +2,6 @@ namespace FunGoo.Metro
 
 open System
 open Goo
-open Goo.Widgets.Icons
 open FunGoo.Children
 
 [<Struct; NoComparison>]
@@ -17,6 +16,15 @@ type MetroSemanticZoomInput = {
 type MetroSemanticZoomEvent =
   | ZoomOut
   | ZoomIn
+
+module ZoomConverters =
+
+  let floatConverter =
+    MotionConverter<float>(
+      1,
+      (fun value arr -> arr[0] <- value),
+      fun arr -> arr[0]
+    )
 
 [<AbstractClass>]
 type MetroSemanticZoomCell() =
@@ -33,19 +41,22 @@ type MetroSemanticZoomCell() =
   // Gives a zoom request of the host to the host cell, as a Goo.Widgets
   // control does. The owner rule then rebuilds the host cell.
   member this.Raise
-    (callback: Action<MetroSemanticZoomEvent>, value: MetroSemanticZoomEvent)
+    (callback: MetroSemanticZoomEvent -> unit, value: MetroSemanticZoomEvent)
     =
-    this.InvokeInputCallback(callback, value)
+    callback(value)
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), ZoomConverters.floatConverter)
 
 module ZoomInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let zeroBorder = Edges(Length.Pixels 0.0)
-  let hcBorder = Edges(Length.Pixels 2.0)
+  let zeroRadius = Length.Px 0.0
+  let zeroBorder = Edges(Length.Px 0.0)
+  let hcBorder = Edges(Length.Px 2.0)
   let transparentBorder = Edges<Color>(Color.Transparent)
-  let zeroPadding = Edges(Length.Pixels 0.0)
-  let cornerMargin = Edges(Length.Pixels 8.0)
+  let zeroPadding = Edges(Length.Px 0.0)
+  let cornerMargin = Edges(Length.Px 8.0)
 
   [<Literal>]
   let toggleKey = "zoom-toggle"
@@ -74,12 +85,12 @@ module ZoomInternals =
         FlexGrow = 1.0,
         Width = Length.Percent 100.0,
         Height = Length.Percent 100.0,
-        MinHeight = Length.Pixels 0.0,
-        Overflow = Overflow.Hidden,
-        ScaleAnim = scale,
-        OpacityAnim = opacity
+        MinHeight = Length.Px 0.0,
+        Overflow = Overflow.Hidden
       )
-        .Children(render zoomedOut)
+        .Children([| render zoomedOut |])
+
+    view.Animated <- AnimatedStyle(Scale = scale, Opacity = opacity)
 
     let root =
       Container(
@@ -113,20 +124,20 @@ module ZoomInternals =
 
       let focusStyle =
         Style(
-          OutlineWidth = Length.Pixels 2.0,
+          OutlineWidth = Length.Px 2.0,
           OutlineColor = p.Foreground,
-          OutlineOffset = Length.Pixels 2.0
+          OutlineOffset = Length.Px 2.0
         )
 
       let toggle =
         Button(
           Key = toggleKey,
           Position = PositionType.Absolute,
-          Top = Length.Pixels 0.0,
-          End = Length.Pixels 0.0,
+          Top = Length.Px 0.0,
+          End = Length.Px 0.0,
           Margin = cornerMargin,
-          Width = Length.Pixels 40.0,
-          Height = Length.Pixels 40.0,
+          Width = Length.Px 40.0,
+          Height = Length.Px 40.0,
           AlignItems = AlignItems.Center,
           JustifyContent = JustifyContent.Center,
           Padding = zeroPadding,
@@ -144,17 +155,21 @@ module ZoomInternals =
           Focusable = true,
           TabStop = true,
           OnClick =
-            (fun () ->
-              onEvent(
-                if zoomedOut then
-                  MetroSemanticZoomEvent.ZoomIn
-                else
-                  MetroSemanticZoomEvent.ZoomOut
-              )),
+            Callback(
+              (fun () ->
+                onEvent(
+                  if zoomedOut then
+                    MetroSemanticZoomEvent.ZoomIn
+                  else
+                    MetroSemanticZoomEvent.ZoomOut
+                ))
+            ),
           Accessibility =
             Accessibility(Role = AccessibilityRole.Button, Name = label)
         )
-          .Children(MaterialIcons.Create(iconName, 20.0, Nullable p.Foreground))
+          .Children(
+            [| MetroIcons.Create(iconName, 20.0, p.Foreground) :> Blob |]
+          )
 
       toggle.Handle <- toggleHandle
       root.Add(toggle)
@@ -189,7 +204,7 @@ module MetroSemanticZoom =
   type ZoomContext = {
     State: ZoomState
     /// Gives one zoom request to the host cell.
-    Raise: Action<MetroSemanticZoomEvent>
+    Raise: MetroSemanticZoomEvent -> unit
     Render: bool -> Blob
   }
 
@@ -222,10 +237,10 @@ module MetroSemanticZoom =
     match event with
     | MetroSemanticZoomEvent.ZoomOut ->
       if not ctx.State.Input.IsZoomedOut then
-        ctx.Raise.Invoke(MetroSemanticZoomEvent.ZoomOut)
+        ctx.Raise(MetroSemanticZoomEvent.ZoomOut)
     | MetroSemanticZoomEvent.ZoomIn ->
       if ctx.State.Input.IsZoomedOut then
-        ctx.Raise.Invoke(MetroSemanticZoomEvent.ZoomIn)
+        ctx.Raise(MetroSemanticZoomEvent.ZoomIn)
 
   let view(ctx: ZoomContext) : Blob =
     ZoomInternals.buildView(
@@ -276,11 +291,6 @@ module MetroSemanticZoom =
     state.LastZoomedOut <- ValueSome input.IsZoomedOut
 
   /// Resets the transition on unmount.
-  let unmount(state: ZoomState) : unit =
-    state.LastZoomedOut <- ValueNone
-    state.ScopedReducedMotion <- false
-    endZoom state
-
   /// Reads the theme, snaps into place under reduced motion, then builds the
   /// tree.
   let build
@@ -314,13 +324,21 @@ module MetroSemanticZoom =
 
     // The slot of the cell: the raise delegate is made before the cell exists.
     let mutable self: MetroSemanticZoomCell voption = ValueNone
-    let onEventAction = Action<MetroSemanticZoomEvent>(onEvent)
+    let onEventAction = onEvent
+
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback<MetroSemanticZoomEvent> voption =
+      ValueNone
 
     // One delegate for the life of the cell. It gives each zoom request to
     // the host cell, so the owner rule rebuilds the host.
     let raise =
-      Action<MetroSemanticZoomEvent>(fun event ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, event)))
+      (fun event ->
+        match hostCallback with
+        | ValueSome callback -> callback.Invoke(event)
+        | ValueNone ->
+          self
+          |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, event)))
 
     let context: ZoomContext = {
       State = state
@@ -336,18 +354,22 @@ module MetroSemanticZoom =
 
         override this.Handle(event) = handle(context, event)
 
-        override this.InputChanged(input) =
+        override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <-
+              ValueSome(Callback<MetroSemanticZoomEvent>(onEventAction))
+
+          let input = this.Props
           inputChanged(context, input, reducedMotionOf this.Host)
 
-        override _.Unmounting() = unmount state
-
-        override this.Build(input) : Blob =
+        override this.Build() : Blob =
+          let input = this.Props
           build(context, input, reducedMotionOf this.Host)
     }
 
     // The cell exists now: Goo ties each animation to it.
-    state.Scale <- cell.AnimateValue(1.0)
-    state.Opacity <- cell.AnimateValue(1.0)
+    state.Scale <- cell.AnimateFloat(1.0)
+    state.Opacity <- cell.AnimateFloat(1.0)
     self <- ValueSome cell
     cell
 
@@ -364,7 +386,6 @@ type MetroSemanticZoom =
       [<Struct>] ?animation: MetroAnimation
     ) : Blob =
     Cell.Mount<MetroSemanticZoomInput, MetroSemanticZoomCell>(
-      key,
       {
         MetroSemanticZoom.defaults(isZoomedOut) with
             ShowToggleButton = ValueOption.defaultValue true showToggleButton
@@ -372,5 +393,6 @@ type MetroSemanticZoom =
             Animation =
               ValueOption.defaultValue MetroAnimation.Default animation
       },
-      fun () -> MetroSemanticZoom.create(onEvent, render)
+      factory = (fun () -> MetroSemanticZoom.create(onEvent, render)),
+      key = key
     )

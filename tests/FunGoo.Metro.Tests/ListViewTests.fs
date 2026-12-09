@@ -39,7 +39,7 @@ let ``MetroListView maps props to widget data without callbacks``() =
         Mode = MetroListSelectionMode.Multiple
         SelectedIds = [| "photos"; "maps" |]
         RowHeight = 52.0
-        Height = ValueSome(Length.Pixels 240.0)
+        Height = ValueSome(Length.Px 240.0)
         AccessibilityName = ValueSome "Apps"
   }
 
@@ -64,7 +64,7 @@ let ``MetroListView maps props to widget data without callbacks``() =
   Assert.True(input.Multiple)
   Assert.True([| "photos"; "maps" |] = input.SelectedIds)
   Assert.Equal(Nullable 52.0, input.RowHeight)
-  Assert.Equal(Nullable(Length.Pixels 240.0), input.Height)
+  Assert.Equal(Nullable(Length.Px 240.0), input.Height)
   Assert.Equal("Apps", input.AccessibilityName)
 
   // The pure mapping carries no callbacks.
@@ -192,11 +192,12 @@ let ``MetroListView mounts a held cell inside a build``() =
   let props = {
     MetroListView.defaults items with
         SelectedIds = [| "photos" |]
-        Height = ValueSome(Length.Pixels 220.0)
+        Height = ValueSome(Length.Px 220.0)
   }
 
   let root =
-    CaptureCell.create(fun () -> Cell.Mount("list", props, fun () -> cell))
+    CaptureCell.create(fun () ->
+      Cell.Mount(props, Func<_>(fun () -> cell), "list"))
 
   use host = createHost(800, 600)
   let window = Window(Root = root)
@@ -211,7 +212,7 @@ let ``MetroListView mounts a held cell inside a build``() =
 let ``MetroListView raises its events to the host callback``() =
   let events = ResizeArray<MetroListEvent>()
   let cell = MetroListView.create events.Add
-  let listEvent = Action<MetroListEvent>(events.Add)
+  let listEvent = events.Add
 
   // The cell gives each event to the host cell through the host callback.
   cell.Raise(listEvent, MetroListEvent.SelectionChanged [| "photos" |])

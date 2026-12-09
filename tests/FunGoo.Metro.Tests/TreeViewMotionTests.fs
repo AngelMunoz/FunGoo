@@ -36,20 +36,20 @@ let ``Collapsing and expanding through the widget callback rebuilds the host``
   let cell = MetroTreeView.create onEvent
 
   // The delegate that the cell gives to the host cell with each event.
-  let treeEvent = Action<MetroTreeViewEvent>(onEvent)
+  let treeEvent = onEvent
 
   let root =
     CaptureCell.create(fun () ->
       lastExpanded <- expanded
 
       Cell.Mount(
-        "tree",
         {
           MetroTreeView.defaults treeNodes with
               SelectedIds = selected
               ExpandedIds = expanded
         },
-        fun () -> cell
+        Func<_>(fun () -> cell),
+        "tree"
       ))
 
   use host = createHost(800, 600)

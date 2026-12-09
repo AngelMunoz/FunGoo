@@ -3,7 +3,6 @@ namespace FunGoo.Metro
 open System
 open System.Collections.Generic
 open Goo
-open Goo.Widgets.Icons
 open Goo.Widgets.Navigation
 open FunGoo.Children
 
@@ -37,15 +36,13 @@ type MetroTabViewCell() =
   abstract View: Blob
 
   member this.Raise
-    (callback: Action<MetroTabViewEvent>, value: MetroTabViewEvent)
+    (callback: MetroTabViewEvent -> unit, value: MetroTabViewEvent)
     =
-    this.InvokeInputCallback(callback, value)
-
-  abstract Mount: key: string * props: MetroTabViewProps -> Blob
+    callback(value)
 
 module TabViewInternals =
 
-  let zeroRadius = Length.Pixels 0.0
+  let zeroRadius = Length.Px 0.0
   let emptyShadows: BoxShadow array = Array.empty
 
   let newTabBar() : TabBar = new TabBar()
@@ -113,6 +110,7 @@ module MetroTabView =
 
   type CacheState = {
     IconsById: Dictionary<string, string>
+    mutable IconColor: Color
     mutable SourceItems: MetroTabItem array
     mutable MappedItems: NavigationItem array
     mutable PinnedIds: string array
@@ -124,32 +122,37 @@ module MetroTabView =
     : MetroTabViewCell =
     let cache: CacheState = {
       IconsById = Dictionary<string, string>(StringComparer.Ordinal)
+      IconColor = Color.Transparent
       SourceItems = null
       MappedItems = Array.empty
       PinnedIds = Array.empty
       AnyClosable = false
     }
 
-    let onSelect =
-      Action<string>(fun id -> onEvent(MetroTabViewEvent.Selected id))
+    let onSelect = (fun id -> onEvent(MetroTabViewEvent.Selected id))
 
-    let onClose = Action<string>(fun id -> onEvent(MetroTabViewEvent.Closed id))
-    let onAdd = Action(fun () -> onEvent MetroTabViewEvent.AddRequested)
+    let onClose = (fun id -> onEvent(MetroTabViewEvent.Closed id))
+    let onAdd = (fun () -> onEvent MetroTabViewEvent.AddRequested)
 
     // Builds fresh icon Blobs inside TabBar.Build so icons sit beside the label
     // and never reuse a frozen Blob across TabBar rebuilds.
     let configureItem =
-      Action<TabBarInput, NavigationItem, Button>(fun _ navItem btn ->
+      (fun (_: TabBarInput) (navItem: NavigationItem) (btn: Button) ->
         btn.BorderRadius <- TabViewInternals.zeroRadius
         btn.BoxShadows <- TabViewInternals.emptyShadows
 
         if not(isNull navItem.Id) then
           match cache.IconsById.TryGetValue navItem.Id with
           | true, iconName ->
-            btn.Children.Insert(0, MaterialIcons.Create(iconName, 16.0))
+            btn.Children.Insert(
+              0,
+              MetroIcons.Create(iconName, 16.0, cache.IconColor)
+            )
           | false, _ -> ())
 
     let createInput(props: MetroTabViewProps) : TabBarInput =
+      cache.IconColor <- (Metro.read()).Palette.Foreground
+
       if not(Object.ReferenceEquals(cache.SourceItems, props.Items)) then
         let nav, pinned, anyClosable =
           TabViewInternals.mapItems(props.Items, cache.IconsById)
@@ -176,7 +179,12 @@ module MetroTabView =
 
     let mountStrip(key: string, props: MetroTabViewProps) : Blob =
       let input = createInput props
-      Cell.Mount<TabBarInput, TabBar>(key, input, TabViewInternals.newTabBar)
+
+      Cell.Mount<TabBarInput, TabBar>(
+        input,
+        factory = (fun () -> TabViewInternals.newTabBar()),
+        key = key
+      )
 
     let mountWidget
       (key: string, props: MetroTabViewProps, renderPanel: string -> Blob)
@@ -203,14 +211,9 @@ module MetroTabView =
           Width = Length.Percent 100.0,
           FlexDirection = FlexDirection.Column,
           FlexGrow = 1.0,
-          Padding = Edges(Length.Pixels 12.0, Length.Pixels 0.0),
+          Padding = Edges(Length.Px 12.0, Length.Px 0.0),
           BorderWidth =
-            Edges(
-              Length.Pixels 2.0,
-              Length.Pixels 0.0,
-              Length.Pixels 0.0,
-              Length.Pixels 0.0
-            ),
+            Edges(Length.Px 2.0, Length.Px 0.0, Length.Px 0.0, Length.Px 0.0),
           BorderColor = Edges<Color>(p.Border),
           Accessibility =
             Accessibility(
@@ -231,7 +234,6 @@ module MetroTabView =
         FlexDirection = FlexDirection.Column
       )
         .Children(strip, panel)
-      :> Blob
 
     let mutable lastView: Blob = Unchecked.defaultof<Blob>
 
@@ -239,13 +241,11 @@ module MetroTabView =
       new MetroTabViewCell() with
         override _.View = lastView
 
-        override _.Build(props: MetroTabViewProps) : Blob =
+        override this.Build() : Blob =
+          let props = this.Props
           let view = mountWidget(TabViewInternals.rootKey, props, renderPanel)
           lastView <- view
           view
-
-        override _.Mount(key: string, props: MetroTabViewProps) : Blob =
-          mountWidget(key, props, renderPanel)
     }
 
 
@@ -268,4 +268,8 @@ type MetroTabView =
           AccessibilityName = accessibilityName |> Option.toValueOption
     }
 
-    Cell.Mount(key, props, fun () -> MetroTabView.create(onEvent, renderPanel))
+    Cell.Mount<MetroTabViewProps, MetroTabViewCell>(
+      props,
+      factory = (fun () -> MetroTabView.create(onEvent, renderPanel)),
+      key = key
+    )

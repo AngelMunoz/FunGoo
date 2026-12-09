@@ -3,6 +3,7 @@ module FunGoo.Metro.Tests.LongListSelectorFixTests
 open System
 open Xunit
 open Goo
+open Goo.Embedding
 open FunGoo.Children
 open FunGoo.Metro
 open FunGoo.Metro.Tests.TestHost
@@ -95,13 +96,13 @@ let mountCell
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "lls",
         {
           MetroLongListSelector.defaults groups with
               JumpOpen = jumpOpen
-              Height = ValueSome(Length.Pixels 240.0)
+              Height = ValueSome(Length.Px 240.0)
         },
-        fun () -> cell
+        Func<_>(fun () -> cell),
+        "lls"
       ))
 
   let window = Window(Root = root)
@@ -123,7 +124,7 @@ let ``jump grid keeps the list mounted and its scroll offset``() =
   Assert.True(before > 0.0, $"Expected a positive scroll offset, got {before}.")
 
   setJumpOpen true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 3)
 
   Assert.True(cell.IsJumpOpen)
@@ -131,7 +132,7 @@ let ``jump grid keeps the list mounted and its scroll offset``() =
   Assert.Equal(before, cell.ScrollHandle.ScrollOffset.Y, 3)
 
   setJumpOpen false
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 3)
 
   Assert.Equal(before, cell.ScrollHandle.ScrollOffset.Y, 3)
@@ -144,7 +145,7 @@ let ``a group tile click scrolls to the group at once and leaves no late jump``
   let root, cell, setJumpOpen = mountCell(host, jumpGroups)
 
   setJumpOpen true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 3)
   Assert.True(cell.IsJumpOpen)
 
@@ -157,7 +158,7 @@ let ``a group tile click scrolls to the group at once and leaves no late jump``
     $"Expected an immediate scroll to group 'g', got {immediate}."
   )
 
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 3)
 
   let jumped = cell.ScrollHandle.ScrollOffset.Y
@@ -243,12 +244,12 @@ let ``an empty jump grid takes the focus so that escape closes it``() =
   pumpFrames(host, 2)
 
   Assert.True(
-    emptyGrid.Focusable,
+    (emptyGrid :?> Element).Focusable,
     "Expected the empty grid container to be focusable."
   )
 
   Assert.True(
-    emptyGrid.AutoFocus,
+    (emptyGrid :?> Element).AutoFocus,
     "Expected the empty grid container to take the focus."
   )
 
@@ -276,12 +277,12 @@ let ``an empty jump grid takes the focus so that escape closes it``() =
   pumpFrames(host2, 2)
 
   Assert.False(
-    filledGrid.Focusable,
+    (filledGrid :?> Element).Focusable,
     "Expected the grid container to leave the focus to its tiles."
   )
 
   Assert.False(
-    filledGrid.AutoFocus,
+    (filledGrid :?> Element).AutoFocus,
     "Expected an enabled tile to take the focus, not the grid container."
   )
 

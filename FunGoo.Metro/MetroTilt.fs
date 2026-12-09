@@ -22,14 +22,45 @@ type MetroTiltConfig = {
 [<Struct; NoComparison>]
 type MetroTiltInput = { Child: Blob; Config: MetroTiltConfig }
 
+module TiltConverters =
+
+  let floatConverter =
+    MotionConverter<float>(
+      1,
+      (fun value arr -> arr[0] <- value),
+      fun arr -> arr[0]
+    )
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      (fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      fun arr -> Point(X = arr[0], Y = arr[1])
+    )
+
 [<AbstractClass>]
 type MetroTiltCell() =
   inherit Cell<MetroTiltInput>()
 
   abstract View: Blob
 
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, (ignore), TiltConverters.floatConverter)
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), TiltConverters.pointConverter)
+
+  member this.AnimateTilt
+    (initial: Point, onChange: Point -> unit)
+    : Anim<Point> =
+    this.Animate(initial, (onChange), TiltConverters.pointConverter)
+
+  member this.RebuildCell() = this.Rebuild()
+
 type TiltEngine = {
-  Handle: ElementHandle
+  mutable Handle: ElementHandle
   Effect: ShaderEffect voption
   mutable Config: MetroTiltConfig
   mutable IsPressed: bool
@@ -42,10 +73,10 @@ type TiltEngine = {
   mutable Scale: Anim<float>
   mutable Translate: Anim<Point>
   mutable Tilt: Anim<Point>
-  PointerDown: Action<PointerEvent>
-  PointerUp: Action<PointerEvent>
-  PointerLeave: Action<PointerEvent>
-  PointerCancel: Action<PointerEvent>
+  PointerDown: PointerEvent -> unit
+  PointerUp: PointerEvent -> unit
+  PointerLeave: PointerEvent -> unit
+  PointerCancel: PointerEvent -> unit
 }
 
 module TiltInternals =
@@ -192,7 +223,7 @@ module TiltEngine =
 
         if engine.Effect.IsNone then
           engine.Translate.To(TiltInternals.zeroPoint, engine.ReleaseSpec)
-        elif not engine.Tilt.Running && engine.ShaderAttached then
+        elif not engine.Tilt.IsRunning && engine.ShaderAttached then
           engine.ShaderAttached <- false
 
           engine.Effect
@@ -203,17 +234,13 @@ module TiltEngine =
     let mutable engineSlot: TiltEngine voption = ValueNone
 
     let onDown =
-      Action<PointerEvent>(fun e ->
-        engineSlot |> ValueOption.iter(fun eng -> press(eng, e)))
+      (fun e -> engineSlot |> ValueOption.iter(fun eng -> press(eng, e)))
 
-    let onUp =
-      Action<PointerEvent>(fun _ -> engineSlot |> ValueOption.iter release)
+    let onUp = (fun _ -> engineSlot |> ValueOption.iter release)
 
-    let onLeave =
-      Action<PointerEvent>(fun _ -> engineSlot |> ValueOption.iter release)
+    let onLeave = (fun _ -> engineSlot |> ValueOption.iter release)
 
-    let onCancel =
-      Action<PointerEvent>(fun _ -> engineSlot |> ValueOption.iter release)
+    let onCancel = (fun _ -> engineSlot |> ValueOption.iter release)
 
     let engine: TiltEngine = {
       Handle = ElementHandle()
@@ -238,44 +265,40 @@ module TiltEngine =
     engineSlot <- ValueSome engine
     engine
 
-  let attachWithCallback
-    (engine: TiltEngine, cell: Cell, onShaderDetached: unit -> unit)
-    : unit =
-    engine.Scale <- cell.AnimateValue(1.0)
-    engine.Translate <- cell.AnimateValue(TiltInternals.zeroPoint)
+  let attach
+    (
+      engine: TiltEngine,
+      animateFloat: float -> Anim<float>,
+      animatePoint: Point -> Anim<Point>,
+      animateTilt: (Point -> unit) -> Anim<Point>,
+      rebuild: unit -> unit
+    ) : unit =
+    engine.Scale <- animateFloat 1.0
+    engine.Translate <- animatePoint TiltInternals.zeroPoint
 
     match engine.Effect with
     | ValueSome eff ->
       MetroPerspective.applyParams(eff, MetroPerspective.identity)
 
       let tiltAnim =
-        cell.Animate(
-          TiltInternals.zeroPoint,
-          fun pt ->
-            let maxDeg =
-              TiltInternals.resolveMaxDegrees engine.Config.MaxDegrees
+        animateTilt(fun pt ->
+          let maxDeg = TiltInternals.resolveMaxDegrees engine.Config.MaxDegrees
 
-            MetroPerspective.applyParams(
-              eff,
-              MetroPerspective.pressTilt(pt.X, pt.Y, maxDeg)
-            )
-        )
+          MetroPerspective.applyParams(
+            eff,
+            MetroPerspective.pressTilt(pt.X, pt.Y, maxDeg)
+          ))
 
       tiltAnim.add_Completed(
-        Action<MotionCompletionReason>(fun _ ->
+        (fun _ ->
           if not engine.IsPressed && engine.ShaderAttached then
             engine.ShaderAttached <- false
             MetroPerspective.applyParams(eff, MetroPerspective.identity)
-            onShaderDetached())
+            rebuild())
       )
 
       engine.Tilt <- tiltAnim
-    | ValueNone -> engine.Tilt <- cell.AnimateValue(TiltInternals.zeroPoint)
-
-  let attach(engine: TiltEngine, cell: Cell) : unit =
-    // Detaching ShaderEffect after the release animation settles runs from the
-    // motion pump, not a Blob callback, so the cell rebuilds itself once.
-    attachWithCallback(engine, cell, fun () -> cell.Rebuild())
+    | ValueNone -> engine.Tilt <- animatePoint TiltInternals.zeroPoint
 
   let sync
     (engine: TiltEngine, config: MetroTiltConfig, reducedMotion: bool)
@@ -300,16 +323,22 @@ module TiltEngine =
     if config.Disabled || reducedMotion then
       snapToRest engine
 
-  let applyToBlob(engine: TiltEngine, blob: Blob) : unit =
+  let applyToBlob(engine: TiltEngine, blob: Element) : unit =
     blob.Handle <- engine.Handle
-    blob.ScaleAnim <- engine.Scale
-    blob.TranslateAnim <- engine.Translate
+
+    blob.Animated <-
+      AnimatedStyle(Scale = engine.Scale, Translate = engine.Translate)
 
     if not engine.Config.Disabled then
-      blob.OnPointerDown <- engine.PointerDown
-      blob.OnPointerUp <- engine.PointerUp
-      blob.OnPointerLeave <- engine.PointerLeave
-      blob.OnPointerCancel <- engine.PointerCancel
+      blob.OnPointerDown <-
+        Callback<PointerEvent>((fun e -> engine.PointerDown(e)))
+
+      blob.OnPointerUp <- Callback<PointerEvent>((fun e -> engine.PointerUp(e)))
+
+      blob.OnPointerLeave <- (fun e -> engine.PointerLeave(e))
+
+      blob.OnPointerCancel <-
+        Callback<PointerEvent>((fun e -> engine.PointerCancel(e)))
 
     if engine.ShaderAttached then
       engine.Effect |> ValueOption.iter(fun eff -> blob.ShaderEffect <- eff)
@@ -333,7 +362,13 @@ module MetroTilt =
     TiltInternals.fallbackOffset(nx, ny, maxOffsetPx)
 
   let effectiveConfig(input: MetroTiltInput) : MetroTiltConfig =
-    if not(isNull input.Child) && input.Child.Disabled then
+    let childDisabled =
+      match input.Child with
+      | null -> false
+      | :? Element as el -> el.Disabled
+      | _ -> false
+
+    if childDisabled then
       { input.Config with Disabled = true }
     else
       input.Config
@@ -352,7 +387,7 @@ module MetroTilt =
     TiltEngine.sync(engine, effectiveConfig input, theme.ReducedMotion)
     buildView(engine, input)
 
-  let private createWithEffect(effect: ShaderEffect voption) : MetroTiltCell =
+  let createWithEffect(effect: ShaderEffect voption) : MetroTiltCell =
     let mutable lastInput: MetroTiltInput = defaults null
     let engine = TiltEngine.create effect
 
@@ -360,7 +395,8 @@ module MetroTilt =
       new MetroTiltCell() with
         override _.View = buildView(engine, lastInput)
 
-        override _.InputChanged(input) =
+        override tiltCell.PropsChanged(_previous) =
+          let input = tiltCell.Props
           lastInput <- input
           let cfg = effectiveConfig input
           engine.Config <- cfg
@@ -368,14 +404,21 @@ module MetroTilt =
           if cfg.Disabled then
             TiltEngine.snapToRest engine
 
-        override _.Unmounting() = TiltEngine.snapToRest engine
 
-        override _.Build(input) : Blob =
+        override tiltCell.Build() : Blob =
+          let input = tiltCell.Props
           lastInput <- input
           build(engine, input)
     }
 
-    TiltEngine.attach(engine, cell)
+    TiltEngine.attach(
+      engine,
+      (fun v -> cell.AnimateFloat(v)),
+      (fun v -> cell.AnimatePoint(v)),
+      (fun onChange -> cell.AnimateTilt(TiltInternals.zeroPoint, onChange)),
+      (fun () -> cell.RebuildCell())
+    )
+
     cell
 
 
@@ -418,4 +461,8 @@ type MetroTilt =
           }
     }
 
-    Cell.Mount(key, props, fun () -> MetroTilt.create())
+    Cell.Mount<MetroTiltInput, MetroTiltCell>(
+      props,
+      factory = (fun () -> MetroTilt.create()),
+      key = key
+    )

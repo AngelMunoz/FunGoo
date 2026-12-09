@@ -2,6 +2,7 @@ namespace FunGoo.Metro
 
 open System
 open System.Collections.Generic
+open System.Numerics
 open Goo
 
 [<Struct; NoComparison>]
@@ -46,11 +47,16 @@ module MetroAccent =
   let inline onAccentFor(_color: Color) : Color = Color.White
 
   let inline blend(source: Color, target: Color, amount: float32) : Color =
-    Color.FromNormalized(
-      source.R + (target.R - source.R) * amount,
-      source.G + (target.G - source.G) * amount,
-      source.B + (target.B - source.B) * amount,
-      source.A
+    let mix(a: byte, b: byte) =
+      (float32 a + (float32 b - float32 a) * amount) / 255.0f
+
+    Color.FromVector4(
+      Vector4(
+        mix(source.R, target.R),
+        mix(source.G, target.G),
+        mix(source.B, target.B),
+        float32 source.A / 255.0f
+      )
     )
 
   let makeNamed

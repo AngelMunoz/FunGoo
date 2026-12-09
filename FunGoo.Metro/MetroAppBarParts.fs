@@ -2,7 +2,6 @@ namespace FunGoo.Metro
 
 open System
 open Goo
-open Goo.Widgets.Icons
 open FunGoo.Children
 
 [<Struct; NoComparison>]
@@ -29,8 +28,8 @@ type MetroAppBarToggleProps = {
 module AppBarPartInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let zeroBorder = Edges(Length.Pixels 0.0)
+  let zeroRadius = Length.Px 0.0
+  let zeroBorder = Edges(Length.Px 0.0)
   let transparentBorder = Edges<Color>(Color.Transparent)
 
   [<Struct; NoComparison>]
@@ -78,25 +77,26 @@ module AppBarPartInternals =
 
     let circle =
       Container(
-        Width = Length.Pixels ringSize,
-        Height = Length.Pixels ringSize,
+        Width = Length.Px ringSize,
+        Height = Length.Px ringSize,
         AlignItems = AlignItems.Center,
         JustifyContent = JustifyContent.Center,
         FlexShrink = 0.0,
-        BorderRadius = Length.Pixels(ringSize * 0.5),
-        BorderWidth = Edges(Length.Pixels ringBorderPx),
+        BorderRadius = Length.Px(ringSize * 0.5),
+        BorderWidth = Edges(Length.Px ringBorderPx),
         BorderColor = Edges<Color>(ringBorderColor),
         BoxShadows = emptyShadows,
         BackgroundColor = ringFill
       )
 
     if not(String.IsNullOrWhiteSpace args.IconName) then
-      circle.Add(MaterialIcons.Create(args.IconName, iconSize, iconColor))
+      circle.Add(MetroIcons.Create(args.IconName, iconSize, iconColor))
+
 
     let activate =
-      Action(fun () ->
+      fun () ->
         if not args.Disabled then
-          onActivate())
+          onActivate()
 
     let a11y =
       match args.Checked with
@@ -123,17 +123,17 @@ module AppBarPartInternals =
         AlignItems = AlignItems.Center,
         JustifyContent =
           (if args.MenuItem then
-             JustifyContent.FlexStart
+             JustifyContent.Start
            else
              JustifyContent.Center),
-        MinWidth = Length.Pixels(if args.MenuItem then 140.0 else 56.0),
-        MinHeight = Length.Pixels(if args.MenuItem then 40.0 else 48.0),
-        Gap = Length.Pixels(if args.MenuItem then 12.0 else 4.0),
+        MinWidth = Length.Px(if args.MenuItem then 140.0 else 56.0),
+        MinHeight = Length.Px(if args.MenuItem then 40.0 else 48.0),
+        Gap = Length.Px(if args.MenuItem then 12.0 else 4.0),
         Padding =
           (if args.MenuItem then
-             Edges(Length.Pixels 8.0, Length.Pixels 14.0)
+             Edges(Length.Px 8.0, Length.Px 14.0)
            else
-             Edges(Length.Pixels 6.0, Length.Pixels 8.0)),
+             Edges(Length.Px 6.0, Length.Px 8.0)),
         BorderRadius = zeroRadius,
         BorderWidth = zeroBorder,
         BorderColor = transparentBorder,
@@ -148,9 +148,9 @@ module AppBarPartInternals =
           ),
         FocusStyle =
           Style(
-            OutlineWidth = Length.Pixels 2.0,
+            OutlineWidth = Length.Px 2.0,
             OutlineColor = p.Foreground,
-            OutlineOffset = Length.Pixels 2.0
+            OutlineOffset = Length.Px 2.0
           ),
         TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
@@ -158,18 +158,19 @@ module AppBarPartInternals =
         Disabled = args.Disabled,
         Focusable = not args.Disabled,
         TabStop = not args.Disabled,
-        OnClick = activate,
-        KeyBindings =
-          (if args.Disabled then
-             Array.empty
-           else
-             [|
-               KeyBinding(Key.Enter, KeyModifiers.None, activate)
-               KeyBinding(Key.Space, KeyModifiers.None, activate)
-             |]),
+        OnClick = Callback(activate),
         Accessibility = a11y
       )
-        .Children(circle)
+        .Children([| circle :> Blob |])
+
+    if not args.Disabled then
+      btn.OnKeyDown <-
+        fun e ->
+          if e.Key = Key.Enter || e.Key = Key.Space then
+            activate()
+            true
+          else
+            false
 
     let showLabel =
       (args.MenuItem || not args.Compact)
@@ -182,7 +183,7 @@ module AppBarPartInternals =
           Color = fgColor,
           FontFamily = theme.FontFamily,
           FontSize =
-            Length.Pixels(
+            Length.Px(
               (if args.MenuItem then
                  MetroTypography.size MetroTextRole.Body
                else
@@ -316,8 +317,8 @@ module MetroAppBarSeparator =
     let p = theme.Palette
 
     Container(
-      Width = Length.Pixels 17.0,
-      Height = Length.Pixels 48.0,
+      Width = Length.Px 17.0,
+      Height = Length.Px 48.0,
       FlexShrink = 0.0,
       AlignItems = AlignItems.Center,
       JustifyContent = JustifyContent.Center,
@@ -326,11 +327,14 @@ module MetroAppBarSeparator =
         Accessibility(Role = AccessibilityRole.Separator, Hidden = not visible)
     )
       .Children(
-        Container(
-          Width = Length.Pixels 1.0,
-          Height = Length.Pixels 28.0,
-          BackgroundColor = p.Border
-        )
+        [|
+          Container(
+            Width = Length.Px 1.0,
+            Height = Length.Px 28.0,
+            BackgroundColor = p.Border
+          )
+          :> Blob
+        |]
       )
 
   let standard() : Container = create true

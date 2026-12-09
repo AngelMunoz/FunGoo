@@ -31,6 +31,8 @@
     <Compile Include="MetroTilt.fs" />
     <Compile Include="MetroText.fsi" />
     <Compile Include="MetroText.fs" />
+    <Compile Include="MetroIcons.fsi" />
+    <Compile Include="MetroIcons.fs" />
     <Compile Include="MetroPrimitives.fsi" />
     <Compile Include="MetroPrimitives.fs" />
     <Compile Include="MetroLayout.fsi" />
@@ -123,7 +125,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Goo" Version="0.32.13" />
+    <PackageReference Include="Goo" Version="0.33.0" />
     <PackageReference Include="Goo.Widgets" Version="0.23.2" />
     <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>

@@ -188,7 +188,7 @@ type MetroLiveTileCell =
   /// Gives one click of this cell to the host cell, as a Goo.Widgets control
   /// does. The owner rule then rebuilds the host cell, so a host does not
   /// call <c>Rebuild</c> on itself in the click callback.
-  member Raise: callback: Action -> unit
+  member Raise: callback: (unit -> unit) -> unit
 
 /// Helpers for the <see cref="MetroLiveTileCell"/>.
 [<RequireQualifiedAccess>]
@@ -276,7 +276,7 @@ type MetroCycleTileCell =
   /// Gives one click of this cell to the host cell, as a Goo.Widgets control
   /// does. The owner rule then rebuilds the host cell, so a host does not
   /// call <c>Rebuild</c> on itself in the click callback.
-  member Raise: callback: Action -> unit
+  member Raise: callback: (unit -> unit) -> unit
 
 /// Helpers for the <see cref="MetroCycleTileCell"/>.
 [<RequireQualifiedAccess>]
@@ -360,7 +360,7 @@ type MetroFlipTileCell =
   /// Gives one click of this cell to the host cell, as a Goo.Widgets control
   /// does. The owner rule then rebuilds the host cell, so a host does not
   /// call <c>Rebuild</c> on itself in the click callback.
-  member Raise: callback: Action -> unit
+  member Raise: callback: (unit -> unit) -> unit
 
 /// Helpers for the <see cref="MetroFlipTileCell"/>.
 [<RequireQualifiedAccess>]

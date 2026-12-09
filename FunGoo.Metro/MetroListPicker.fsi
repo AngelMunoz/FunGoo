@@ -95,7 +95,8 @@ type MetroListPickerCell =
   /// Gives one event to the host cell through <c>InvokeInputCallback</c>, so
   /// the owner rule rebuilds the host cell.
   member Raise:
-    callback: Action<MetroListPickerEvent> * value: MetroListPickerEvent -> unit
+    callback: (MetroListPickerEvent -> unit) * value: MetroListPickerEvent ->
+      unit
 
 /// Builders and cell constructors for <see cref="MetroListPickerCell"/>.
 [<RequireQualifiedAccess>]

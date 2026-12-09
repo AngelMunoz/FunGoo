@@ -86,7 +86,8 @@ type MetroGridViewCell =
   /// Gives one grid event to the host cell, as a Goo.Widgets control does.
   /// The owner rule then rebuilds the host cell, so a host does not call
   /// <c>Rebuild</c> on itself in the event callback.
-  member Raise: callback: Action<MetroListEvent> * value: MetroListEvent -> unit
+  member Raise:
+    callback: (MetroListEvent -> unit) * value: MetroListEvent -> unit
 
 /// Tile edge length and gap defaults of the Metro grid view.
 [<RequireQualifiedAccess>]

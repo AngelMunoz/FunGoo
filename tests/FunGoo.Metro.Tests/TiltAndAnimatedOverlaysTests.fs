@@ -15,8 +15,7 @@ let darkConfig = {
 }
 
 
-let pointerAt(x: float, y: float) : PointerEvent =
-  PointerEvent(IsPrimary = true, Position = Point(X = x, Y = y))
+let pointerAt(x: float, y: float) : PointerEvent = pointerEvent(x, y)
 
 [<Fact>]
 let ``MetroTilt normalizedOffset and fallbackOffset clamp and handle empty bounds``
@@ -92,10 +91,17 @@ let ``MetroTiltCell wraps the child, exposes press handlers and passes the child
 
       Container(
         FlexDirection = FlexDirection.Row,
-        AlignItems = AlignItems.FlexStart
+        AlignItems = AlignItems.Start
       )
         .Children(
-          Cell.Mount("tilt-2d", MetroTilt.defaults child, fun () -> tiltCell)
+          [|
+            Cell.Mount(
+              MetroTilt.defaults child,
+              Func<_>(fun () -> tiltCell),
+              "tilt-2d"
+            )
+            :> Blob
+          |]
         ))
 
   let window = Window(Root = root)
@@ -160,9 +166,16 @@ let ``MetroLiveTileCell takes a press and rebuilds host on click``() =
     CaptureCell.create(fun () ->
       hostBuilds <- hostBuilds + 1
 
-      Container(FlexDirection = FlexDirection.Row, Gap = Length.Pixels 16.0)
+      Container(FlexDirection = FlexDirection.Row, Gap = Length.Px 16.0)
         .Children(
-          Cell.Mount("live", MetroLiveTile.defaults faces, fun () -> tile)
+          [|
+            Cell.Mount(
+              MetroLiveTile.defaults faces,
+              Func<_>(fun () -> tile),
+              "live"
+            )
+            :> Blob
+          |]
         ))
 
   let window = Window(Root = root)
@@ -207,9 +220,9 @@ let ``MetroSettingsFlyoutCell shows and hides and delivers dismiss to host``() =
       hostBuilds <- hostBuilds + 1
 
       Cell.Mount(
-        "test-flyout",
         MetroSettingsFlyout.defaults("Settings", isOpen),
-        fun () -> flyout
+        Func<_>(fun () -> flyout),
+        "test-flyout"
       ))
 
   let window = Window(Root = root)
@@ -221,7 +234,7 @@ let ``MetroSettingsFlyoutCell shows and hides and delivers dismiss to host``() =
 
   // Open shows the flyout.
   isOpen <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   Assert.True(flyout.IsVisible)
@@ -268,14 +281,17 @@ let ``MetroContentDialogCell opens in 2D mode and delivers actions to host``() =
 
       Container(Width = Length.Percent 100.0, Height = Length.Percent 100.0)
         .Children(
-          Cell.Mount(
-            "dlg-2d",
-            {
-              MetroContentDialog.defaults("2D Dialog", isOpen) with
-                  PrimaryText = ValueSome "OK"
-            },
-            fun () -> dialog
-          )
+          [|
+            Cell.Mount(
+              {
+                MetroContentDialog.defaults("2D Dialog", isOpen) with
+                    PrimaryText = ValueSome "OK"
+              },
+              Func<_>(fun () -> dialog),
+              "dlg-2d"
+            )
+            :> Blob
+          |]
         ))
 
   let window = Window(Root = root)
@@ -288,7 +304,7 @@ let ``MetroContentDialogCell opens in 2D mode and delivers actions to host``() =
 
   // Open the dialog: the 2D mode attaches no shader.
   isOpen <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   Assert.True(dialog.IsVisible)
@@ -306,7 +322,7 @@ let ``MetroContentDialogCell opens in 2D mode and delivers actions to host``() =
 
   // Dismissing the dialog through Portal.OnDismiss also rebuilds the host.
   isOpen <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   let mutable portal: Portal = null
@@ -323,7 +339,7 @@ let ``MetroContentDialogCell opens in 2D mode and delivers actions to host``() =
     PlatformPreferences(Theme = SystemTheme.Dark, ReducedMotion = Nullable true)
   )
 
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
   Assert.False(dialog.IsVisible)
 
@@ -340,10 +356,9 @@ let ``MetroTilt keeps the child click per tile and removes handlers for a disabl
 
   let root =
     CaptureCell.create(fun () ->
-      Container(FlexDirection = FlexDirection.Row, Gap = Length.Pixels 8.0)
+      Container(FlexDirection = FlexDirection.Row, Gap = Length.Px 8.0)
         .Children(
           Cell.Mount(
-            "iso-photos",
             MetroTilt.defaults(
               MetroIconicTile.build(
                 (fun () -> tapCount <- tapCount + 1),
@@ -353,10 +368,10 @@ let ``MetroTilt keeps the child click per tile and removes handlers for a disabl
                 ?accentOverride = ValueSome(Color.Rgb(162, 0, 255))
               )
             ),
-            fun () -> photosCell
+            Func<_>(fun () -> photosCell),
+            "iso-photos"
           ),
           Cell.Mount(
-            "iso-settings",
             MetroTilt.defaults(
               MetroIconicTile.build(
                 (fun () -> tapCount <- tapCount + 1),
@@ -366,14 +381,15 @@ let ``MetroTilt keeps the child click per tile and removes handlers for a disabl
                 ?accentOverride = ValueSome(Color.Rgb(100, 118, 135))
               )
             ),
-            fun () -> settingsCell
+            Func<_>(fun () -> settingsCell),
+            "iso-settings"
           ),
           Cell.Mount(
-            "iso-disabled",
             MetroTilt.defaults(
               MetroButton.build(ignore, "Disabled", ?disabled = ValueSome true)
             ),
-            fun () -> disabledCell
+            Func<_>(fun () -> disabledCell),
+            "iso-disabled"
           )
         ))
 
@@ -400,8 +416,8 @@ let ``MetroTilt keeps the child click per tile and removes handlers for a disabl
   Assert.Equal(2, tapCount)
 
   // Wrapping a disabled MetroButton removes the pointer handlers.
-  Assert.Null(disabledWrap.OnPointerDown)
-  Assert.Null(disabledWrap.OnPointerUp)
+  Assert.True(disabledWrap.OnPointerDown.IsEmpty)
+  Assert.True(disabledWrap.OnPointerUp.IsEmpty)
 
 [<Fact>]
 let ``ReducedMotion tooltip still waits for DelayMs before showing``() =
@@ -416,7 +432,8 @@ let ``ReducedMotion tooltip still waits for DelayMs before showing``() =
   }
 
   let root =
-    CaptureCell.create(fun () -> Cell.Mount("tip", input, fun () -> tip))
+    CaptureCell.create(fun () ->
+      Cell.Mount(input, Func<_>(fun () -> tip), "tip"))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
@@ -442,8 +459,8 @@ let ``ReducedMotion tooltip still waits for DelayMs before showing``() =
   )
 
   target.OnPointerEnter.Invoke(pointerAt(4.0, 4.0))
-  root.Rebuild()
-  tip.Rebuild()
+  root.RebuildCell()
+  tip.RebuildCell()
   pumpFrames(host, 2)
 
   // The hover delay still gates the show under reduced motion.
@@ -470,9 +487,9 @@ let ``MetroContentDialog 2D reopen mid-close stays visible``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "dlg-2d-reopen",
         MetroContentDialog.defaults("2D Dialog", isOpen),
-        fun () -> dialog
+        Func<_>(fun () -> dialog),
+        "dlg-2d-reopen"
       ))
 
   let window = Window(Root = root)
@@ -484,7 +501,7 @@ let ``MetroContentDialog 2D reopen mid-close stays visible``() =
   Assert.False(dlg.IsVisible)
 
   isOpen <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 25)
   Assert.True(dlg.IsVisible)
   Assert.Equal(MetroTiltMode.Fallback2D, dlg.Mode)
@@ -492,11 +509,11 @@ let ``MetroContentDialog 2D reopen mid-close stays visible``() =
 
   // Start closing, then reopen mid-close while the dialog is still visible.
   isOpen <- false
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 10)
   Assert.True(dlg.IsVisible)
 
   isOpen <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 1)
   Assert.True(dlg.IsVisible)

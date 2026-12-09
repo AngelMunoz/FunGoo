@@ -31,9 +31,9 @@ let ``MetroFlyoutCell animates open and close and rebuilds host via owner rule``
 
       let fly =
         Cell.Mount(
-          "fly",
           MetroFlyout.defaults(anchor, isOpen),
-          fun () -> flyout
+          Func<_>(fun () -> flyout),
+          "fly"
         )
 
       Container().Children(btn, fly))
@@ -46,7 +46,7 @@ let ``MetroFlyoutCell animates open and close and rebuilds host via owner rule``
   Assert.False(flyout.IsVisible)
 
   isOpen <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   Assert.True(flyout.IsVisible)
@@ -81,7 +81,6 @@ let ``MetroMessageDialogCell invokes command results via owner rule``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "msg",
         {
           MetroMessageDialog.defaults(
             ValueSome "Confirm",
@@ -90,7 +89,8 @@ let ``MetroMessageDialogCell invokes command results via owner rule``() =
           ) with
               Commands = cmds
         },
-        fun () -> dialog
+        Func<_>(fun () -> dialog),
+        "msg"
       ))
 
   let window = Window(Root = root)
@@ -112,7 +112,7 @@ let ``MetroMessageDialogCell invokes command results via owner rule``() =
   Assert.Equal(buildsBefore + 1, root.Builds)
 
   isOpen <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   let buildsBeforeCmd = root.Builds
@@ -153,10 +153,7 @@ let ``MetroMenuFlyout maps entries and MetroContextMenu.target reports the press
     :?> Container
 
   surface.OnPointerDown.Invoke(
-    PointerEvent(
-      Button = PointerButton.Secondary,
-      WindowPosition = Point(X = 120.0, Y = 240.0)
-    )
+    pointerEventWithButton(PointerButton.Secondary, 120.0, 240.0)
   )
 
   Assert.Equal(120.0, requestedAt.X, 3)
@@ -173,13 +170,13 @@ let ``MetroTooltipCell supports controlled visibility and focus show or hide``
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               Open = controlledOpen
               DelayMs = 0.0
         },
-        fun () -> tip
+        Func<_>(fun () -> tip),
+        "tip"
       ))
 
   let window = Window(Root = root)
@@ -204,7 +201,7 @@ let ``MetroTooltipCell supports controlled visibility and focus show or hide``
   Assert.False(tip.IsVisible)
 
   controlledOpen <- ValueSome true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
   Assert.True(tip.IsVisible)
 
@@ -222,13 +219,13 @@ let ``the message dialog sends one result during the close animation``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "msg",
         MetroMessageDialog.defaults(
           ValueSome "Confirm",
           "Delete item?",
           isOpen
         ),
-        fun () -> dialog
+        Func<_>(fun () -> dialog),
+        "msg"
       ))
 
   let window = Window(Root = root)
@@ -260,12 +257,12 @@ let ``hover and focus keep the tooltip open on their own``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               DelayMs = 0.0
         },
-        fun () -> tip
+        Func<_>(fun () -> tip),
+        "tip"
       ))
 
   let window = Window(Root = root)
@@ -313,13 +310,13 @@ let ``the tooltip stays hidden until the pointer returns after it is enabled aga
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               DelayMs = 0.0
               Disabled = disabled
         },
-        fun () -> tip
+        Func<_>(fun () -> tip),
+        "tip"
       ))
 
   let window = Window(Root = root)
@@ -338,12 +335,12 @@ let ``the tooltip stays hidden until the pointer returns after it is enabled aga
   Assert.True(tip.IsVisible)
 
   disabled <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
   Assert.False(tip.IsVisible)
 
   disabled <- false
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
   Assert.False(tip.IsVisible)
 
@@ -361,12 +358,12 @@ let ``a controlled tooltip ignores the pointer leave``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               Open = ValueSome true
         },
-        fun () -> tip
+        Func<_>(fun () -> tip),
+        "tip"
       ))
 
   let window = Window(Root = root)
@@ -455,12 +452,12 @@ let ``the tooltip is not visible before the hover delay ends``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               DelayMs = 200.0
         },
-        fun () -> tip
+        Func<_>(fun () -> tip),
+        "tip"
       ))
 
   let window = Window(Root = root)
@@ -491,12 +488,12 @@ let ``a controlled hidden tooltip ignores the focus``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               Open = ValueSome false
         },
-        fun () -> tip
+        Func<_>(fun () -> tip),
+        "tip"
       ))
 
   let window = Window(Root = root)
@@ -520,12 +517,12 @@ let ``an invalid delay shows the tooltip at once``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               DelayMs = Double.PositiveInfinity
         },
-        fun () -> tip
+        Func<_>(fun () -> tip),
+        "tip"
       ))
 
   let window = Window(Root = root)
@@ -550,13 +547,13 @@ let ``a controlled state cancels the pending hover``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               Open = controlledOpen
               DelayMs = 200.0
         },
-        fun () -> tip
+        Func<_>(fun () -> tip),
+        "tip"
       ))
 
   let window = Window(Root = root)
@@ -572,7 +569,7 @@ let ``a controlled state cancels the pending hover``() =
   target.OnPointerEnter.Invoke(PointerEvent())
 
   controlledOpen <- ValueSome false
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   // A window timer uses the wall clock, thus the test waits in real time past
@@ -581,7 +578,7 @@ let ``a controlled state cancels the pending hover``() =
   pumpFrames(host, 4)
 
   controlledOpen <- ValueNone
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 4)
 
   Assert.False(tip.IsVisible)
@@ -597,13 +594,13 @@ let ``the tooltip hides when the controlled open state ends and no trigger is ac
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "tip",
         {
           MetroTooltip.defaults(Button(), "Helpful hint") with
               Open = controlledOpen
               DelayMs = 200.0
         },
-        fun () -> tip
+        Func<_>(fun () -> tip),
+        "tip"
       ))
 
   let window = Window(Root = root)
@@ -614,7 +611,7 @@ let ``the tooltip hides when the controlled open state ends and no trigger is ac
   Assert.True(tip.IsVisible)
 
   controlledOpen <- ValueNone
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 4)
 
   Assert.False(tip.IsVisible)
@@ -631,9 +628,9 @@ let ``two results before the host rebuild give one result``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "msg",
         MetroMessageDialog.defaults(ValueSome "Confirm", message, true),
-        fun () -> dialog
+        Func<_>(fun () -> dialog),
+        "msg"
       ))
 
   let window = Window(Root = root)
@@ -648,7 +645,7 @@ let ``two results before the host rebuild give one result``() =
   Assert.Equal(1, resultCount)
 
   message <- "Deleted."
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   dialog.Handle(MetroMessageDialogResult.Dismissed)

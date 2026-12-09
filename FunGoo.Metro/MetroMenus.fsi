@@ -16,7 +16,7 @@ type MetroMenuCommand = {
   /// Optional Material symbol icon name rendered before the label.
   IconName: string voption
   /// Optional display keyboard chord shown on the item.
-  Shortcut: KeyBinding voption
+  Shortcut: string voption
   /// Disables activation when <c>true</c>.
   Disabled: bool
 }
@@ -70,11 +70,8 @@ type MetroMenuFlyoutCell =
   /// Gives one menu event of this cell to the host cell, as a Goo.Widgets
   /// control does. The owner rule then rebuilds the host cell, so a host
   /// does not call <c>Rebuild</c> on itself in the event callback.
-  member Raise: callback: Action<MetroMenuEvent> * value: MetroMenuEvent -> unit
-
-  /// Mounts the menu flyout widget under <paramref name="key"/> with
-  /// <paramref name="props"/>.
-  abstract Mount: key: string * props: MetroMenuFlyoutProps -> Blob
+  member Raise:
+    callback: (MetroMenuEvent -> unit) * value: MetroMenuEvent -> unit
 
 /// Helpers for Metro menu flyouts.
 [<RequireQualifiedAccess>]
@@ -158,11 +155,8 @@ type MetroContextMenuCell =
   /// Gives one menu event of this cell to the host cell, as a Goo.Widgets
   /// control does. The owner rule then rebuilds the host cell, so a host
   /// does not call <c>Rebuild</c> on itself in the event callback.
-  member Raise: callback: Action<MetroMenuEvent> * value: MetroMenuEvent -> unit
-
-  /// Mounts the context menu widget under <paramref name="key"/> with
-  /// <paramref name="props"/>.
-  abstract Mount: key: string * props: MetroContextMenuProps -> Blob
+  member Raise:
+    callback: (MetroMenuEvent -> unit) * value: MetroMenuEvent -> unit
 
 /// Helpers for Metro context menus, with the secondary-click target wrapper.
 [<RequireQualifiedAccess>]

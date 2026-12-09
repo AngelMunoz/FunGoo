@@ -45,6 +45,9 @@ type MetroTooltipCell =
   /// is readable.
   abstract View: Blob
 
+  /// Runs one rebuild of this cell.
+  member RebuildCell: unit -> unit
+
 /// Helpers for the Metro tooltip.
 [<RequireQualifiedAccess>]
 module MetroTooltip =

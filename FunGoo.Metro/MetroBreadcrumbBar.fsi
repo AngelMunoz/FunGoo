@@ -46,11 +46,7 @@ type MetroBreadcrumbCell =
   /// Gives one selection of this cell to the host cell, as a Goo.Widgets
   /// control does. The owner rule then rebuilds the host cell, so a host
   /// does not call <c>Rebuild</c> on itself in the event callback.
-  member Raise: callback: Action<string> * value: string -> unit
-
-  /// Mounts the breadcrumb bar widget under <paramref name="key"/> with
-  /// <paramref name="props"/>.
-  abstract Mount: key: string * props: MetroBreadcrumbProps -> Blob
+  member Raise: callback: (string -> unit) * value: string -> unit
 
 /// Helpers for the flat Metro <c>BreadcrumbBar</c>.
 [<RequireQualifiedAccess>]

@@ -232,22 +232,19 @@ let ``MetroPrimitives build Icon, Border, Expander, Image fallback, PersonPictur
         MetroImage.create(
           {
             MetroImage.defaults ValueNone with
-                Width = ValueSome(Length.Pixels 48.0)
-                Height = ValueSome(Length.Pixels 48.0)
+                Width = ValueSome(Length.Px 48.0)
+                Height = ValueSome(Length.Px 48.0)
                 Bordered = true
           },
           ValueNone,
           ValueSome(
-            Container(Key = "img-fallback-slot", Width = Length.Pixels 16.0)
+            Container(Key = "img-fallback-slot", Width = Length.Px 16.0)
             :> Blob
           )
         )
 
       MetroBorder.build(
-        Container(
-          FlexDirection = FlexDirection.Column,
-          Gap = Length.Pixels 8.0
-        )
+        Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 8.0)
           .Children(
             MetroIcon.build("bolt", size = MetroIconSize.Large),
             MetroPersonPicture.build(
@@ -330,7 +327,7 @@ let ``MetroVariableSizedWrapGrid packs multi-span cells in Horizontal and Vertic
   // Item 1 (2x1) -> col 0, row 2 -> X = 0, Y = 2 * 50 = 100
   // Item 2 (1x1) -> col 0, row 3 -> X = 0, Y = 3 * 50 = 150
   orientation <- MetroWrapOrientation.Vertical
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   Assert.Equal(0.0, h1.BorderBox.X, 1)
@@ -381,15 +378,15 @@ let ``MetroViewbox computeScale honors Stretch and StretchDirection modes and Me
   // The host keeps the cell.
   let vb =
     MetroViewbox.createCell(fun () ->
-      Container(Width = Length.Pixels 100.0, Height = Length.Pixels 50.0)
-      :> Blob)
+      Container(Width = Length.Px 100.0, Height = Length.Px 50.0) :> Blob)
+
 
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "vb",
         MetroViewbox.inputDefaults(LayoutSize(100.0, 50.0)),
-        fun () -> vb
+        Func<_>(fun () -> vb),
+        "vb"
       ))
 
   let window = Window(Root = root)
@@ -658,9 +655,19 @@ let ``a rich text block with the Badge role has the badge transform and a header
 
   // The Badge role declares TextTransform.Uppercase, so both casings of the
   // text measure as the display text.
+  let badgeStyle =
+    Style(
+      FontFamily = badgeText.FontFamily,
+      FontSize = badgeText.FontSize,
+      FontWeight = badgeText.FontWeight,
+      LetterSpacing = badgeText.LetterSpacing,
+      Color = badgeText.Color,
+      TextTransform = badgeText.TextTransform
+    )
+
   Assert.Equal(
-    window.MeasureText("BADGE TEXT", badgeText),
-    window.MeasureText("badge text", badgeText),
+    window.MeasureText("BADGE TEXT", badgeStyle),
+    window.MeasureText("badge text", badgeStyle),
     3
   )
 
@@ -695,13 +702,13 @@ let ``a NaN fallback and a very small content give a finite scale``() =
     let root =
       CaptureCell.create(fun () ->
         Cell.Mount(
-          "vb",
           {
             MetroViewbox.inputDefaults(LayoutSize(100.0, 50.0)) with
                 FallbackContentWidth = fallbackW
                 FallbackContentHeight = fallbackH
           },
-          fun () -> vb
+          Func<_>(fun () -> vb),
+          "vb"
         ))
 
     let window = Window(Root = root)
@@ -868,8 +875,12 @@ let ``a person picture with an image and a name builds no initials``() =
   // The build succeeds and the accessible name is the display name. The
   // initials are not observable here: the test cannot count the calls of a
   // private function.
-  Assert.Equal("Ada Lovelace", root.Captured.Accessibility.Name)
-  Assert.Equal(AccessibilityRole.Image, root.Captured.Accessibility.Role)
+  Assert.Equal("Ada Lovelace", (root.Captured :?> Element).Accessibility.Name)
+
+  Assert.Equal(
+    AccessibilityRole.Image,
+    (root.Captured :?> Element).Accessibility.Role
+  )
 
 [<Fact>]
 let ``a huge content size gives a finite result``() =
@@ -895,13 +906,13 @@ let ``a huge content size gives a finite result``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "vb",
         {
           MetroViewbox.inputDefaults(LayoutSize(100.0, 100.0)) with
               FallbackContentWidth = 1.0e300
               FallbackContentHeight = 1.0e300
         },
-        fun () -> vb
+        Func<_>(fun () -> vb),
+        "vb"
       ))
 
   let window = Window(Root = root)
@@ -940,7 +951,7 @@ let ``a person picture with a presence states it in the accessible name``() =
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
-  let name = root.Captured.Accessibility.Name
+  let name = (root.Captured :?> Element).Accessibility.Name
 
   Assert.True(
     name.EndsWith(", Available"),
@@ -976,9 +987,9 @@ let ``a child with a percentage size has no size in the responsive viewbox``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "vb",
         MetroViewbox.inputDefaults(LayoutSize(100.0, 50.0)),
-        fun () -> vb
+        Func<_>(fun () -> vb),
+        "vb"
       ))
 
   let window = Window(Root = root)
@@ -1022,10 +1033,7 @@ let ``MetroImage renders Placeholder for no source and keeps present sources``
             placeholder = Container(Key = "img-src-ph"),
             fallback = Container(Key = "img-src-fb")
           ),
-          MetroImage.build(
-            width = Length.Pixels 48.0,
-            height = Length.Pixels 48.0
-          )
+          MetroImage.build(width = Length.Px 48.0, height = Length.Px 48.0)
         ))
 
   let window = Window(Root = root)

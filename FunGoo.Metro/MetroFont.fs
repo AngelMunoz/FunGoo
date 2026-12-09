@@ -12,17 +12,17 @@ module MetroFont =
   let regularWeight = 400
   let boldWeight = 700
 
-  let private resources: (string * int) array = [|
+  let resources: (string * int) array = [|
     "FunGoo.Metro.Fonts.selawkl.ttf", lightWeight
     "FunGoo.Metro.Fonts.selawk.ttf", regularWeight
     "FunGoo.Metro.Fonts.selawkb.ttf", boldWeight
   |]
 
-  let private gate = obj()
-  let mutable private ready = false
-  let mutable private held: FontSource array = Array.empty
+  let gate = obj()
+  let mutable ready = false
+  let mutable held: FontSource array = Array.empty
 
-  let private tryLoadBytes(name: string) : byte array voption =
+  let tryLoadBytes(name: string) : byte array voption =
     let assembly = typeof<MetroTextRole>.Assembly
     use stream = assembly.GetManifestResourceStream(name)
 
@@ -64,7 +64,16 @@ module MetroFont =
 
           try
             for bytes, weight in loaded do
-              let source = new FontSource(family, weight, false, bytes)
+              let source =
+                FontSource.FromMemory(
+                  family,
+                  ReadOnlySpan<byte>(bytes),
+                  weight,
+                  false,
+                  0u,
+                  Array.empty<FontVariation>
+                )
+
               created.Add(source)
               source.Register()
 

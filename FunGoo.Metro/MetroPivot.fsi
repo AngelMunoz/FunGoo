@@ -61,7 +61,7 @@ type MetroPivotCell =
   /// Gives one selection of this cell to the host cell, as a Goo.Widgets
   /// control does. The owner rule then rebuilds the host cell, so a host
   /// does not call <c>Rebuild</c> on itself in the selection callback.
-  member Raise: callback: Action<string> * value: string -> unit
+  member Raise: callback: (string -> unit) * value: string -> unit
 
 /// Construction and mounting helpers for <see cref="MetroPivotCell"/>.
 [<RequireQualifiedAccess>]

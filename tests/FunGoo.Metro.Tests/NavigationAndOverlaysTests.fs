@@ -37,13 +37,13 @@ let ``MetroPivot handles selection keyboard loop clamp swipe and reduced motion`
   let rootCell =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "main-pivot",
         {
           MetroPivot.defaults(items, selected) with
               Title = ValueSome "METRO APP"
               Loop = loopMode
         },
-        fun () -> pivotCell
+        Func<_>(fun () -> pivotCell),
+        "main-pivot"
       ))
 
   let window = Window(Root = rootCell)
@@ -94,52 +94,46 @@ let ``MetroPivot handles selection keyboard loop clamp swipe and reduced motion`
   Assert.Equal(Nullable true, tabAfterClick.Accessibility.Selected)
 
   // Keyboard navigation with Loop = true wraps across boundaries.
-  let rightBinding = findKeyBinding(built.KeyBindings, Key.Right)
-  let leftBinding = findKeyBinding(built.KeyBindings, Key.Left)
-  let homeBinding = findKeyBinding(built.KeyBindings, Key.Home)
-  let endBinding = findKeyBinding(built.KeyBindings, Key.End)
-
-  rightBinding.OnPress.Invoke()
+  pressKey(built, Key.Right) |> ignore
   pumpFrames(host, 1)
   Assert.Equal("three", selected)
 
-  rightBinding.OnPress.Invoke()
+  pressKey(built, Key.Right) |> ignore
   pumpFrames(host, 1)
   Assert.Equal("one", selected)
 
-  leftBinding.OnPress.Invoke()
+  pressKey(built, Key.Left) |> ignore
   pumpFrames(host, 1)
   Assert.Equal("three", selected)
 
-  homeBinding.OnPress.Invoke()
+  pressKey(built, Key.Home) |> ignore
   pumpFrames(host, 1)
   Assert.Equal("one", selected)
 
-  endBinding.OnPress.Invoke()
+  pressKey(built, Key.End) |> ignore
   pumpFrames(host, 1)
   Assert.Equal("three", selected)
 
   // With Loop = false, navigation clamps at both ends.
   loopMode <- false
-  rootCell.Rebuild()
+  rootCell.RebuildCell()
   pumpFrames(host, 1)
   Assert.Equal("three", selected)
 
-  rightBinding.OnPress.Invoke()
+  pressKey(built, Key.Right) |> ignore
   pumpFrames(host, 1)
   Assert.Equal("three", selected)
 
-  homeBinding.OnPress.Invoke()
+  pressKey(built, Key.Home) |> ignore
   pumpFrames(host, 1)
   Assert.Equal("one", selected)
 
-  leftBinding.OnPress.Invoke()
+  pressKey(built, Key.Left) |> ignore
   pumpFrames(host, 1)
   Assert.Equal("one", selected)
 
   // Horizontal swipe gesture (>= 48px) navigates; short or vertical does not.
-  let makePointerEvent(x: float, y: float) : PointerEvent =
-    PointerEvent(IsPrimary = true, Position = Point(X = x, Y = y))
+  let makePointerEvent(x: float, y: float) : PointerEvent = pointerEvent(x, y)
 
   let swipe(x0: float, y0: float, x1: float, y1: float) =
     contentPanel.OnPointerDown.Invoke(makePointerEvent(x0, y0))
@@ -215,9 +209,9 @@ let ``A host of the Pivot rebuilds through the owner rule``() =
   let rootCell =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "pivot",
         MetroPivot.defaults(items, selected),
-        fun () -> pivotCell
+        Func<_>(fun () -> pivotCell),
+        "pivot"
       ))
 
   let window = Window(Root = rootCell)
@@ -271,22 +265,20 @@ let ``MetroHub scrolls through its handle without section rebuilds``() =
 
   use host = createHost(600, 480)
 
-  let rootCell = {
-    new Cell() with
-      override _.Build() : Blob =
-        if mountHub then
-          Cell.Mount(
-            "hub",
-            {
-              MetroHub.defaults("workspace", sections) with
-                  ParallaxFactor = 0.4
-                  SectionGap = 32.0
-            },
-            fun () -> hubCell
-          )
-        else
-          Container()
-  }
+  let rootCell =
+    CaptureCell.create(fun () ->
+      if mountHub then
+        Cell.Mount(
+          {
+            MetroHub.defaults("workspace", sections) with
+                ParallaxFactor = 0.4
+                SectionGap = 32.0
+          },
+          Func<_>(fun () -> hubCell),
+          "hub"
+        )
+      else
+        Container())
 
   let window = Window(Root = rootCell)
   Metro.attach(window, darkConfig)
@@ -311,7 +303,7 @@ let ``MetroHub scrolls through its handle without section rebuilds``() =
 
   // Unmounting the hub stops the section renders.
   mountHub <- false
-  rootCell.Rebuild()
+  rootCell.RebuildCell()
   pumpFrames(host, 1)
   Assert.Equal(callsBeforeScroll, renderCalls)
 
@@ -464,14 +456,17 @@ let ``MetroIconicTile and MetroLiveTile raise commands and manage the timer``
         root.Add(
           Container()
             .Children(
-              Cell.Mount(
-                "live-weather",
-                {
-                  MetroLiveTile.defaults faces with
-                      IntervalMs = 200.0
-                },
-                fun () -> liveCell
-              )
+              [|
+                Cell.Mount(
+                  {
+                    MetroLiveTile.defaults faces with
+                        IntervalMs = 200.0
+                  },
+                  Func<_>(fun () -> liveCell),
+                  "live-weather"
+                )
+                :> Blob
+              |]
             )
         )
 
@@ -488,7 +483,7 @@ let ``MetroIconicTile and MetroLiveTile raise commands and manage the timer``
   Assert.Equal(AccessibilityRole.Button, iconicBtn.Accessibility.Role)
   Assert.Equal("Mail, 14", iconicBtn.Accessibility.Name)
   iconicBtn.OnClick.Invoke()
-  iconicBtn.KeyBindings[0].OnPress.Invoke()
+  pressKey(iconicBtn, Key.Enter) |> ignore
   Assert.Equal(2, iconicClicks)
 
   // Verify live tile mounting, active timer, face content, and click.
@@ -526,7 +521,7 @@ let ``MetroIconicTile and MetroLiveTile raise commands and manage the timer``
   Assert.True(liveCell.IsTimerActive)
 
   mountLive <- false
-  capture.Rebuild()
+  capture.RebuildCell()
   pumpFrames(host, 1)
   Assert.False(liveCell.IsTimerActive)
 
@@ -591,20 +586,28 @@ let ``MetroCycleTile cycles faces on a window timer and MetroFlipTile flips on c
         root.Add(
           Container(Key = "cycle-host")
             .Children(
-              Cell.Mount(
-                "cycle-weather",
-                {
-                  MetroCycleTile.defaults cycleFaces with
-                      IntervalMs = 200.0
-                },
-                cycleFactory
-              )
+              [|
+                Cell.Mount(
+                  {
+                    MetroCycleTile.defaults cycleFaces with
+                        IntervalMs = 200.0
+                  },
+                  Func<_>(cycleFactory),
+                  "cycle-weather"
+                )
+                :> Blob
+              |]
             )
         )
 
       root.Add(
         Container(Key = "flip-host")
-          .Children(Cell.Mount("flip-mail", flipInput, fun () -> flipCell))
+          .Children(
+            [|
+              Cell.Mount(flipInput, Func<_>(fun () -> flipCell), "flip-mail")
+              :> Blob
+            |]
+          )
       )
 
       root)
@@ -623,7 +626,7 @@ let ``MetroCycleTile cycles faces on a window timer and MetroFlipTile flips on c
   let cycleBtn = cycleBlob :?> Button
   Assert.Equal(AccessibilityRole.Button, cycleBtn.Accessibility.Role)
   cycleBtn.OnClick.Invoke()
-  cycleBtn.KeyBindings[0].OnPress.Invoke()
+  pressKey(cycleBtn, Key.Enter) |> ignore
   Assert.Equal(2, cycleClicks)
 
   // ReducedMotion disables timer cycling immediately.
@@ -650,7 +653,7 @@ let ``MetroCycleTile cycles faces on a window timer and MetroFlipTile flips on c
   Assert.True(cycleCell.IsTimerActive)
 
   mountCycle <- false
-  capture.Rebuild()
+  capture.RebuildCell()
   pumpFrames(host, 1)
   Assert.False(cycleCell.IsTimerActive)
 
@@ -684,7 +687,7 @@ let ``MetroCycleTile cycles faces on a window timer and MetroFlipTile flips on c
 
   // A props change to the other side shows the back face.
   flipInput <- { flipInput with Flipped = true }
-  capture.Rebuild()
+  capture.RebuildCell()
   pumpFrames(host, 2)
   Assert.True(flipCell.Flipped)
   Assert.Equal("Photos", flipName())
@@ -692,7 +695,7 @@ let ``MetroCycleTile cycles faces on a window timer and MetroFlipTile flips on c
 
   // A props change to the front side shows the front face again.
   flipInput <- { flipInput with Flipped = false }
-  capture.Rebuild()
+  capture.RebuildCell()
   pumpFrames(host, 2)
   Assert.False(flipCell.Flipped)
   Assert.Equal("Mail", flipName())
@@ -710,7 +713,7 @@ let ``MetroCycleTile cycles faces on a window timer and MetroFlipTile flips on c
         Animation = MetroAnimation.Default
   }
 
-  capture.Rebuild()
+  capture.RebuildCell()
   pumpFrames(host, 2)
   Assert.True(flipCell.Flipped)
   Assert.Equal("Photos", flipName())
@@ -723,7 +726,10 @@ let ``A timer action of a cell rebuilds the cell through the owner rule``() =
 
   let rootCell =
     CaptureCell.create(fun () ->
-      Cell.Mount<Cell>("probe", fun () -> probe :> Cell))
+      Cell.Mount<TimerProbeCell>(
+        Func<TimerProbeCell>(fun () -> probe),
+        "probe"
+      ))
 
   let window = Window(Root = rootCell)
   Metro.attach(window, darkConfig)
@@ -844,7 +850,7 @@ let ``MetroAppBar MetroSettingsFlyout and MetroContentDialog wire commands porta
   expanded <- true
   flyoutOpen <- true
   dialogOpen <- true
-  capture.Rebuild()
+  capture.RebuildCell()
   pumpFrames(host, 2)
 
   let root1 = capture.Captured :?> Container
@@ -857,8 +863,8 @@ let ``MetroAppBar MetroSettingsFlyout and MetroContentDialog wire commands porta
 
   // SettingsFlyout: a modal portal with a scrim and a dismiss handler.
   let flyoutPortal = childAt(root1, 1) :?> Portal
-  Assert.NotNull(flyoutPortal.FocusScope)
-  Assert.True(flyoutPortal.FocusScope.Modal)
+  Assert.True(flyoutPortal.FocusScope.HasValue)
+  Assert.True(flyoutPortal.FocusScope.Value.Modal)
   Assert.True(flyoutPortal.Scrim.HasValue)
   Assert.NotNull(flyoutPortal.OnDismiss)
 
@@ -867,8 +873,8 @@ let ``MetroAppBar MetroSettingsFlyout and MetroContentDialog wire commands porta
 
   // ContentDialog: a modal portal with a scrim and a dismiss handler.
   let dialogPortal = childAt(root1, 2) :?> Portal
-  Assert.NotNull(dialogPortal.FocusScope)
-  Assert.True(dialogPortal.FocusScope.Modal)
+  Assert.True(dialogPortal.FocusScope.HasValue)
+  Assert.True(dialogPortal.FocusScope.Value.Modal)
   Assert.True(dialogPortal.Scrim.HasValue)
   Assert.NotNull(dialogPortal.OnDismiss)
 
@@ -879,10 +885,10 @@ let ``MetroAppBar MetroSettingsFlyout and MetroContentDialog wire commands porta
 
   // Non-dismissible dialog omits Portal.OnDismiss.
   dialogDismissible <- false
-  capture.Rebuild()
+  capture.RebuildCell()
   pumpFrames(host, 1)
   let nonDismissPortal = childAt(capture.Captured :?> Container, 2) :?> Portal
-  Assert.Null(nonDismissPortal.OnDismiss)
+  Assert.True(nonDismissPortal.OnDismiss.IsEmpty)
 
   // HighContrast keeps the three overlays open.
   host.UpdatePreferences(
@@ -894,7 +900,7 @@ let ``MetroAppBar MetroSettingsFlyout and MetroContentDialog wire commands porta
 
   Assert.Equal(
     AccessibilityRole.Toolbar,
-    (childAt(hcRoot, 0)).Accessibility.Role
+    ((childAt(hcRoot, 0)) :?> Element).Accessibility.Role
   )
 
   Assert.True(childAt(hcRoot, 1) :? Portal)
@@ -955,7 +961,7 @@ let ``TileGridLayout handles empty children and clamped column counts``() =
 
         Container(
           FlexDirection = FlexDirection.Column,
-          AlignItems = AlignItems.FlexStart
+          AlignItems = AlignItems.Start
         )
           .Children(
             Container(Handle = emptyHandle, Layout = emptyLayout),
@@ -1032,8 +1038,8 @@ let ``MetroAppBar disabled commands have no input handlers``() =
 
   let assertDisabled(button: Button) : unit =
     Assert.True(button.Disabled)
-    Assert.Null(button.OnClick)
-    Assert.Null(button.KeyBindings)
+    Assert.True(button.OnClick.IsEmpty)
+    Assert.Null(button.OnKeyDown)
 
   let bar = capture.Captured :?> Container
   let primaryStrip = childAt(childAt(bar, 0), 0) :?> Container
@@ -1102,23 +1108,23 @@ let ``MetroLiveTile starts no timer under scoped ReducedMotion``() =
           fun () ->
             Container(FlexDirection = FlexDirection.Column)
               .Children(
-                Container(Height = Length.Pixels 240.0)
+                Container(Height = Length.Px 240.0)
                   .Children(
                     Cell.Mount(
-                      "scoped-hub",
                       MetroHub.defaults("scoped", sections),
-                      fun () -> hubCell
+                      Func<_>(fun () -> hubCell),
+                      "scoped-hub"
                     )
                   ),
                 Container()
                   .Children(
                     Cell.Mount(
-                      "scoped-live",
                       {
                         MetroLiveTile.defaults faces with
                             IntervalMs = 200.0
                       },
-                      fun () -> liveCell
+                      Func<_>(fun () -> liveCell),
+                      "scoped-live"
                     )
                   )
               )
@@ -1164,7 +1170,11 @@ let ``A host of the live tile rebuilds through the owner rule``() =
   // The host cell counts its builds.
   let hostCell =
     CaptureCell.create(fun () ->
-      Cell.Mount("live", MetroLiveTile.defaults faces, fun () -> liveCell))
+      Cell.Mount(
+        MetroLiveTile.defaults faces,
+        Func<_>(fun () -> liveCell),
+        "live"
+      ))
 
   let window = Window(Root = hostCell)
   Metro.attach(window, darkConfig)
@@ -1212,16 +1222,16 @@ let ``MetroPivot remounts child cells cleanly across repeated tab visits``() =
       (fun id -> selectedId <- id),
       (fun id ->
         match id with
-        | "first" -> Cell.Mount<Cell>("first-child", childFactory)
+        | "first" -> Cell.Mount<Cell>(childFactory, "first-child")
         | _ -> MetroText.body "Second tab")
     )
 
   let rootCell =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "revisit-pivot",
         MetroPivot.defaults(items, selectedId),
-        fun () -> pivotCell
+        Func<_>(fun () -> pivotCell),
+        "revisit-pivot"
       ))
 
   let window = Window(Root = rootCell)

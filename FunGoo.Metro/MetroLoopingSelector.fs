@@ -32,6 +32,17 @@ type MetroLoopingStepArgs = {
   Loop: bool
 }
 
+module LoopConverters =
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      (fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      fun arr -> Point(X = arr[0], Y = arr[1])
+    )
+
 [<AbstractClass>]
 type MetroLoopingSelectorCell() =
   inherit Cell<MetroLoopingSelectorInput>()
@@ -44,16 +55,18 @@ type MetroLoopingSelectorCell() =
 
   abstract Step: delta: int -> unit
 
-  // Gives one selection to the host cell through InvokeInputCallback so the
-  // owner rule rebuilds the host cell.
-  member this.Raise(callback: Action<string>, value: string) =
-    this.InvokeInputCallback(callback, value)
+  // Gives one selection to the host cell, so the owner rule rebuilds the
+  // host cell.
+  member this.Raise(callback: string -> unit, value: string) = callback value
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), LoopConverters.pointConverter)
 
 module LoopingInternals =
 
   let emptyShadows: BoxShadow array = Array.empty
-  let zeroRadius = Length.Pixels 0.0
-  let zeroBorder = Edges(Length.Pixels 0.0)
+  let zeroRadius = Length.Px 0.0
+  let zeroBorder = Edges(Length.Px 0.0)
   let zeroPoint = Point(X = 0.0, Y = 0.0)
 
   [<Literal>]
@@ -158,11 +171,10 @@ module LoopingInternals =
       // or end of the list. Keeps the active center slot vertically aligned.
       Container(
         Key = slotKey,
-        Width = Length.Pixels width,
-        Height = Length.Pixels height,
+        Width = Length.Px width,
+        Height = Length.Px height,
         FlexShrink = 0.0
       )
-      :> Blob
     | ValueSome item ->
       let primary = if isNull item.PrimaryText then "" else item.PrimaryText
 
@@ -170,9 +182,9 @@ module LoopingInternals =
 
       let focusStyle =
         Style(
-          OutlineWidth = Length.Pixels 2.0,
+          OutlineWidth = Length.Px 2.0,
           OutlineColor = p.Foreground,
-          OutlineOffset = Length.Pixels 2.0
+          OutlineOffset = Length.Px 2.0
         )
 
       let canFocus = isCenter && not disabled
@@ -180,13 +192,13 @@ module LoopingInternals =
       let slot =
         Button(
           Key = slotKey,
-          Width = Length.Pixels width,
-          Height = Length.Pixels height,
+          Width = Length.Px width,
+          Height = Length.Px height,
           FlexShrink = 0.0,
           FlexDirection = FlexDirection.Column,
           AlignItems = AlignItems.Center,
           JustifyContent = JustifyContent.Center,
-          Padding = Edges(Length.Pixels 6.0, Length.Pixels 8.0),
+          Padding = Edges(Length.Px 6.0, Length.Px 8.0),
           BorderRadius = zeroRadius,
           BorderWidth = zeroBorder,
           BoxShadows = emptyShadows,
@@ -217,7 +229,7 @@ module LoopingInternals =
 
       if not disabled && not isCenter then
         let targetId = item.Id
-        slot.OnClick <- Action(fun () -> onSelect targetId)
+        slot.OnClick <- Callback(fun () -> onSelect targetId)
 
       slot.Add(
         Text(
@@ -225,9 +237,7 @@ module LoopingInternals =
           Color = fg,
           FontFamily = theme.FontFamily,
           FontSize =
-            Length.Pixels(
-              (if isCenter then 22.0 else 18.0) * theme.TextScaleFactor
-            ),
+            Length.Px((if isCenter then 22.0 else 18.0) * theme.TextScaleFactor),
           FontWeight = (if isCenter then 600.0 else 300.0)
         )
       )
@@ -241,7 +251,7 @@ module LoopingInternals =
               Color = fg,
               FontFamily = theme.FontFamily,
               FontSize =
-                Length.Pixels(
+                Length.Px(
                   MetroTypography.size MetroTextRole.Badge
                   * theme.TextScaleFactor
                 ),
@@ -249,7 +259,7 @@ module LoopingInternals =
             )
           ))
 
-      slot :> Blob
+      slot
 
 [<RequireQualifiedAccess>]
 module MetroLoopingSelector =
@@ -302,17 +312,17 @@ module MetroLoopingSelector =
   }
 
   type RollerDelegates = {
-    NavKeys: KeyBinding array
-    Wheel: Action<WheelEvent>
-    PointerDown: Action<PointerEvent>
-    PointerMove: Action<PointerEvent>
-    PointerUp: Action<PointerEvent>
-    PointerCancel: Action<PointerEvent>
+    NavKeys: KeyEvent -> bool
+    Wheel: WheelEvent -> unit
+    PointerDown: Callback<PointerEvent>
+    PointerMove: PointerEvent -> unit
+    PointerUp: Callback<PointerEvent>
+    PointerCancel: Callback<PointerEvent>
   }
 
   type RollerContext = {
     State: RollerInternalState
-    Select: Action<string>
+    Select: string -> unit
     Delegates: RollerDelegates
   }
 
@@ -333,7 +343,7 @@ module MetroLoopingSelector =
     state.Track.Snap(LoopingInternals.zeroPoint)
 
   let stepBy
-    (state: RollerInternalState, select: Action<string>, delta: int)
+    (state: RollerInternalState, select: string -> unit, delta: int)
     : unit =
     let input = state.Input
     let items = if isNull input.Items then Array.empty else input.Items
@@ -350,10 +360,10 @@ module MetroLoopingSelector =
         }
 
       if nextIdx >= 0 && nextIdx <> curIdx then
-        select.Invoke(items[nextIdx].Id)
+        select(items[nextIdx].Id)
 
   let selectBoundary
-    (state: RollerInternalState, select: Action<string>, toEnd: bool)
+    (state: RollerInternalState, select: string -> unit, toEnd: bool)
     : unit =
     let input = state.Input
     let items = if isNull input.Items then Array.empty else input.Items
@@ -363,10 +373,10 @@ module MetroLoopingSelector =
       let targetIdx = if toEnd then items.Length - 1 else 0
 
       if targetIdx <> curIdx then
-        select.Invoke(items[targetIdx].Id)
+        select(items[targetIdx].Id)
 
   let onWheel
-    (state: RollerInternalState, select: Action<string>, e: WheelEvent)
+    (state: RollerInternalState, select: string -> unit, e: WheelEvent)
     : unit =
     if not state.Input.Disabled && abs e.Delta.Y > 0.01 then
       let delta = if e.Delta.Y < 0.0 then 1 else -1
@@ -381,7 +391,7 @@ module MetroLoopingSelector =
       e.Capture()
 
   let pointerMove
-    (state: RollerInternalState, select: Action<string>, e: PointerEvent)
+    (state: RollerInternalState, select: string -> unit, e: PointerEvent)
     : unit =
     if state.DragActive && e.PointerId = state.DragPointerId then
       e.PreventDefault()
@@ -401,29 +411,47 @@ module MetroLoopingSelector =
       e.ReleaseCapture()
 
   let delegatesOf
-    (state: RollerInternalState, select: Action<string>)
+    (state: RollerInternalState, select: string -> unit)
     : RollerDelegates =
-    let keyUp = Action(fun () -> stepBy(state, select, -1))
-    let keyDown = Action(fun () -> stepBy(state, select, 1))
-    let keyPageUp = Action(fun () -> stepBy(state, select, -5))
-    let keyPageDown = Action(fun () -> stepBy(state, select, 5))
-    let keyHome = Action(fun () -> selectBoundary(state, select, false))
-    let keyEnd = Action(fun () -> selectBoundary(state, select, true))
+    let keyUp = (fun () -> stepBy(state, select, -1))
+    let keyDown = (fun () -> stepBy(state, select, 1))
+    let keyPageUp = (fun () -> stepBy(state, select, -5))
+    let keyPageDown = (fun () -> stepBy(state, select, 5))
+    let keyHome = (fun () -> selectBoundary(state, select, false))
+    let keyEnd = (fun () -> selectBoundary(state, select, true))
 
     {
-      NavKeys = [|
-        KeyBinding(Key.Up, KeyModifiers.None, keyUp)
-        KeyBinding(Key.Down, KeyModifiers.None, keyDown)
-        KeyBinding(Key.PageUp, KeyModifiers.None, keyPageUp)
-        KeyBinding(Key.PageDown, KeyModifiers.None, keyPageDown)
-        KeyBinding(Key.Home, KeyModifiers.None, keyHome)
-        KeyBinding(Key.End, KeyModifiers.None, keyEnd)
-      |]
-      Wheel = Action<WheelEvent>(fun e -> onWheel(state, select, e))
-      PointerDown = Action<PointerEvent>(fun e -> pointerDown(state, e))
-      PointerMove = Action<PointerEvent>(fun e -> pointerMove(state, select, e))
-      PointerUp = Action<PointerEvent>(fun e -> pointerEnd(state, e))
-      PointerCancel = Action<PointerEvent>(fun e -> pointerEnd(state, e))
+      NavKeys =
+        fun e ->
+          match e.Key with
+          | Key.Up ->
+            keyUp()
+            true
+          | Key.Down ->
+            keyDown()
+            true
+          | Key.PageUp ->
+            keyPageUp()
+            true
+          | Key.PageDown ->
+            keyPageDown()
+            true
+          | Key.Home ->
+            keyHome()
+            true
+          | Key.End ->
+            keyEnd()
+            true
+          | _ -> false
+      Wheel = (fun e -> onWheel(state, select, e))
+
+      PointerDown = Callback<PointerEvent>((fun e -> pointerDown(state, e)))
+
+      PointerMove = (fun e -> pointerMove(state, select, e))
+
+      PointerUp = Callback<PointerEvent>((fun e -> pointerEnd(state, e)))
+
+      PointerCancel = Callback<PointerEvent>((fun e -> pointerEnd(state, e)))
     }
 
   let buildViewWith
@@ -453,29 +481,27 @@ module MetroLoopingSelector =
       Container(
         Key = "looping-selection-band",
         Position = PositionType.Absolute,
-        Left = Length.Pixels 0.0,
-        Top = Length.Pixels bandTop,
-        Width = Length.Pixels width,
-        Height = Length.Pixels height,
+        Left = Length.Px 0.0,
+        Top = Length.Px bandTop,
+        Width = Length.Px width,
+        Height = Length.Px height,
         BorderWidth =
-          Edges(
-            Length.Pixels 2.0,
-            Length.Pixels 0.0,
-            Length.Pixels 2.0,
-            Length.Pixels 0.0
-          ),
+          Edges(Length.Px 2.0, Length.Px 0.0, Length.Px 2.0, Length.Px 0.0),
         BorderColor = Edges<Color>(theme.Accent.Base),
         HitTestSelf = false
       )
+
+    let trackAnim = track
 
     let track =
       Container(
         Key = "looping-track",
         FlexDirection = FlexDirection.Column,
-        Gap = Length.Pixels LoopingInternals.gapPx,
-        Width = Length.Pixels width,
-        TranslateAnim = track
+        Gap = Length.Px LoopingInternals.gapPx,
+        Width = Length.Px width
       )
+
+    track.Animated <- AnimatedStyle(Translate = trackAnim)
 
     for offset = -neighbors to neighbors do
       let idx =
@@ -514,8 +540,8 @@ module MetroLoopingSelector =
     let root =
       Container(
         Position = PositionType.Relative,
-        Width = Length.Pixels width,
-        Height = Length.Pixels totalHeight,
+        Width = Length.Px width,
+        Height = Length.Px totalHeight,
         FlexShrink = 0.0,
         Overflow = Overflow.Hidden,
         Accessibility =
@@ -531,7 +557,7 @@ module MetroLoopingSelector =
     delegates
     |> ValueOption.iter(fun d ->
       if not input.Disabled then
-        root.KeyBindings <- d.NavKeys
+        root.OnKeyDown <- d.NavKeys
         root.OnWheel <- d.Wheel
         root.OnPointerDown <- d.PointerDown
         root.OnPointerMove <- d.PointerMove
@@ -595,13 +621,6 @@ module MetroLoopingSelector =
     state.LastSelectedId <- ValueSome input.SelectedId
     state.LastSelectedIndex <- nextIdx
 
-  let unmount(state: RollerInternalState) : unit =
-    state.DragActive <- false
-    state.LastSelectedId <- ValueNone
-    state.LastSelectedIndex <- -1
-    state.ScopedReducedMotion <- false
-    snapToRest state
-
   let build
     (
       ctx: RollerContext,
@@ -622,7 +641,7 @@ module MetroLoopingSelector =
     buildViewWith(
       state.Input,
       state.Track,
-      (fun id -> ctx.Select.Invoke(id)),
+      (fun id -> ctx.Select(id)),
       ValueSome ctx.Delegates
     )
 
@@ -635,11 +654,17 @@ module MetroLoopingSelector =
   let create(onSelect: string -> unit) : MetroLoopingSelectorCell =
     let state = initialState()
     let mutable self: MetroLoopingSelectorCell voption = ValueNone
-    let onSelectAction = Action<string>(onSelect)
+    let onSelectAction = onSelect
+
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback<string> voption = ValueNone
 
     let select =
-      Action<string>(fun id ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onSelectAction, id)))
+      (fun id ->
+        match hostCallback with
+        | ValueSome callback -> callback.Invoke(id)
+        | ValueNone ->
+          self |> ValueOption.iter(fun cell -> cell.Raise(onSelectAction, id)))
 
     let context: RollerContext = {
       State = state
@@ -664,22 +689,25 @@ module MetroLoopingSelector =
           buildViewWith(
             context.State.Input,
             context.State.Track,
-            (fun id -> context.Select.Invoke(id)),
+            (fun id -> context.Select(id)),
             ValueSome context.Delegates
           )
 
         override _.Step(delta) = stepBy(state, select, delta)
 
-        override this.InputChanged(input) =
+        override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <- ValueSome(Callback<string>(onSelectAction))
+
+          let input = this.Props
           inputChanged(context, input, reducedMotionOf this.Host)
 
-        override _.Unmounting() = unmount state
-
-        override this.Build(input) : Blob =
+        override this.Build() : Blob =
+          let input = this.Props
           build(context, input, reducedMotionOf this.Host)
     }
 
-    state.Track <- cell.AnimateValue(LoopingInternals.zeroPoint)
+    state.Track <- cell.AnimatePoint(LoopingInternals.zeroPoint)
     self <- ValueSome cell
     cell
 
@@ -700,7 +728,6 @@ type MetroLoopingSelector =
       [<Struct>] ?animation: MetroAnimation
     ) : Blob =
     Cell.Mount<MetroLoopingSelectorInput, MetroLoopingSelectorCell>(
-      key,
       {
         MetroLoopingSelector.defaults(items, Option.defaultValue "" selectedId) with
             Loop = ValueOption.defaultValue true loop
@@ -718,5 +745,6 @@ type MetroLoopingSelector =
             Animation =
               ValueOption.defaultValue MetroAnimation.Default animation
       },
-      fun () -> MetroLoopingSelector.create onSelect
+      factory = (fun () -> MetroLoopingSelector.create onSelect),
+      key = key
     )

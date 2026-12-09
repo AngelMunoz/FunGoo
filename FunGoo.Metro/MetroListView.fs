@@ -44,8 +44,8 @@ type MetroListViewCell() =
 
   // Gives an event of this cell to the host cell, as a Goo.Widgets control
   // does. The owner rule then rebuilds the host cell.
-  member this.Raise(callback: Action<MetroListEvent>, value: MetroListEvent) =
-    this.InvokeInputCallback(callback, value)
+  member this.Raise(callback: MetroListEvent -> unit, value: MetroListEvent) =
+    callback value
 
 [<RequireQualifiedAccess>]
 module MetroListView =
@@ -162,7 +162,7 @@ module MetroListView =
 
     dataOf(props, rows, sections)
 
-  let zeroRadius = Length.Pixels 0.0
+  let zeroRadius = Length.Px 0.0
 
   let isSelected(selectedIds: string array, itemId: string) : bool =
     if isNull selectedIds || isNull itemId then
@@ -182,10 +182,10 @@ module MetroListView =
   // rebuild the list.
   /// does not rebuild the list.
   type ListViewHandlers = {
-    OnSelectionChange: Action<string array>
-    OnClick: Action<string>
-    ConfigureRow: Action<ListViewInput, ListViewItem, Container>
-    ConfigureRoot: Action<ListViewInput, Container>
+    OnSelectionChange: string array -> unit
+    OnClick: string -> unit
+    ConfigureRow: (ListViewInput * ListViewItem * Container) -> unit
+    ConfigureRoot: (ListViewInput * Container) -> unit
   }
 
   // The values that the functions of a list view cell work on. The cell
@@ -212,7 +212,7 @@ module MetroListView =
     let theme = Metro.read()
     let selected = isSelected(input.SelectedIds, item.Id)
     root.BorderRadius <- zeroRadius
-    root.BorderStartWidth <- Length.Pixels indicatorWidthPx
+    root.BorderStartWidth <- Length.Px indicatorWidthPx
 
     if selected then
       let p = theme.Palette
@@ -232,31 +232,22 @@ module MetroListView =
   let styleRoot(_input: ListViewInput, root: Container) : unit =
     root.BorderRadius <- zeroRadius
 
-  // The compiler requires the constructors here: a lambda does not convert to
-  // a delegate in a record field (FS0002).
   let handlersOf
     (cell: MetroListViewCell, onEvent: MetroListEvent -> unit)
     : ListViewHandlers =
-    let callback = Action<MetroListEvent>(onEvent)
+    let callback = onEvent
 
     // Each delegate gives its event to the host cell through this cell, so
     // the owner rule rebuilds the host with the new props.
     {
       OnSelectionChange =
-        Action<string array>(fun ids ->
-          cell.Raise(callback, MetroListEvent.SelectionChanged ids))
+        fun ids -> cell.Raise(callback, MetroListEvent.SelectionChanged ids)
 
-      OnClick =
-        Action<string>(fun id ->
-          cell.Raise(callback, MetroListEvent.ItemClick id))
+      OnClick = fun id -> cell.Raise(callback, MetroListEvent.ItemClick id)
 
-      ConfigureRow =
-        Action<ListViewInput, ListViewItem, Container>(fun input item root ->
-          styleRow(input, item, root))
+      ConfigureRow = fun (input, item, root) -> styleRow(input, item, root)
 
-      ConfigureRoot =
-        Action<ListViewInput, Container>(fun input root ->
-          styleRoot(input, root))
+      ConfigureRoot = fun (input, root) -> styleRoot(input, root)
     }
 
   // Two group keys match when both group the same way: no grouping, or the
@@ -317,14 +308,17 @@ module MetroListView =
       Height = data.Height,
       Sections = data.Sections,
       AccessibilityName = data.AccessibilityName,
-      ConfigureRow = state.Handlers.ConfigureRow,
-      ConfigureRoot = state.Handlers.ConfigureRoot
+      ConfigureRow =
+        (fun input item container ->
+          state.Handlers.ConfigureRow(input, item, container)),
+      ConfigureRoot =
+        (fun input container -> state.Handlers.ConfigureRoot(input, container))
     )
 
   let listKey = "list"
 
   let viewOf(state: FactoryState, props: MetroListViewProps) : Blob =
-    Cell.Mount<ListViewInput, ListView>(listKey, createInput(state, props))
+    Cell.Mount<ListViewInput, ListView>(createInput(state, props), listKey)
 
   let create(onEvent: MetroListEvent -> unit) : MetroListViewCell =
     let state: FactoryState = {
@@ -334,9 +328,9 @@ module MetroListView =
 
     let cell = {
       new MetroListViewCell() with
-        override this.View = viewOf(state, this.Input)
+        override this.View = viewOf(state, this.Props)
 
-        override this.Build(input) : Blob = viewOf(state, input)
+        override this.Build() : Blob = viewOf(state, this.Props)
     }
 
     // The cell exists now: its delegates can give events to the host cell.
@@ -358,7 +352,6 @@ type MetroListView =
       ?groupKey: (MetroListItem -> string)
     ) : Blob =
     Cell.Mount<MetroListViewProps, MetroListViewCell>(
-      key,
       {
         MetroListView.defaults(items) with
             SelectedIds = Option.defaultValue Array.empty selectedIds
@@ -371,5 +364,6 @@ type MetroListView =
             AccessibilityName = accessibilityName |> Option.toValueOption
             GroupKey = ValueOption.ofOption groupKey
       },
-      fun () -> MetroListView.create onEvent
+      factory = (fun () -> MetroListView.create onEvent),
+      key = key
     )

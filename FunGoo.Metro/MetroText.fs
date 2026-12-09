@@ -103,9 +103,9 @@ module MetroText =
     Text(
       Content = content,
       FontFamily = theme.FontFamily,
-      FontSize = Length.Pixels(spec.FontSize * scale),
+      FontSize = Length.Px(spec.FontSize * scale),
       FontWeight = float spec.FontWeight,
-      LetterSpacing = Length.Pixels(spec.LetterSpacing * scale),
+      LetterSpacing = Length.Px(spec.LetterSpacing * scale),
       LineHeight = spec.LineHeight,
       TextTransform =
         (if spec.Uppercase then

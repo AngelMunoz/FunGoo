@@ -106,7 +106,7 @@ type MetroSettingsFlyoutCell =
   /// Gives one dismiss request to the host cell, as a Goo.Widgets control
   /// does. The owner rule then rebuilds the host cell, so a host does not call
   /// <c>Rebuild</c> on itself in the dismiss callback.
-  member Raise: callback: Action -> unit
+  member Raise: callback: (unit -> unit) -> unit
 
 /// Helpers for the right-docked Metro settings flyout: an animated cell and a
 /// stateless portal, backed by <see cref="Portal"/> and a modal focus scope.
@@ -238,7 +238,7 @@ type MetroContentDialogCell =
   /// The owner rule then rebuilds the host cell, so a host does not call
   /// <c>Rebuild</c> on itself in the action callback.
   member Raise:
-    callback: Action<MetroContentDialogAction> *
+    callback: (MetroContentDialogAction -> unit) *
     action: MetroContentDialogAction ->
       unit
 

@@ -21,11 +21,25 @@ type MetroPanoramaInput = {
   AccessibilityName: string voption
 }
 
+module PanoConverters =
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      (fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      fun arr -> Point(X = arr[0], Y = arr[1])
+    )
+
 [<AbstractClass>]
 type MetroPanoramaCell() =
   inherit Cell<MetroPanoramaInput>()
 
   abstract ScrollHandle: ElementHandle
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), PanoConverters.pointConverter)
 
 module PanoramaInternals =
 
@@ -75,7 +89,7 @@ module MetroPanorama =
   }
 
   type PanoramaState = {
-    ScrollHandle: ElementHandle
+    mutable ScrollHandle: ElementHandle
     mutable Subscribed: bool
     mutable HostReducedMotion: bool
     mutable ScopedReducedMotion: bool
@@ -89,8 +103,8 @@ module MetroPanorama =
     State: PanoramaState
     RenderBackground: (unit -> Blob) voption
     RenderSection: string -> Blob
-    OnMetricsChanged: Action<ElementMetrics>
-    OnWheel: Action<WheelEvent>
+    OnMetricsChanged: ElementMetrics -> unit
+    OnWheel: WheelEvent -> unit
   }
 
   let isReducedMotion(state: PanoramaState) : bool =
@@ -117,26 +131,6 @@ module MetroPanorama =
       let nextX = Math.Clamp(curX - e.Delta.Y * 48.0, 0.0, rangeX)
       state.ScrollHandle.JumpTo(x = Nullable nextX) |> ignore
       e.PreventDefault()
-
-  let mounted(ctx: PanoramaContext) : unit =
-    let state = ctx.State
-
-    if not state.Subscribed then
-      state.ScrollHandle.add_MetricsChanged ctx.OnMetricsChanged
-      state.Subscribed <- true
-
-    updateParallax(state, state.ScrollHandle.ScrollOffset.X)
-
-  let unmounting(ctx: PanoramaContext) : unit =
-    let state = ctx.State
-
-    if state.Subscribed then
-      state.ScrollHandle.remove_MetricsChanged ctx.OnMetricsChanged
-      state.Subscribed <- false
-
-    state.ScopedReducedMotion <- false
-    state.BackgroundTranslate.Snap(PanoramaInternals.zeroPoint)
-    state.TitleTranslate.Snap(PanoramaInternals.zeroPoint)
 
   let buildTree(ctx: PanoramaContext, input: MetroPanoramaInput) : Blob =
     let state = ctx.State
@@ -172,15 +166,17 @@ module MetroPanorama =
           Container(
             Key = "metro-panorama-bg",
             Position = PositionType.Absolute,
-            Top = Length.Pixels 0.0,
-            Bottom = Length.Pixels 0.0,
-            Start = Length.Pixels 0.0,
+            Top = Length.Px 0.0,
+            Bottom = Length.Px 0.0,
+            Start = Length.Px 0.0,
             Width = Length.Percent 140.0,
             Opacity = 0.18,
-            HitTestSelf = false,
-            TranslateAnim = state.BackgroundTranslate
+            HitTestSelf = false
           )
-            .Children(bg)
+            .Children([| bg |])
+
+        bgLayer.Animated <-
+          AnimatedStyle(Translate = state.BackgroundTranslate)
 
         root.Add(bgLayer))
 
@@ -192,47 +188,45 @@ module MetroPanorama =
         Width = Length.Percent 100.0,
         Overflow = Overflow.Hidden,
         Padding =
-          Edges(
-            Length.Pixels 8.0,
-            Length.Pixels 16.0,
-            Length.Pixels 12.0,
-            Length.Pixels 16.0
-          )
+          Edges(Length.Px 8.0, Length.Px 16.0, Length.Px 12.0, Length.Px 16.0)
       )
         .Children(
-          Container(TranslateAnim = state.TitleTranslate, FlexShrink = 0.0)
-            .Children(
-              MetroText.create {
-                MetroText.defaults(titleText, MetroTextRole.Hero) with
-                    Wrap = TextWrap.NoWrap
-              }
-            )
+          [|
+            let titleInner =
+              Container(FlexShrink = 0.0)
+                .Children(
+                  MetroText.create {
+                    MetroText.defaults(titleText, MetroTextRole.Hero) with
+                        Wrap = TextWrap.NoWrap
+                  }
+                )
+
+            titleInner.Animated <-
+              AnimatedStyle(Translate = state.TitleTranslate)
+
+            titleInner :> Blob
+          |]
         )
 
     let viewport =
       Container(
         Key = "metro-panorama-viewport",
-        Handle = state.ScrollHandle,
         FlexDirection = FlexDirection.Row,
         FlexWrap = FlexWrap.NoWrap,
         AlignItems = AlignItems.Stretch,
         FlexGrow = 1.0,
         Width = Length.Percent 100.0,
-        Gap = Length.Pixels sectionGap,
+        Gap = Length.Px sectionGap,
         OverflowX = Overflow.Scroll,
         OverflowY = Overflow.Hidden,
-        ScrollbarVisibilityX = ScrollbarVisibility.Hidden,
         OnWheel = ctx.OnWheel,
         Padding =
-          Edges(
-            Length.Pixels 0.0,
-            Length.Pixels 0.0,
-            Length.Pixels 8.0,
-            Length.Pixels 0.0
-          ),
-        PaddingStart = Length.Pixels 16.0,
-        PaddingEnd = Length.Pixels 64.0
+          Edges(Length.Px 0.0, Length.Px 0.0, Length.Px 8.0, Length.Px 0.0),
+        PaddingStart = Length.Px 16.0,
+        PaddingEnd = Length.Px 64.0
       )
+
+    viewport.Handle <- state.ScrollHandle
 
     for i = 0 to sections.Length - 1 do
       let sec = sections[i]
@@ -244,8 +238,8 @@ module MetroPanorama =
           Key = $"panorama-section-{sec.Id}",
           FlexDirection = FlexDirection.Column,
           FlexShrink = 0.0,
-          Width = Length.Pixels secW,
-          Gap = Length.Pixels 12.0
+          Width = Length.Px secW,
+          Gap = Length.Px 12.0
         )
 
       secNode.Add(MetroText.header secHeader)
@@ -257,7 +251,7 @@ module MetroPanorama =
 
       viewport.Add(secNode)
 
-    root.Children(titleLayer, viewport) :> Blob
+    root.Children(titleLayer, viewport)
 
   let reducedMotionOf(host: Window) : bool voption =
     if isNull host then
@@ -284,18 +278,20 @@ module MetroPanorama =
       RenderBackground = renderBackground
       RenderSection = renderSection
       OnMetricsChanged =
-        Action<ElementMetrics>(fun metrics ->
-          updateParallax(state, metrics.ScrollOffset.X))
-      OnWheel = Action<WheelEvent>(fun e -> wheelPan(state, e))
+        fun metrics -> updateParallax(state, metrics.ScrollOffset.X)
+      OnWheel = fun e -> wheelPan(state, e)
     }
 
     let cell = {
       new MetroPanoramaCell() with
         override _.ScrollHandle = state.ScrollHandle
-        override _.Mounted() = mounted ctx
-        override _.Unmounting() = unmounting ctx
 
-        override this.Build(input) : Blob =
+        override this.Build() : Blob =
+          if not state.Subscribed then
+            state.ScrollHandle.add_MetricsChanged ctx.OnMetricsChanged
+            state.Subscribed <- true
+
+          let input = this.Props
           let theme = Metro.read()
 
           let windowReduced =
@@ -319,8 +315,8 @@ module MetroPanorama =
           buildTree(ctx, input)
     }
 
-    state.BackgroundTranslate <- cell.AnimateValue(PanoramaInternals.zeroPoint)
-    state.TitleTranslate <- cell.AnimateValue(PanoramaInternals.zeroPoint)
+    state.BackgroundTranslate <- cell.AnimatePoint(PanoramaInternals.zeroPoint)
+    state.TitleTranslate <- cell.AnimatePoint(PanoramaInternals.zeroPoint)
     cell
 
   let create
@@ -351,12 +347,13 @@ type MetroPanorama =
           AccessibilityName = accessibilityName |> Option.toValueOption
     }
 
-    Cell.Mount(
-      key,
+    Cell.Mount<MetroPanoramaInput, MetroPanoramaCell>(
       props,
-      fun () ->
-        MetroPanorama.create(
-          renderBackground |> Option.toValueOption,
-          renderSection
-        )
+      factory =
+        (fun () ->
+          MetroPanorama.create(
+            renderBackground |> Option.toValueOption,
+            renderSection
+          )),
+      key = key
     )

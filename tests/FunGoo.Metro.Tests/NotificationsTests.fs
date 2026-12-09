@@ -41,7 +41,7 @@ let ``MetroInfoBar builds logical start stripe in LTR and RTL, collapses when cl
         Direction =
           (if rtl then Direction.RightToLeft else Direction.LeftToRight)
       )
-        .Children(bar))
+        .Children([| bar :> Blob |]))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
@@ -61,7 +61,7 @@ let ``MetroInfoBar builds logical start stripe in LTR and RTL, collapses when cl
 
   // Flip to RTL: logical BorderStartWidth automatically moves the 4 px stripe to the right!
   rtl <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   let rtlLeftInset = barHandle.ContentBox.X - barHandle.BorderBox.X
@@ -77,7 +77,7 @@ let ``MetroInfoBar builds logical start stripe in LTR and RTL, collapses when cl
     requireBlobByKey(root.Captured, "metro-infobar-close") :?> Button
 
   closeBtn.OnClick.Invoke()
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   Assert.Contains(MetroInfoBarEvent.Closed, events)
@@ -118,9 +118,9 @@ let ``MetroToastHostCell schedules auto-dismiss timers, raises actions, and clea
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "toast-host",
         MetroToast.hostDefaults items,
-        fun () -> toastHost
+        Func<_>(fun () -> toastHost),
+        "toast-host"
       ))
 
   let window = Window(Root = root)
@@ -171,7 +171,8 @@ let ``MetroTeachingTipCell handles action and light dismiss``() =
             ActionText = ValueSome "Got It"
       }
 
-      Container().Children(target, Cell.Mount("tip", props, fun () -> tip)))
+      Container()
+        .Children(target, Cell.Mount(props, Func<_>(fun () -> tip), "tip")))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
@@ -181,7 +182,7 @@ let ``MetroTeachingTipCell handles action and light dismiss``() =
   Assert.False tip.IsPresented
 
   isOpen <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   Assert.True tip.IsPresented
@@ -197,7 +198,7 @@ let ``MetroTeachingTipCell handles action and light dismiss``() =
   Assert.Equal(buildsBefore + 1, root.Builds)
 
   isOpen <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
   tip.InvokeAction()
   pumpFrames(host, 2)
@@ -223,7 +224,8 @@ let ``MetroTeachingTipCell sends Closed once for two dismiss calls during the cl
 
       let props = MetroTeachingTip.anchored(anchor, "Tip", isOpen)
 
-      Container().Children(target, Cell.Mount("tip", props, fun () -> tip)))
+      Container()
+        .Children(target, Cell.Mount(props, Func<_>(fun () -> tip), "tip")))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
@@ -255,10 +257,10 @@ let ``MetroTeachingTipCell sends Closed once for two dismiss calls during the cl
 
   // Reopening the tip arms the one-shot guard again.
   isOpen <- false
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
   isOpen <- true
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   root.DuringBuild(host, fun () -> portal <- tip.View :?> Portal)
@@ -340,16 +342,10 @@ let ``light dismiss and closable work on their own``() =
           panel <- MetroTeachingTip.createSurface(props(), ignore)
       )
 
-      let hasEscape =
-        (if isNull panel.KeyBindings then
-           Array.empty
-         else
-           panel.KeyBindings)
-        |> Array.exists(fun binding ->
-          binding.Key = Key.Escape && binding.Modifiers = KeyModifiers.None)
+      let hasEscape = not(isNull panel.OnKeyDown)
 
       Assert.Equal(dismiss, hasEscape)
-      Assert.Equal(dismiss, not(isNull portal.OnDismiss))
+      Assert.Equal(dismiss, not portal.OnDismiss.IsEmpty)
 
       Assert.Equal(
         close,
@@ -374,9 +370,9 @@ let ``a duration change reschedules the toast timer``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "toast-host",
         MetroToast.hostDefaults items,
-        fun () -> toastHost
+        Func<_>(fun () -> toastHost),
+        "toast-host"
       ))
 
   let window = Window(Root = root)
@@ -393,7 +389,7 @@ let ``a duration change reschedules the toast timer``() =
     }
   |]
 
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   Assert.Equal(1, toastHost.ActiveTimerCount)
@@ -424,9 +420,9 @@ let ``a host that keeps a dismissed toast does not break the next build``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "toast-host",
         MetroToast.hostDefaults items,
-        fun () -> toastHost
+        Func<_>(fun () -> toastHost),
+        "toast-host"
       ))
 
   let window = Window(Root = root)

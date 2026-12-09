@@ -55,11 +55,7 @@ type MetroTabViewCell =
   /// control does. The owner rule then rebuilds the host cell, so a host
   /// does not call <c>Rebuild</c> on itself in the event callback.
   member Raise:
-    callback: Action<MetroTabViewEvent> * value: MetroTabViewEvent -> unit
-
-  /// Mounts the tab strip widget under <paramref name="key"/> with
-  /// <paramref name="props"/>.
-  abstract Mount: key: string * props: MetroTabViewProps -> Blob
+    callback: (MetroTabViewEvent -> unit) * value: MetroTabViewEvent -> unit
 
 /// Helpers for the flat Metro tab view.
 [<RequireQualifiedAccess>]

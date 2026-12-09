@@ -33,10 +33,6 @@ type MetroNumberBoxProps = {
 type MetroNumberBoxCell =
   inherit Cell<MetroNumberBoxProps>
 
-  /// Mounts the number box widget under stable <paramref name="key"/> with
-  /// <paramref name="props"/> and the cached change delegate of this cell.
-  abstract Mount: key: string * props: MetroNumberBoxProps -> Blob
-
 /// Metro number box on <see cref="Goo.Widgets.Inputs.NumberInput"/>: a sharp
 /// entry with spin buttons, under the Metro widget theme.
 [<RequireQualifiedAccess>]
@@ -49,12 +45,10 @@ module MetroNumberBox =
   /// Maps <paramref name="props"/> to the widget input, with the spin buttons
   /// shown.
   val toInput:
-    props: MetroNumberBoxProps * onChange: Action<float> -> NumberInputInput
+    props: MetroNumberBoxProps * onChange: (float -> unit) -> NumberInputInput
 
   /// Creates a <see cref="MetroNumberBoxCell"/> that reports each value change to
-  /// <paramref name="onChange"/>. The cell reads its input at each mount and
-  /// at each build. A host that keeps the cell mounts it with the Goo call
-  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  /// <paramref name="onChange"/>. The cell reads its input at each build.
   val create: onChange: (float -> unit) -> MetroNumberBoxCell
 
 /// Data-only properties for a Metro rating control.
@@ -82,10 +76,6 @@ type MetroRatingProps = {
 type MetroRatingCell =
   inherit Cell<MetroRatingProps>
 
-  /// Mounts the rating widget under stable <paramref name="key"/> with
-  /// <paramref name="props"/> and the cached change delegate of this cell.
-  abstract Mount: key: string * props: MetroRatingProps -> Blob
-
 /// Metro rating control on <see cref="Goo.Widgets.Inputs.RatingControl"/>, with
 /// the accent color of the active Metro theme.
 [<RequireQualifiedAccess>]
@@ -97,12 +87,10 @@ module MetroRating =
 
   /// Maps <paramref name="props"/> to the widget input.
   val toInput:
-    props: MetroRatingProps * onChange: Action<float> -> RatingControlInput
+    props: MetroRatingProps * onChange: (float -> unit) -> RatingControlInput
 
   /// Creates a <see cref="MetroRatingCell"/> that reports each value change to
-  /// <paramref name="onChange"/>. The cell reads its input at each mount and
-  /// at each build. A host that keeps the cell mounts it with the Goo call
-  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  /// <paramref name="onChange"/>. The cell reads its input at each build.
   val create: onChange: (float -> unit) -> MetroRatingCell
 
 /// common call as direct arguments and calls `MetroNumberBox.create` in the module.

@@ -81,7 +81,7 @@ type MetroLoopingSelectorCell =
 
   /// Gives one selection to the host cell through <c>InvokeInputCallback</c>,
   /// so the owner rule rebuilds the host cell.
-  member Raise: callback: Action<string> * value: string -> unit
+  member Raise: callback: (string -> unit) * value: string -> unit
 
 /// Pure index math and cell constructors for
 /// <see cref="MetroLoopingSelectorCell"/>.

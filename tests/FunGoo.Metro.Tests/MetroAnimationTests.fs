@@ -54,13 +54,13 @@ let private setUpDialog(animation: MetroAnimation) : DialogHarness =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "anim-dialog",
         {
           MetroMessageDialog.defaults(ValueNone, "Body.", false) with
               Open = isOpen
               Animation = animation
         },
-        factory
+        Func<_>(factory),
+        "anim-dialog"
       ))
 
   let host = createHost(800, 600)
@@ -76,7 +76,7 @@ let private setUpDialog(animation: MetroAnimation) : DialogHarness =
     SetOpen =
       fun next ->
         isOpen <- next
-        root.Rebuild()
+        root.RebuildCell()
         pumpFrames(host, 1)
   }
 
@@ -146,12 +146,12 @@ let ``Instant flyout close removes the portal``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "anim-flyout",
         {
           MetroFlyout.defaults(anchor, isOpen) with
               Animation = MetroAnimation.Instant
         },
-        factory
+        Func<_>(factory),
+        "anim-flyout"
       ))
 
   let window = Window(Root = root)
@@ -164,7 +164,7 @@ let ``Instant flyout close removes the portal``() =
   Assert.True(cell.IsVisible)
 
   isOpen <- false
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   Assert.False(cell.IsOpen)
@@ -184,12 +184,12 @@ let ``Instant toast entrance keeps one active toast``() =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount(
-        "anim-toast",
         {
           MetroToast.hostDefaults items with
               Animation = MetroAnimation.Instant
         },
-        factory
+        Func<_>(factory),
+        "anim-toast"
       ))
 
   let window = Window(Root = root)
@@ -198,7 +198,7 @@ let ``Instant toast entrance keeps one active toast``() =
   pumpFrames(host, 2)
 
   items <- [| MetroToast.item("t1", "Hello.") |]
-  root.Rebuild()
+  root.RebuildCell()
   pumpFrames(host, 2)
 
   let toastHost = hostRef.Value
@@ -292,7 +292,11 @@ let private setUpTree(animation: MetroAnimation) : TreeHarness =
 
   let root =
     CaptureCell.create(fun () ->
-      Cell.Mount<MetroTreeViewProps, MetroTreeViewCell>("tree", props, factory))
+      Cell.Mount<MetroTreeViewProps, MetroTreeViewCell>(
+        props,
+        Func<MetroTreeViewCell>(factory),
+        "tree"
+      ))
 
   let host = createHost(800, 600)
   let window = Window(Root = root)
@@ -307,7 +311,7 @@ let private setUpTree(animation: MetroAnimation) : TreeHarness =
     SetExpanded =
       fun ids ->
         props <- { props with ExpandedIds = ids }
-        root.Rebuild()
+        root.RebuildCell()
         pumpFrames(host, 1)
   }
 
@@ -358,7 +362,8 @@ let private setUpPicker(animation: MetroAnimation) : PickerHarness =
     cell
 
   let root =
-    CaptureCell.create(fun () -> Cell.Mount("anim-picker", input, factory))
+    CaptureCell.create(fun () ->
+      Cell.Mount(input, Func<_>(factory), "anim-picker"))
 
   let host = createHost(600, 400)
   let window = Window(Root = root)
@@ -373,7 +378,7 @@ let private setUpPicker(animation: MetroAnimation) : PickerHarness =
     SetOpen =
       fun next ->
         input <- { input with Open = next }
-        root.Rebuild()
+        root.RebuildCell()
         pumpFrames(host, 1)
   }
 
@@ -435,7 +440,8 @@ let private setUpLongList(animation: MetroAnimation) : LongListHarness =
     cell
 
   let root =
-    CaptureCell.create(fun () -> Cell.Mount("anim-lls", input, factory))
+    CaptureCell.create(fun () ->
+      Cell.Mount(input, Func<_>(factory), "anim-lls"))
 
   let host = createHost(600, 400)
   let window = Window(Root = root)
@@ -451,7 +457,7 @@ let private setUpLongList(animation: MetroAnimation) : LongListHarness =
     SetJump =
       fun next ->
         input <- { input with JumpOpen = next }
-        root.Rebuild()
+        root.RebuildCell()
         pumpFrames(host, 1)
   }
 
@@ -507,7 +513,7 @@ let private setUpRoller(animation: MetroAnimation) : RollerHarness =
 
   let root =
     CaptureCell.create(fun () ->
-      Cell.Mount("anim-roller", input, captureFactory))
+      Cell.Mount(input, Func<_>(captureFactory), "anim-roller"))
 
   let host = createHost(400, 400)
   let window = Window(Root = root)
@@ -523,7 +529,7 @@ let private setUpRoller(animation: MetroAnimation) : RollerHarness =
     SetSelected =
       fun next ->
         input <- { input with SelectedId = next }
-        root.Rebuild()
+        root.RebuildCell()
         pumpFrames(host, 1)
   }
 
@@ -580,7 +586,8 @@ let private setUpFlip(animation: MetroAnimation) : FlipHarness =
     cell
 
   let root =
-    CaptureCell.create(fun () -> Cell.Mount("anim-flip", input, captureFactory))
+    CaptureCell.create(fun () ->
+      Cell.Mount(input, Func<_>(captureFactory), "anim-flip"))
 
   let host = createHost(400, 400)
   let window = Window(Root = root)
@@ -596,7 +603,7 @@ let private setUpFlip(animation: MetroAnimation) : FlipHarness =
     SetFlipped =
       fun next ->
         input <- { input with Flipped = next }
-        root.Rebuild()
+        root.RebuildCell()
         pumpFrames(host, 1)
   }
 
@@ -692,7 +699,8 @@ let private setUpEntryLongList
     cell
 
   let root =
-    CaptureCell.create(fun () -> Cell.Mount("anim-entry-lls", input, factory))
+    CaptureCell.create(fun () ->
+      Cell.Mount(input, Func<_>(factory), "anim-entry-lls"))
 
   let host = createHost(600, 400)
   let window = Window(Root = root)
@@ -706,7 +714,7 @@ let private setUpEntryLongList
     SetSelected =
       fun ids ->
         input <- { input with SelectedIds = ids }
-        root.Rebuild()
+        root.RebuildCell()
         pumpFrames(host, 2)
   }
 
@@ -754,9 +762,9 @@ let private setUpEntryTree(animation: MetroAnimation) : EntryTreeHarness =
   let root =
     CaptureCell.create(fun () ->
       Cell.Mount<MetroTreeViewProps, MetroTreeViewCell>(
-        "entry-tree",
         props,
-        factory
+        Func<MetroTreeViewCell>(factory),
+        "entry-tree"
       ))
 
   let host = createHost(800, 600)
@@ -771,7 +779,7 @@ let private setUpEntryTree(animation: MetroAnimation) : EntryTreeHarness =
     SetSelected =
       fun ids ->
         props <- { props with SelectedIds = ids }
-        root.Rebuild()
+        root.RebuildCell()
         pumpFrames(host, 2)
   }
 

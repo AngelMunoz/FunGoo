@@ -234,9 +234,8 @@ module MetroFallbackMotion =
   /// Computes a 2D horizontal scale, translation, and opacity approximation of
   /// a Metro turnstile transition at normalized <paramref name="progress"/>.
   val turnstile2D:
-    progress: float * entering: bool -> struct (PanelTransform * float)
+    progress: float * entering: bool -> struct (Transform * float)
 
   /// Computes a 2D vertical scale, translation, and opacity approximation of a
   /// Metro swivel transition at normalized <paramref name="progress"/>.
-  val swivel2D:
-    progress: float * entering: bool -> struct (PanelTransform * float)
+  val swivel2D: progress: float * entering: bool -> struct (Transform * float)

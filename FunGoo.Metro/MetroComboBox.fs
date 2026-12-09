@@ -38,11 +38,9 @@ type MetroComboBoxCell() =
   abstract View: Blob
 
   member this.Raise
-    (callback: Action<MetroComboBoxEvent>, value: MetroComboBoxEvent)
+    (callback: MetroComboBoxEvent -> unit, value: MetroComboBoxEvent)
     =
-    this.InvokeInputCallback(callback, value)
-
-  abstract Mount: key: string * props: MetroComboBoxProps -> Blob
+    callback(value)
 
 [<RequireQualifiedAccess>]
 module MetroComboBox =
@@ -122,9 +120,9 @@ module MetroComboBox =
   /// carries the same callback instances, so an unchanged input
   /// does not rebuild the control.
   type ComboHandlers = {
-    OnSelect: Action<string>
-    OnQueryChange: Action<string>
-    OnOpenChange: Action<bool>
+    OnSelect: string -> unit
+    OnQueryChange: string -> unit
+    OnOpenChange: bool -> unit
   }
 
   /// The values that the functions of a combo box cell work on. The mapped
@@ -137,14 +135,13 @@ module MetroComboBox =
   // The compiler requires the constructors here: a lambda does not convert to
   // a delegate in a record field (FS0002).
   let handlersOf(onEvent: MetroComboBoxEvent -> unit) : ComboHandlers = {
-    OnSelect = Action<string>(fun id -> onEvent(MetroComboBoxEvent.Selected id))
+    OnSelect = (fun id -> onEvent(MetroComboBoxEvent.Selected id))
 
     OnQueryChange =
-      Action<string>(fun query ->
-        onEvent(MetroComboBoxEvent.QueryChanged query))
+      (fun query -> onEvent(MetroComboBoxEvent.QueryChanged query))
 
     OnOpenChange =
-      Action<bool>(fun isOpen -> onEvent(MetroComboBoxEvent.OpenChanged isOpen))
+      (fun isOpen -> onEvent(MetroComboBoxEvent.OpenChanged isOpen))
   }
 
   // The cell maps an option array once. The mapped options stay the same
@@ -192,7 +189,7 @@ module MetroComboBox =
   let mountWidget
     (state: FactoryState, key: string, props: MetroComboBoxProps)
     : Blob =
-    Cell.Mount<ComboBoxInput, ComboBox>(key, createInput(state, props))
+    Cell.Mount<ComboBoxInput, ComboBox>(createInput(state, props), key)
 
   let create(onEvent: MetroComboBoxEvent -> unit) : MetroComboBoxCell =
     let state: FactoryState = {
@@ -206,13 +203,11 @@ module MetroComboBox =
       new MetroComboBoxCell() with
         override _.View = lastView
 
-        override _.Build(props: MetroComboBoxProps) : Blob =
+        override this.Build() : Blob =
+          let props = this.Props
           let view = mountWidget(state, "combo", props)
           lastView <- view
           view
-
-        override _.Mount(key: string, props: MetroComboBoxProps) : Blob =
-          mountWidget(state, key, props)
     }
 
 
@@ -247,4 +242,8 @@ type MetroComboBox =
           AccessibilityName = accessibilityName |> Option.toValueOption
     }
 
-    Cell.Mount(key, props, fun () -> MetroComboBox.create(onEvent))
+    Cell.Mount<MetroComboBoxProps, MetroComboBoxCell>(
+      props,
+      factory = (fun () -> MetroComboBox.create(onEvent)),
+      key = key
+    )

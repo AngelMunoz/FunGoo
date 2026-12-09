@@ -39,11 +39,25 @@ module HubInternals =
     else
       320.0
 
+module HubConverters =
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      (fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      fun arr -> Point(X = arr[0], Y = arr[1])
+    )
+
 [<AbstractClass>]
 type MetroHubCell() =
   inherit Cell<MetroHubInput>()
 
   abstract ScrollHandle: ElementHandle
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, (ignore), HubConverters.pointConverter)
 
 [<RequireQualifiedAccess>]
 module MetroHub =
@@ -58,7 +72,7 @@ module MetroHub =
 
   /// State of a Hub cell. One mutable field per concern.
   type HubState = {
-    ScrollHandle: ElementHandle
+    mutable ScrollHandle: ElementHandle
     mutable AttachedHost: Window voption
     mutable Subscribed: bool
     mutable LastReducedMotion: bool
@@ -73,7 +87,7 @@ module MetroHub =
     State: HubState
     RenderSection: string -> Blob
     /// One delegate for the life of the cell. The handle subscribes to it.
-    OnMetricsChanged: Action<ElementMetrics>
+    OnMetricsChanged: ElementMetrics -> unit
   }
 
   let initialState() : HubState = {
@@ -107,29 +121,6 @@ module MetroHub =
 
       state.HeaderTranslate.Snap(Point(X = x, Y = 0.0))
 
-  /// Subscribes the handle to its scroll metrics when the cell mounts.
-  let mounted(ctx: HubContext, host: Window voption) : unit =
-    let state = ctx.State
-    state.AttachedHost <- host
-
-    if not state.Subscribed then
-      state.ScrollHandle.add_MetricsChanged ctx.OnMetricsChanged
-      state.Subscribed <- true
-
-    updateParallax(state, state.ScrollHandle.ScrollOffset.X)
-
-  /// Unsubscribes the handle and puts the header at rest.
-  let unmounting(ctx: HubContext) : unit =
-    let state = ctx.State
-
-    if state.Subscribed then
-      state.ScrollHandle.remove_MetricsChanged ctx.OnMetricsChanged
-      state.Subscribed <- false
-
-    state.AttachedHost <- ValueNone
-    state.ScopedReducedMotion <- false
-    state.HeaderTranslate.Snap(HubInternals.zeroPoint)
-
   let buildTree
     (ctx: HubContext, input: MetroHubInput, theme: MetroTheme)
     : Blob =
@@ -152,44 +143,42 @@ module MetroHub =
         Width = Length.Percent 100.0,
         Overflow = Overflow.Hidden,
         Padding =
-          Edges(
-            Length.Pixels 0.0,
-            Length.Pixels 0.0,
-            Length.Pixels 12.0,
-            Length.Pixels 0.0
-          )
+          Edges(Length.Px 0.0, Length.Px 0.0, Length.Px 12.0, Length.Px 0.0)
       )
         .Children(
-          Container(TranslateAnim = ctx.State.HeaderTranslate, FlexShrink = 0.0)
-            .Children(
-              MetroText.create {
-                MetroText.defaults(titleText, MetroTextRole.Hero) with
-                    Wrap = TextWrap.NoWrap
-              }
-            )
+          [|
+            let headerInner =
+              Container(FlexShrink = 0.0)
+                .Children(
+                  MetroText.create {
+                    MetroText.defaults(titleText, MetroTextRole.Hero) with
+                        Wrap = TextWrap.NoWrap
+                  }
+                )
+
+            headerInner.Animated <-
+              AnimatedStyle(Translate = ctx.State.HeaderTranslate)
+
+            headerInner :> Blob
+          |]
         )
 
     let viewport =
       Container(
-        Handle = ctx.State.ScrollHandle,
         FlexDirection = FlexDirection.Row,
         FlexWrap = FlexWrap.NoWrap,
         AlignItems = AlignItems.Stretch,
         FlexGrow = 1.0,
         Width = Length.Percent 100.0,
-        Gap = Length.Pixels sectionGap,
+        Gap = Length.Px sectionGap,
         OverflowX = Overflow.Scroll,
         OverflowY = Overflow.Hidden,
-        ScrollbarVisibilityX = ScrollbarVisibility.Auto,
         Padding =
-          Edges(
-            Length.Pixels 0.0,
-            Length.Pixels 0.0,
-            Length.Pixels 8.0,
-            Length.Pixels 0.0
-          ),
-        PaddingEnd = Length.Pixels 48.0
+          Edges(Length.Px 0.0, Length.Px 0.0, Length.Px 8.0, Length.Px 0.0),
+        PaddingEnd = Length.Px 48.0
       )
+
+    viewport.Handle <- ctx.State.ScrollHandle
 
     for i = 0 to sections.Length - 1 do
       let section = sections[i]
@@ -201,8 +190,8 @@ module MetroHub =
           Key = $"hub-section-{section.Id}",
           FlexDirection = FlexDirection.Column,
           FlexShrink = 0.0,
-          Width = Length.Pixels secWidth,
-          Gap = Length.Pixels 12.0
+          Width = Length.Px secWidth,
+          Gap = Length.Px 12.0
         )
           .Children(MetroText.header secHeader, ctx.RenderSection section.Id)
 
@@ -250,8 +239,9 @@ module MetroHub =
     let state = initialState()
 
     let onMetricsChanged =
-      Action<ElementMetrics>(fun metrics ->
-        updateParallax(state, metrics.ScrollOffset.X))
+      fun (metrics: ElementMetrics) ->
+        updateParallax(state, metrics.ScrollOffset.X)
+
 
     let context: HubContext = {
       State = state
@@ -263,16 +253,19 @@ module MetroHub =
       new MetroHubCell() with
         override _.ScrollHandle = state.ScrollHandle
 
-        override this.Mounted() = mounted(context, hostOf this.Host)
+        override this.Build() : Blob =
+          state.AttachedHost <- hostOf this.Host
 
-        override _.Unmounting() = unmounting context
+          if not state.Subscribed then
+            state.ScrollHandle.add_MetricsChanged context.OnMetricsChanged
+            state.Subscribed <- true
 
-        override this.Build(input) : Blob =
+          let input = this.Props
           build(context, input, reducedMotionOf this.Host)
     }
 
     // The cell exists now: Goo ties the animation to it.
-    state.HeaderTranslate <- cell.AnimateValue(HubInternals.zeroPoint)
+    state.HeaderTranslate <- cell.AnimatePoint(HubInternals.zeroPoint)
     cell
 
 
@@ -296,4 +289,8 @@ type MetroHub =
           AccessibilityName = accessibilityName |> ValueOption.ofOption
     }
 
-    Cell.Mount(key, props, fun () -> MetroHub.create(renderSection))
+    Cell.Mount<MetroHubInput, MetroHubCell>(
+      props,
+      factory = (fun () -> MetroHub.create(renderSection)),
+      key = key
+    )

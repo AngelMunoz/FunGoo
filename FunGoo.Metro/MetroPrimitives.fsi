@@ -29,7 +29,7 @@ type MetroIconProps = {
   ColorOverride: Color voption
 }
 
-/// Helpers for the Metro icon on <c>Goo.Widgets.Icons.MaterialIcons</c>.
+/// Helpers for the Metro icon on <c>MetroIcons</c>.
 [<RequireQualifiedAccess>]
 module MetroIcon =
 
@@ -118,7 +118,7 @@ type MetroImageProps = {
   /// Optional bitmap image source provider.
   Source: ImageSourceProvider voption
   /// Aspect-ratio fit mode inside the image box.
-  Fit: ImageFit
+  Fit: ContentFit
   /// Optional explicit width.
   Width: Length voption
   /// Optional explicit height.
@@ -143,7 +143,7 @@ type MetroImageProps = {
 [<RequireQualifiedAccess>]
 module MetroImage =
 
-  /// Returns default image properties with <see cref="ImageFit.Cover"/>.
+  /// Returns default image properties with <see cref="ContentFit.Cover"/>.
   val defaults: source: ImageSourceProvider voption -> MetroImageProps
 
   /// Builds the Metro image frame from <paramref name="props"/>.
@@ -269,8 +269,7 @@ module MetroRichTextBlock =
   /// Builds a rich text block from <paramref name="props"/>.
   val create: props: MetroRichTextProps -> Text
 
-/// Static builders for the Metro icon on
-/// <c>Goo.Widgets.Icons.MaterialIcons</c>.
+/// Static builders for the Metro icon on <c>MetroIcons</c>.
 [<Sealed; AbstractClass>]
 type MetroIcon =
   /// Builds an icon for <paramref name="glyph"/>. Each optional argument sets
@@ -323,7 +322,7 @@ type MetroImage =
   /// not supply keeps the value of <c>MetroImage.defaults</c>.
   static member inline build:
     ?source: ImageSourceProvider *
-    [<Struct>] ?fit: ImageFit *
+    [<Struct>] ?fit: ContentFit *
     [<Struct>] ?width: Length *
     [<Struct>] ?height: Length *
     [<Struct>] ?bordered: bool *
