@@ -13,8 +13,14 @@
 // Bump these two together with the PackageReference versions on each sync.
 // The Goo.Widgets version repeats at the packageDll call below: the #r only
 // restores the package, the call loads it for reflection.
-#r "nuget: Goo, 0.32.13"
+#r "nuget: Goo, 0.33.0"
 #r "nuget: Goo.Widgets, 0.23.2"
+
+// Widgets scan switch (docs/GOO_0_33_MIGRATION_SPEC.md P1, decision D8):
+// empty = skip the Goo.Widgets scan (no widgets release targets Goo 0.33.0
+// yet). The #r line above only restores the package into the cache; the
+// assembly is loaded below only when this value is set.
+let widgetsVersion = ""
 
 open System
 open System.IO
@@ -25,8 +31,6 @@ open type Fabulous.AST.Ast
 module SyntaxOak = Fantomas.Core.SyntaxOak
 
 open Fantomas.FCS.Text
-
-open type Goo.Blob
 
 // ---------------------------------------------------------------------------
 // Reflection scans
@@ -79,12 +83,20 @@ let packageDll (packageId: string) (version: string) =
     failwith
       $"package %s{packageId} %s{version} is not restored under %s{libDir}")
 
-let widgetsAsm = Assembly.LoadFrom(packageDll "Goo.Widgets" "0.23.2")
+let widgetsAsm =
+  if String.IsNullOrEmpty widgetsVersion then
+    None
+  else
+    Some(Assembly.LoadFrom(packageDll "Goo.Widgets" widgetsVersion))
 
 let widgetTypes =
-  widgetsAsm.GetExportedTypes()
-  |> Array.filter(fun t -> not(isNull(box t)) && t.IsValueType && not t.IsEnum)
-  |> Array.sortBy(fun t -> t.FullName)
+  match widgetsAsm with
+  | None -> [||]
+  | Some asm ->
+    asm.GetExportedTypes()
+    |> Array.filter(fun t ->
+      not(isNull(box t)) && t.IsValueType && not t.IsEnum)
+    |> Array.sortBy(fun t -> t.FullName)
 
 let instanceFlags =
   BindingFlags.Public ||| BindingFlags.Instance ||| BindingFlags.DeclaredOnly
@@ -126,9 +138,14 @@ let setterGroups =
       let props =
         t.GetProperties(instanceFlags)
         |> Array.filter(fun p ->
-          match p.GetSetMethod() with
-          | null -> false
-          | setter -> not(isInitOnly setter))
+          // Indexer properties (Item with index parameters) have no fluent
+          // setter shape: skip them. The Children property is also excluded:
+          // Children.g owns that name (D14, D17).
+          p.Name <> "Children"
+          && p.GetIndexParameters().Length = 0
+          && match p.GetSetMethod() with
+             | null -> false
+             | setter -> not(isInitOnly setter))
         |> Array.sortBy(fun p -> p.Name)
 
       if props.Length = 0 then None else Some(t, props))
@@ -139,6 +156,9 @@ let setterGroups =
 /// Generic type definitions are skipped (e.g. Context<T>.TryRead): their type
 /// parameters have no FullName and FunGoo extensions cannot declare new F#
 /// type parameters for them.
+/// The return must be bool, or an enum with a Success member (e.g.
+/// ImageSource.TryDecode returns ImageDecodeStatus): the voption wrapper
+/// branches on success, so other return shapes have no wrapper form here.
 let tryMethods =
   exportedTypes
   |> Array.collect(fun t ->
@@ -155,6 +175,9 @@ let tryMethods =
           match outs with
           | [| out |] when
             not(out.ParameterType.GetElementType().IsGenericParameter)
+            && (m.ReturnType = typeof<bool>
+                || (m.ReturnType.IsEnum
+                    && Enum.GetNames(m.ReturnType) |> Array.contains "Success"))
             ->
             Some(t, m, out)
           | _ -> None))
@@ -163,7 +186,7 @@ let tryMethods =
 /// Implicit conversion operators across the surface: (fromType, toType).
 /// Operators on generic type definitions are skipped (e.g. State<T> to T):
 /// a conversion through a type parameter has no F# helper shape here.
-let implicitOperators =
+let implicitOperatorPairs =
   exportedTypes
   |> Array.collect(fun t ->
     if t.IsGenericTypeDefinition then
@@ -285,6 +308,7 @@ let fsharpKeywords =
     "upcast"
     "use"
     "val"
+    "virtual"
     "void"
     "when"
     "while"
@@ -551,7 +575,7 @@ let extensionClass
 
 
 // ---------------------------------------------------------------------------
-// Children.g.fs — seq and ParamArray members, appending through IList
+// Children.g.fs — seq and ParamArray members, re-setting Children (D14)
 // ---------------------------------------------------------------------------
 
 let childrenMember
@@ -566,6 +590,13 @@ let childrenMember
     | ValueSome name -> parameter |> _.attributes([ Attribute(name) ])
     | ValueNone -> parameter
 
+  // D14: re-set the Children property; never mutate the existing list.
+  // The seq form copies into a fresh array so no caller sequence is aliased.
+  let assignment =
+    attribute
+    |> ValueOption.map(fun _ -> "children")
+    |> ValueOption.defaultValue "Seq.toArray children"
+
   Member(
     "Children",
     [
@@ -576,13 +607,7 @@ let childrenMember
       )
     ],
     CompExprBodyExpr [
-      OtherExpr(
-        ForEachDoExpr(
-          "v",
-          "children",
-          AppExpr("this.Children.Add", [ ConstantExpr("v") ])
-        )
-      )
+      OtherExpr(SetExpr("this.Children", assignment))
       OtherExpr("this")
     ],
     gooTypeOf t
@@ -624,24 +649,34 @@ let childrenFsiType(t: Type) =
 // Setters.g.fs — fluent setters on the mutable Goo surface
 // ---------------------------------------------------------------------------
 
-let setterMember(t: Type, p: PropertyInfo) =
+let setterLikeMember
+  (
+    t: Type,
+    memberName: string,
+    paramName: string,
+    paramType: string,
+    rhs: string,
+    structOptional: bool
+  ) =
+  let parameter =
+    let name = if structOptional then $"?{paramName}" else paramName
+
+    let pat = ParameterPat(name, LongIdent(paramType))
+
+    if structOptional then
+      pat |> _.attributes([ Attribute("Struct") ])
+    else
+      pat
+
   Member(
-    p.Name,
+    memberName,
     [
       ParenPat(
-        TuplePat(
-          [
-            ParameterPat("this", LongIdent(gooTypeOf t))
-            ParameterPat(
-              setterParamName p.Name,
-              LongIdent(fsType p.PropertyType)
-            )
-          ]
-        )
+        TuplePat([ ParameterPat("this", LongIdent(gooTypeOf t)); parameter ])
       )
     ],
     CompExprBodyExpr [
-      OtherExpr(SetExpr($"this.{p.Name}", setterParamName p.Name))
+      OtherExpr(SetExpr($"this.{memberName}", rhs))
       OtherExpr("this")
     ],
     gooTypeOf t
@@ -650,19 +685,151 @@ let setterMember(t: Type, p: PropertyInfo) =
   |> _.toStatic()
   |> _.toInlined()
 
+let nullableElement(p: PropertyInfo) =
+  let pt = p.PropertyType
+
+  if
+    pt.IsGenericType
+    && pt.GetGenericTypeDefinition() =
+      typeof<Nullable<_>>.GetGenericTypeDefinition()
+  then
+    ValueSome(pt.GetGenericArguments()[0])
+  else
+    ValueNone
+
+let seqElement(p: PropertyInfo) =
+  let pt = p.PropertyType
+
+  let isList =
+    pt.IsGenericType
+    && (pt.GetGenericTypeDefinition() =
+          typeof<System.Collections.Generic.IList<_>>.GetGenericTypeDefinition()
+        || pt.GetGenericTypeDefinition() =
+          typeof<System.Collections.Generic.IReadOnlyList<_>>
+            .GetGenericTypeDefinition())
+
+  if pt.IsArray then ValueSome(pt.GetElementType())
+  elif isList then ValueSome(pt.GetGenericArguments()[0])
+  else ValueNone
+
+// Callback lowering (D16): beside a Callback setter, emit unit->unit and
+// unit->Task function overloads; beside a Callback<'T> setter, emit
+// 'T->unit and 'T->Task overloads. Each body builds the Callback once.
+// The .fsi type text is parenthesized: in a named tuple type a bare arrow
+// would extend into the return type and mismatch the .fs member.
+let callbackSpecs(p: PropertyInfo) =
+  let pt = p.PropertyType
+  let taskType = "System.Threading.Tasks.Task"
+
+  if pt = typeof<Goo.Callback> then
+    let rhs = "Goo.Callback(fun () -> handler ())"
+
+    [
+      "handler", "unit -> unit", LongIdent("(unit -> unit)"), rhs, false
+      "handler",
+      $"unit -> {taskType}",
+      LongIdent($"(unit -> {taskType})"),
+      rhs,
+      false
+    ]
+  elif
+    pt.IsGenericType
+    && pt.GetGenericTypeDefinition() =
+      typeof<Goo.Callback<_>>.GetGenericTypeDefinition()
+  then
+    let elemText = fsType(pt.GetGenericArguments()[0])
+    let rhs = $"{fsType pt}(fun x -> handler x)"
+
+    [
+      "handler",
+      $"{elemText} -> unit",
+      LongIdent($"({elemText} -> unit)"),
+      rhs,
+      false
+      "handler",
+      $"{elemText} -> {taskType}",
+      LongIdent($"({elemText} -> {taskType})"),
+      rhs,
+      false
+    ]
+  else
+    []
+
+/// Primary setter plus DSL lowering overloads (D16 callback, D17 seq).
+/// A Nullable<'T> property gets one struct-optional member instead of the
+/// primary (D15): call with a value to set, with no argument to clear.
+/// Each spec is (parameter name, parameter type text, .fsi type, assignment
+/// right-hand side, struct-optional flag).
+let setterSpecs(p: PropertyInfo) =
+  let paramName = setterParamName p.Name
+
+  let primary =
+    nullableElement p
+    |> ValueOption.map(fun elem -> [
+      (paramName,
+       fsType elem,
+       fsiType elem,
+       $"ValueOption.toNullable {paramName}",
+       true)
+    ])
+    |> ValueOption.defaultValue [
+      (paramName,
+       fsType p.PropertyType,
+       fsiType p.PropertyType,
+       paramName,
+       false)
+    ]
+
+  let seqSpecs =
+    seqElement p
+    |> ValueOption.map(fun elem -> [
+      (paramName,
+       $"seq<{fsType elem}>",
+       AppPrefix("seq", fsType elem),
+       $"Seq.toArray {paramName}",
+       false)
+    ])
+    |> ValueOption.defaultValue []
+
+  primary @ callbackSpecs p @ seqSpecs
+
 let setterType(t: Type, props: PropertyInfo[]) =
-  extensionClass $"{t.Name}Extensions" props (fun p -> setterMember(t, p))
+  let specs =
+    props
+    |> Array.collect(fun p ->
+      setterSpecs p |> List.map(fun spec -> p.Name, spec) |> List.toArray)
+
+  extensionClass
+    $"{t.Name}Extensions"
+    specs
+    (fun (memberName, (paramName, paramType, _, rhs, structOptional)) ->
+      setterLikeMember(
+        t,
+        memberName,
+        paramName,
+        paramType,
+        rhs,
+        structOptional
+      ))
 
 let setterFsiType(t: Type, props: PropertyInfo[]) =
   TypeDefn($"{t.Name}Extensions") {
     for p in props do
-      fsiMemberSlot
-        p.Name
-        [
-          SignatureParameter("this", LongIdent(gooTypeOf t))
-          SignatureParameter(setterParamName p.Name, fsiType p.PropertyType)
-        ]
-        (LongIdent(gooTypeOf t))
+      for (paramName, _, fsiParamType, _, structOptional) in setterSpecs p do
+        let parameter =
+          let name = if structOptional then $"?{paramName}" else paramName
+
+          let sp = SignatureParameter(name, fsiParamType)
+
+          if structOptional then
+            sp |> _.attribute(Attribute("Struct"))
+          else
+            sp
+
+        fsiMemberSlot
+          p.Name
+          [ SignatureParameter("this", LongIdent(gooTypeOf t)); parameter ]
+          (LongIdent(gooTypeOf t))
   }
   |> _.attributes([ Attribute("Extension"); Attribute("Sealed") ])
 
@@ -670,18 +837,53 @@ let setterFsiType(t: Type, props: PropertyInfo[]) =
 // Interop.g.fs — voption wrappers for Try* out parameters and implicit helpers
 // ---------------------------------------------------------------------------
 
+// Goo 0.33 text hit-test methods (ElementHandle.TryGetTextPositionAt and
+// friends) take `space` as an optional last parameter (D11). The wrapper
+// emits it as [<Struct>] ?space so callers may omit it; an omitted value
+// forwards the Goo default. Other optional parameters keep the old shape
+// (required in the wrapper).
+let isOptionalSpace(p: ParameterInfo) =
+  p.IsOptional
+  && p.Name = "space"
+  && p.ParameterType.Name = "TextCoordinateSpace"
+
+let optionalSpaceArg(p: ParameterInfo) =
+  let defaultExpr =
+    if p.ParameterType.IsEnum && not(isNull p.DefaultValue) then
+      $"{fsType p.ParameterType}.{p.DefaultValue}"
+    else
+      $"Unchecked.defaultof<{fsType p.ParameterType}>"
+
+  $"ValueOption.defaultValue {defaultExpr} {p.Name}"
+
+// Internal out variable name: Goo 0.33 Color.TryParse has a normal parameter
+// named `value`, so a mutable named `value` would shadow it in the body.
+let tryCallArguments(m: MethodInfo) =
+  m.GetParameters()
+  |> Array.map(fun p ->
+    if p.IsOut then PrefixAppExpr("&", "outValue")
+    elif isOptionalSpace p then ConstantExpr(optionalSpaceArg p)
+    else ConstantExpr(p.Name))
+
+let tryCallCondition (target: string) (m: MethodInfo) =
+  let callArguments = tryCallArguments m |> Array.toList
+
+  if m.ReturnType = typeof<bool> then
+    AppExpr(target, [ ParenExpr(TupleExpr callArguments) ])
+  else
+    let argStrings =
+      m.GetParameters()
+      |> Array.map(fun p ->
+        if p.IsOut then "&outValue"
+        elif isOptionalSpace p then optionalSpaceArg p
+        else p.Name)
+      |> String.concat ", "
+
+    ConstantExpr $"{target}({argStrings}) = {fsType m.ReturnType}.Success"
+
 let tryMember(t: Type, m: MethodInfo, out: ParameterInfo) =
   let normal = m.GetParameters() |> Array.filter(fun p -> not p.IsOut)
   let outType = fsType(out.ParameterType.GetElementType())
-
-  let callArguments =
-    m.GetParameters()
-    |> Array.map(fun p ->
-      if p.IsOut then
-        PrefixAppExpr("&", "value")
-      else
-        ConstantExpr(p.Name))
-    |> Array.toList
 
   Member(
     m.Name,
@@ -691,18 +893,22 @@ let tryMember(t: Type, m: MethodInfo, out: ParameterInfo) =
           ParameterPat("this", LongIdent(gooTypeOf t))
 
           for p in normal do
-            ParameterPat(p.Name, LongIdent(fsType p.ParameterType))
+            if isOptionalSpace p then
+              (ParameterPat("?space", LongIdent(fsType p.ParameterType)))
+              |> _.attributes([ Attribute("Struct") ])
+            else
+              ParameterPat(p.Name, LongIdent(fsType p.ParameterType))
 
         ]
       )
     ],
     CompExprBodyExpr [
-      OtherExpr $"let mutable value = Unchecked.defaultof<{outType}>"
+      OtherExpr $"let mutable outValue = Unchecked.defaultof<{outType}>"
 
       OtherExpr(
         IfThenElseExpr(
-          AppExpr($"this.{m.Name}", [ ParenExpr(TupleExpr callArguments) ]),
-          "ValueSome value",
+          tryCallCondition $"this.{m.Name}" m,
+          "ValueSome outValue",
           "ValueNone"
         )
       )
@@ -717,52 +923,7 @@ let tryMember(t: Type, m: MethodInfo, out: ParameterInfo) =
 // helper identifiers; drop it.
 let plainName(t: Type) = t.Name.Split('`')[0]
 
-// Try* methods split by binding: instance methods become extension members,
-// static methods become plain module functions (e.g. NativeFileDrag.TryCreate).
-let instanceTryMethods =
-  tryMethods |> Array.filter(fun (_, m, _) -> not m.IsStatic)
-
-let staticTryMethods = tryMethods |> Array.filter(fun (_, m, _) -> m.IsStatic)
-
-// Static Try* wrapper: plain module function, voption result.
-let staticTryFunction(t: Type, m: MethodInfo, out: ParameterInfo) =
-  let normal = m.GetParameters() |> Array.filter(fun p -> not p.IsOut)
-  let outType = fsType(out.ParameterType.GetElementType())
-
-  let callArguments =
-    m.GetParameters()
-    |> Array.map(fun p ->
-      if p.IsOut then
-        PrefixAppExpr("&", "value")
-      else
-        ConstantExpr(p.Name))
-    |> Array.toList
-
-  Function(
-    camelCase m.Name,
-    [
-      for p in normal do
-        ParenPat(ParameterPat(p.Name, LongIdent(fsType p.ParameterType)))
-    ],
-    CompExprBodyExpr [
-      OtherExpr $"let mutable value = Unchecked.defaultof<{outType}>"
-
-      OtherExpr(
-        IfThenElseExpr(
-          AppExpr(
-            $"{gooTypeOf t}.{m.Name}",
-            [ ParenExpr(TupleExpr callArguments) ]
-          ),
-          "ValueSome value",
-          "ValueNone"
-        )
-      )
-    ],
-    $"{outType} voption"
-  )
-  |> _.toInlined()
-
-let implicitHelper(fromType: Type, toType: Type) =
+let implicitHelperName(fromType: Type, toType: Type) =
   let sourceName =
     plainName fromType
     |> _.Replace("Double", "Float")
@@ -774,6 +935,55 @@ let implicitHelper(fromType: Type, toType: Type) =
     |> _.Replace("Int32", "Int")
     |> camelCase
 
+  $"{targetName}From{sourceName}"
+
+// Implicit helpers are plain module functions: F# cannot overload them.
+// Goo 0.33 has both Color directions (Goo.Color <-> System.Drawing.Color),
+// which name alike (colorFromColor); keep the first per helper name.
+let implicitOperators =
+  implicitOperatorPairs |> Array.distinctBy(fun pair -> implicitHelperName pair)
+
+// Try* methods split by binding: instance methods become extension members,
+// static methods become plain module functions (e.g. NativeFileDrag.TryCreate).
+let instanceTryMethods =
+  tryMethods |> Array.filter(fun (_, m, _) -> not m.IsStatic)
+
+// Static Try* wrappers are plain module functions: F# cannot overload them.
+// Goo 0.33 has several same-named statics (Color.TryParse x4, VectorPath.
+// TryParse x2 -> tryParse; ImageSource.TryDecode x2 -> tryDecode); keep the
+// first overload per function name in scan order.
+let staticTryMethods =
+  tryMethods
+  |> Array.filter(fun (_, m, _) -> m.IsStatic)
+  |> Array.distinctBy(fun (_, m, _) -> camelCase m.Name)
+
+// Static Try* wrapper: plain module function, voption result.
+let staticTryFunction(t: Type, m: MethodInfo, out: ParameterInfo) =
+  let normal = m.GetParameters() |> Array.filter(fun p -> not p.IsOut)
+  let outType = fsType(out.ParameterType.GetElementType())
+
+  Function(
+    camelCase m.Name,
+    [
+      for p in normal do
+        ParenPat(ParameterPat(p.Name, LongIdent(fsType p.ParameterType)))
+    ],
+    CompExprBodyExpr [
+      OtherExpr $"let mutable outValue = Unchecked.defaultof<{outType}>"
+
+      OtherExpr(
+        IfThenElseExpr(
+          tryCallCondition $"{gooTypeOf t}.{m.Name}" m,
+          "ValueSome outValue",
+          "ValueNone"
+        )
+      )
+    ],
+    $"{outType} voption"
+  )
+  |> _.toInlined()
+
+let implicitHelper(fromType: Type, toType: Type) =
   // The annotated identity body relies on F# type-directed op_Implicit
   // insertion, which must be validated per pair by the smoke check. Pairs
   // that fail it get an explicit parse call instead.
@@ -784,7 +994,7 @@ let implicitHelper(fromType: Type, toType: Type) =
       ConstantExpr("value")
 
   Function(
-    $"{targetName}From{sourceName}",
+    implicitHelperName(fromType, toType),
     [ ParenPat(ParameterPat("value", LongIdent(fsType fromType))) ],
     body,
     fsType toType
@@ -830,25 +1040,19 @@ let tryFsiSlot(t: Type, m: MethodInfo, _) =
       yield SignatureParameter("this", LongIdent(gooTypeOf t))
 
       for p in normal do
-        yield SignatureParameter(p.Name, fsiType p.ParameterType)
+        if isOptionalSpace p then
+          yield
+            (SignatureParameter("?space", fsiType p.ParameterType))
+            |> _.attribute(Attribute("Struct"))
+        else
+          yield SignatureParameter(p.Name, fsiType p.ParameterType)
     ]
     (AppPostfix(outType, "voption"))
 
 let implicitHelperVal(fromType: Type, toType: Type) =
-  let sourceName =
-    plainName fromType
-    |> _.Replace("Double", "Float")
-    |> _.Replace("Int32", "Int")
-
-  let targetName =
-    plainName toType
-    |> _.Replace("Double", "Float")
-    |> _.Replace("Int32", "Int")
-    |> camelCase
-
   Val(
     [ "val"; "inline" ],
-    $"{targetName}From{sourceName}",
+    implicitHelperName(fromType, toType),
     Funs([ SignatureParameter("value", fsiType fromType) ], fsiType toType)
   )
 
@@ -999,34 +1203,38 @@ renderFsiFile
     (staticTryMethods |> Seq.map staticTryVal)
     (implicitOperators |> Seq.map implicitHelperVal))
 
-Directory.CreateDirectory(widgetsProjectDir) |> ignore
+if String.IsNullOrEmpty widgetsVersion then
+  printfn
+    "widgets scan skipped: widgetsVersion is empty, FunGoo.Widgets/Widgets.g.* not written"
+else
+  Directory.CreateDirectory(widgetsProjectDir) |> ignore
 
-let widgetSettersCode =
-  Oak() {
-    Namespace("FunGoo") {
-      Module("Widgets") {
-        Open("System")
-        Open("System.Runtime.CompilerServices")
+  let widgetSettersCode =
+    Oak() {
+      Namespace("FunGoo") {
+        Module("Widgets") {
+          Open("System")
+          Open("System.Runtime.CompilerServices")
 
-        for (t, fields) in widgetNullableGroups do
-          extensionClass $"{t.Name}Extensions" fields (fun f ->
-            widgetNullableMember(t, f))
+          for (t, fields) in widgetNullableGroups do
+            extensionClass $"{t.Name}Extensions" fields (fun f ->
+              widgetNullableMember(t, f))
+        }
       }
     }
-  }
-  |> Gen.mkOak
-  |> Gen.run
+    |> Gen.mkOak
+    |> Gen.run
 
-writeFileTo
-  widgetsProjectDir
-  "Widgets.g.fs"
-  (headerFrom "Goo.Widgets" "Widgets" [] + widgetSettersCode)
+  writeFileTo
+    widgetsProjectDir
+    "Widgets.g.fs"
+    (headerFrom "Goo.Widgets" "Widgets" [] + widgetSettersCode)
 
-renderFsiFileFrom
-  "Goo.Widgets"
-  widgetsProjectDir
-  "Widgets"
-  [ for group in widgetNullableGroups -> widgetNullableFsiType group ]
-  Seq.empty
+  renderFsiFileFrom
+    "Goo.Widgets"
+    widgetsProjectDir
+    "Widgets"
+    [ for group in widgetNullableGroups -> widgetNullableFsiType group ]
+    Seq.empty
 
 printfn "done"

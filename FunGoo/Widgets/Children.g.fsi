@@ -37,6 +37,16 @@ module Children =
       this: Goo.Container * [<ParamArray>] children: Goo.Blob[] -> Goo.Container
 
   [<Extension; Sealed>]
+  type PortalExtensions =
+    [<Extension>]
+    static member inline Children:
+      this: Goo.Portal * children: seq<Goo.Blob> -> Goo.Portal
+
+    [<Extension>]
+    static member inline Children:
+      this: Goo.Portal * [<ParamArray>] children: Goo.Blob[] -> Goo.Portal
+
+  [<Extension; Sealed>]
   type RowExtensions =
     [<Extension>]
     static member inline Children:

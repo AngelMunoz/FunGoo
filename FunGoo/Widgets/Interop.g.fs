@@ -19,13 +19,20 @@ module Interop =
       (
         this: Goo.ElementHandle,
         textRange: Goo.TextRange,
-        space: Goo.TextCoordinateSpace,
-        destination: Span<Goo.ElementRect>
+        destination: Span<Goo.ElementRect>,
+        [<Struct>] ?space: Goo.TextCoordinateSpace
       ) : int voption =
-      let mutable value = Unchecked.defaultof<int>
+      let mutable outValue = Unchecked.defaultof<int>
 
-      if this.TryCopyTextRangeRects(textRange, space, destination, &value) then
-        ValueSome value
+      if
+        this.TryCopyTextRangeRects(
+          textRange,
+          destination,
+          &outValue,
+          ValueOption.defaultValue Goo.TextCoordinateSpace.Window space
+        )
+      then
+        ValueSome outValue
       else
         ValueNone
 
@@ -34,55 +41,111 @@ module Interop =
       (
         this: Goo.ElementHandle,
         position: Goo.TextPosition,
-        space: Goo.TextCoordinateSpace
+        [<Struct>] ?space: Goo.TextCoordinateSpace
       ) : Goo.ElementRect voption =
-      let mutable value = Unchecked.defaultof<Goo.ElementRect>
+      let mutable outValue = Unchecked.defaultof<Goo.ElementRect>
 
-      if this.TryGetTextCaretRect(position, space, &value) then
-        ValueSome value
+      if
+        this.TryGetTextCaretRect(
+          position,
+          &outValue,
+          ValueOption.defaultValue Goo.TextCoordinateSpace.Window space
+        )
+      then
+        ValueSome outValue
       else
         ValueNone
 
     [<Extension>]
     static member inline TryGetTextPositionAt
-      (this: Goo.ElementHandle, point: Goo.Point, space: Goo.TextCoordinateSpace) : Goo.TextPosition voption =
-      let mutable value = Unchecked.defaultof<Goo.TextPosition>
+      (
+        this: Goo.ElementHandle,
+        point: Goo.Point,
+        [<Struct>] ?space: Goo.TextCoordinateSpace
+      ) : Goo.TextPosition voption =
+      let mutable outValue = Unchecked.defaultof<Goo.TextPosition>
 
-      if this.TryGetTextPositionAt(point, space, &value) then
-        ValueSome value
+      if
+        this.TryGetTextPositionAt(
+          point,
+          &outValue,
+          ValueOption.defaultValue Goo.TextCoordinateSpace.Window space
+        )
+      then
+        ValueSome outValue
       else
         ValueNone
 
     [<Extension>]
-    static member inline TryGetTextStyle
-      (this: Goo.Style)
-      : Goo.TextStyleProperties voption =
-      let mutable value = Unchecked.defaultof<Goo.TextStyleProperties>
+    static member inline TryGetColor
+      (this: Goo.Theme, key: string)
+      : Goo.Color voption =
+      let mutable outValue = Unchecked.defaultof<Goo.Color>
 
-      if this.TryGetTextStyle(&value) then
-        ValueSome value
+      if this.TryGetColor(key, &outValue) then
+        ValueSome outValue
       else
         ValueNone
+
+    [<Extension>]
+    static member inline TryGetMetric
+      (this: Goo.Theme, key: string)
+      : float voption =
+      let mutable outValue = Unchecked.defaultof<float>
+
+      if this.TryGetMetric(key, &outValue) then
+        ValueSome outValue
+      else
+        ValueNone
+
+  let inline tryParse(value: string) : Goo.Color voption =
+    let mutable outValue = Unchecked.defaultof<Goo.Color>
+
+    if Goo.Color.TryParse(value, &outValue) then
+      ValueSome outValue
+    else
+      ValueNone
+
+  let inline tryDecode
+    (encoded: ReadOnlyMemory<System.Byte>)
+    (options: Goo.ImageDecodeOptions)
+    (cancellationToken: System.Threading.CancellationToken)
+    : Goo.ImageSource voption =
+    let mutable outValue = Unchecked.defaultof<Goo.ImageSource>
+
+    if
+      Goo.ImageSource.TryDecode(encoded, &outValue, options, cancellationToken) =
+        Goo.ImageDecodeStatus.Success
+    then
+      ValueSome outValue
+    else
+      ValueNone
 
   let inline tryCreate
     (values: System.Collections.Generic.IReadOnlyList<string>)
     : Goo.NativeFileDrag voption =
-    let mutable value = Unchecked.defaultof<Goo.NativeFileDrag>
+    let mutable outValue = Unchecked.defaultof<Goo.NativeFileDrag>
 
-    if Goo.NativeFileDrag.TryCreate(values, &value) then
-      ValueSome value
+    if Goo.NativeFileDrag.TryCreate(values, &outValue) then
+      ValueSome outValue
     else
       ValueNone
 
-  let inline blobFromAccessibilityAttachment
-    (value: Goo.AccessibilityAttachment)
-    : Goo.Blob =
+  let inline callbackFromAction(value: System.Action) : Goo.Callback = value
+
+  let inline callbackFromFunc
+    (value: Func<System.Threading.Tasks.Task>)
+    : Goo.Callback =
     value
 
+  let inline colorFromColor(value: System.Drawing.Color) : Goo.Color = value
   let inline edgesFromFloat(value: float) : Goo.Edges = value
   let inline edgesFromInt(value: int) : Goo.Edges = value
   let inline edgesFromLength(value: Goo.Length) : Goo.Edges = value
   let inline edgesFromColor(value: Goo.Color) : Goo.Edges<Goo.Color> = value
   let inline lengthFromFloat(value: float) : Goo.Length = value
   let inline lengthFromInt(value: int) : Goo.Length = value
+  let inline paintFromColor(value: Goo.Color) : Goo.Paint = value
+  let inline paintFromGradient(value: Goo.Gradient) : Goo.Paint = value
+  let inline textPositionFromInt(value: int) : Goo.TextPosition = value
   let inline textSpanFromString(value: string) : Goo.TextSpan = value

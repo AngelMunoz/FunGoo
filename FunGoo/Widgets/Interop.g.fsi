@@ -12,39 +12,57 @@ module Interop =
     static member inline TryCopyTextRangeRects:
       this: Goo.ElementHandle *
       textRange: Goo.TextRange *
-      space: Goo.TextCoordinateSpace *
-      destination: Span<Goo.ElementRect> ->
+      destination: Span<Goo.ElementRect> *
+      [<Struct>] ?space: Goo.TextCoordinateSpace ->
         int voption
 
     [<Extension>]
     static member inline TryGetTextCaretRect:
       this: Goo.ElementHandle *
       position: Goo.TextPosition *
-      space: Goo.TextCoordinateSpace ->
+      [<Struct>] ?space: Goo.TextCoordinateSpace ->
         Goo.ElementRect voption
 
     [<Extension>]
     static member inline TryGetTextPositionAt:
       this: Goo.ElementHandle *
       point: Goo.Point *
-      space: Goo.TextCoordinateSpace ->
+      [<Struct>] ?space: Goo.TextCoordinateSpace ->
         Goo.TextPosition voption
 
     [<Extension>]
-    static member inline TryGetTextStyle:
-      this: Goo.Style -> Goo.TextStyleProperties voption
+    static member inline TryGetColor:
+      this: Goo.Theme * key: string -> Goo.Color voption
+
+    [<Extension>]
+    static member inline TryGetMetric:
+      this: Goo.Theme * key: string -> float voption
+
+  val inline tryParse: value: string -> Goo.Color voption
+
+  val inline tryDecode:
+    encoded: ReadOnlyMemory<System.Byte> ->
+    options: Goo.ImageDecodeOptions ->
+    cancellationToken: System.Threading.CancellationToken ->
+      Goo.ImageSource voption
 
   val inline tryCreate:
     values: System.Collections.Generic.IReadOnlyList<string> ->
       Goo.NativeFileDrag voption
 
-  val inline blobFromAccessibilityAttachment:
-    value: Goo.AccessibilityAttachment -> Goo.Blob
+  val inline callbackFromAction: value: System.Action -> Goo.Callback
 
+  val inline callbackFromFunc:
+    value: Func<System.Threading.Tasks.Task> -> Goo.Callback
+
+  val inline colorFromColor: value: System.Drawing.Color -> Goo.Color
   val inline edgesFromFloat: value: float -> Goo.Edges
   val inline edgesFromInt: value: int -> Goo.Edges
   val inline edgesFromLength: value: Goo.Length -> Goo.Edges
   val inline edgesFromColor: value: Goo.Color -> Goo.Edges<Goo.Color>
   val inline lengthFromFloat: value: float -> Goo.Length
   val inline lengthFromInt: value: int -> Goo.Length
+  val inline paintFromColor: value: Goo.Color -> Goo.Paint
+  val inline paintFromGradient: value: Goo.Gradient -> Goo.Paint
+  val inline textPositionFromInt: value: int -> Goo.TextPosition
   val inline textSpanFromString: value: string -> Goo.TextSpan

@@ -12,18 +12,14 @@ module Children =
     static member inline Children
       (this: Goo.Button, children: seq<Goo.Blob>)
       : Goo.Button =
-      for v in children do
-        this.Children.Add v
-
+      this.Children <- Seq.toArray children
       this
 
     [<Extension>]
     static member inline Children
       (this: Goo.Button, [<ParamArray>] children: Goo.Blob[])
       : Goo.Button =
-      for v in children do
-        this.Children.Add v
-
+      this.Children <- children
       this
 
   [<Extension; Sealed>]
@@ -32,18 +28,14 @@ module Children =
     static member inline Children
       (this: Goo.Column, children: seq<Goo.Blob>)
       : Goo.Column =
-      for v in children do
-        this.Children.Add v
-
+      this.Children <- Seq.toArray children
       this
 
     [<Extension>]
     static member inline Children
       (this: Goo.Column, [<ParamArray>] children: Goo.Blob[])
       : Goo.Column =
-      for v in children do
-        this.Children.Add v
-
+      this.Children <- children
       this
 
   [<Extension; Sealed>]
@@ -52,18 +44,30 @@ module Children =
     static member inline Children
       (this: Goo.Container, children: seq<Goo.Blob>)
       : Goo.Container =
-      for v in children do
-        this.Children.Add v
-
+      this.Children <- Seq.toArray children
       this
 
     [<Extension>]
     static member inline Children
       (this: Goo.Container, [<ParamArray>] children: Goo.Blob[])
       : Goo.Container =
-      for v in children do
-        this.Children.Add v
+      this.Children <- children
+      this
 
+  [<Extension; Sealed>]
+  type PortalExtensions =
+    [<Extension>]
+    static member inline Children
+      (this: Goo.Portal, children: seq<Goo.Blob>)
+      : Goo.Portal =
+      this.Children <- Seq.toArray children
+      this
+
+    [<Extension>]
+    static member inline Children
+      (this: Goo.Portal, [<ParamArray>] children: Goo.Blob[])
+      : Goo.Portal =
+      this.Children <- children
       this
 
   [<Extension; Sealed>]
@@ -72,16 +76,12 @@ module Children =
     static member inline Children
       (this: Goo.Row, children: seq<Goo.Blob>)
       : Goo.Row =
-      for v in children do
-        this.Children.Add v
-
+      this.Children <- Seq.toArray children
       this
 
     [<Extension>]
     static member inline Children
       (this: Goo.Row, [<ParamArray>] children: Goo.Blob[])
       : Goo.Row =
-      for v in children do
-        this.Children.Add v
-
+      this.Children <- children
       this
