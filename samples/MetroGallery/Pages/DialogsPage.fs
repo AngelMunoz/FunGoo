@@ -2,7 +2,6 @@ module MetroGallery.Pages.DialogsPage
 
 open System
 open Goo
-open Goo.Widgets.Navigation
 open FunGoo.Children
 open FunGoo.Metro
 
@@ -44,6 +43,9 @@ module Content =
 type DialogsPageCell() =
   inherit Cell()
 
+  /// Runs one rebuild of this cell.
+  member this.RebuildCell() = this.Rebuild()
+
   /// The mounted message dialog, for the headless check.
   abstract MessageDialog: MetroMessageDialogCell voption
 
@@ -53,14 +55,14 @@ type DialogsPageCell() =
   /// The mounted menu flyout cell. The headless check gives events to it.
   abstract MenuCell: MetroMenuFlyoutCell voption
 
-  /// The delegate of the menu flyout events, for the headless check.
-  abstract MenuHandler: Action<MetroMenuEvent>
+  /// The handler of the menu flyout events, for the headless check.
+  abstract MenuHandler: MetroMenuEvent -> unit
 
   /// The mounted context menu cell. The headless check gives events to it.
   abstract ContextMenuCell: MetroContextMenuCell voption
 
-  /// The delegate of the context menu events, for the headless check.
-  abstract ContextMenuHandler: Action<MetroMenuEvent>
+  /// The handler of the context menu events, for the headless check.
+  abstract ContextMenuHandler: MetroMenuEvent -> unit
 
   /// The mounted toast host, for the headless check.
   abstract ToastHost: MetroToastHostCell voption
@@ -144,7 +146,7 @@ let shellRow(cb: ShellCallbacks) : Blob =
     Key = "dialogs-shell-row",
     FlexDirection = FlexDirection.Row,
     FlexWrap = FlexWrap.Wrap,
-    Gap = Length.Pixels 12.0,
+    Gap = Length.Px 12.0,
     AlignItems = AlignItems.Center
   )
     .Children(
@@ -155,7 +157,7 @@ let shellRow(cb: ShellCallbacks) : Blob =
 /// One titled section of the page: a subheader in the type ramp, then the
 /// content.
 let section(title: string, content: Blob) : Blob =
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 12.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 12.0)
     .Children(MetroText.subheader title, content)
 
 /// One column of a two-column row: a caption above the content.
@@ -163,9 +165,9 @@ let column(title: string, content: Blob) : Blob =
   Container(
     FlexDirection = FlexDirection.Column,
     FlexGrow = 1.0,
-    FlexBasis = Length.Pixels 0.0,
-    MinWidth = Length.Pixels 0.0,
-    Gap = Length.Pixels 12.0
+    FlexBasis = Length.Px 0.0,
+    MinWidth = Length.Px 0.0,
+    Gap = Length.Px 12.0
   )
     .Children(MetroText.subheader title, content)
 
@@ -205,7 +207,7 @@ let pushToast(state: DialogsState) : unit =
 
 /// The body of the quick filter flyout.
 let flyoutBody(onQuickApply: unit -> unit) : Blob =
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 12.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 12.0)
     .Children(
       MetroText.subtitle "Quick Filter",
       MetroText.secondary
@@ -252,10 +254,10 @@ let surfaces
     MetroContextMenu.target(
       Container(
         Width = Length.Percent 100.0,
-        MinHeight = Length.Pixels 96.0,
+        MinHeight = Length.Px 96.0,
         AlignItems = AlignItems.Center,
         JustifyContent = JustifyContent.Center,
-        Padding = Edges(Length.Pixels 16.0),
+        Padding = Edges(Length.Px 16.0),
         BackgroundColor = p.BackgroundAlt
       )
         .Children(
@@ -284,11 +286,11 @@ let surfaces
   let dialogsCol =
     column(
       "flyout & message dialog",
-      Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 16.0)
+      Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 16.0)
         .Children(
           Container(
             FlexDirection = FlexDirection.Row,
-            Gap = Length.Pixels 12.0,
+            Gap = Length.Px 12.0,
             AlignItems = AlignItems.Center
           )
             .Children(
@@ -302,13 +304,12 @@ let surfaces
           Container(
             FlexDirection = FlexDirection.Row,
             AlignItems = AlignItems.Center,
-            Padding = Edges(Length.Pixels 8.0, Length.Pixels 0.0)
+            Padding = Edges(Length.Px 8.0, Length.Px 0.0)
           )
             .Children(
               // The headless check reads the tooltip cell, so the mount
               // gives the cell of the current mount to Goo.
               Cell.Mount(
-                "gallery-tooltip",
                 {
                   MetroTooltip.defaults(
                     tooltipTarget,
@@ -321,7 +322,8 @@ let surfaces
                          else
                            ValueNone)
                 },
-                factories.Tooltip
+                factory = factories.Tooltip,
+                key = "gallery-tooltip"
               )
             ),
           MetroFlyout.mount(
@@ -338,9 +340,9 @@ let surfaces
           ),
           // The headless check drives the message dialog cell.
           Cell.Mount(
-            "gallery-message-dialog",
             msgProps,
-            factories.MessageDialog
+            factory = factories.MessageDialog,
+            key = "gallery-message-dialog"
           )
         )
     )
@@ -348,28 +350,28 @@ let surfaces
   let menusCol =
     column(
       "menu flyout & context menu",
-      Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 16.0)
+      Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 16.0)
         .Children(
           Container(FlexDirection = FlexDirection.Row).Children(menuTrigger),
           contextSurface,
           // The headless check gives events to the two menu cells.
           Cell.Mount(
-            "gallery-menu-flyout",
             MetroMenuFlyout.defaults(
               state.MenuAnchor,
               Content.menuItems,
               state.MenuOpen
             ),
-            factories.MenuFlyout
+            factory = factories.MenuFlyout,
+            key = "gallery-menu-flyout"
           ),
           Cell.Mount(
-            "gallery-context-menu",
             MetroContextMenu.defaults(
               state.ContextPoint,
               Content.contextItems,
               state.ContextOpen
             ),
-            factories.ContextMenu
+            factory = factories.ContextMenu,
+            key = "gallery-context-menu"
           )
         )
     )
@@ -378,7 +380,7 @@ let surfaces
     FlexDirection = FlexDirection.Column,
     FlexGrow = 1.0,
     Width = Length.Percent 100.0,
-    Gap = Length.Pixels 16.0
+    Gap = Length.Px 16.0
   )
     .Children(
       MetroText.secondary
@@ -390,7 +392,7 @@ let surfaces
         FlexDirection = FlexDirection.Row,
         Width = Length.Percent 100.0,
         FlexShrink = 0.0,
-        Gap = Length.Pixels 32.0
+        Gap = Length.Px 32.0
       )
         .Children(dialogsCol, menusCol)
     )
@@ -402,7 +404,7 @@ let notices(state: DialogsState, factories: DialogsFactories) : Blob =
   let infoCol =
     column(
       "info bar",
-      Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 10.0)
+      Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 10.0)
         .Children(
           MetroInfoBar.build(
             (function
@@ -504,13 +506,13 @@ let notices(state: DialogsState, factories: DialogsFactories) : Blob =
   let toastAndTipCol =
     column(
       "toast & teaching tip",
-      Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 12.0)
+      Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 12.0)
         .Children(
           Container(
             Key = "notifications-actions-row",
             FlexDirection = FlexDirection.Row,
             FlexWrap = FlexWrap.Wrap,
-            Gap = Length.Pixels 10.0,
+            Gap = Length.Px 10.0,
             AlignItems = AlignItems.Center
           )
             .Children(
@@ -549,14 +551,14 @@ let notices(state: DialogsState, factories: DialogsFactories) : Blob =
           // The headless check drives the toast host and the teaching tip,
           // so each mount gives its cell to Goo.
           Cell.Mount(
-            "gallery-toast-host",
             MetroToast.hostDefaults state.Toasts,
-            factories.ToastHost
+            factory = factories.ToastHost,
+            key = "gallery-toast-host"
           ),
           Cell.Mount(
-            "gallery-teaching-tip",
             anchoredTipProps,
-            factories.TeachingTip
+            factory = factories.TeachingTip,
+            key = "gallery-teaching-tip"
           )
         )
     )
@@ -565,7 +567,7 @@ let notices(state: DialogsState, factories: DialogsFactories) : Blob =
     FlexDirection = FlexDirection.Column,
     FlexGrow = 1.0,
     Width = Length.Percent 100.0,
-    Gap = Length.Pixels 16.0
+    Gap = Length.Px 16.0
   )
     .Children(
       MetroText.secondary
@@ -576,7 +578,7 @@ let notices(state: DialogsState, factories: DialogsFactories) : Blob =
         FlexDirection = FlexDirection.Row,
         Width = Length.Percent 100.0,
         FlexShrink = 0.0,
-        Gap = Length.Pixels 32.0
+        Gap = Length.Px 32.0
       )
         .Children(infoCol, toastAndTipCol)
     )
@@ -592,14 +594,9 @@ let view
     FlexGrow = 1.0,
     OverflowY = Overflow.Scroll,
     OverflowX = Overflow.Hidden,
-    Gap = Length.Pixels 24.0,
+    Gap = Length.Px 24.0,
     Padding =
-      Edges(
-        Length.Pixels 4.0,
-        Length.Pixels 12.0,
-        Length.Pixels 24.0,
-        Length.Pixels 0.0
-      )
+      Edges(Length.Px 4.0, Length.Px 12.0, Length.Px 24.0, Length.Px 0.0)
   )
     .Children(
       MetroText.title "dialogs",
@@ -644,25 +641,25 @@ let create(cb: ShellCallbacks) : DialogsPageCell =
   // The cell and the headless check give each event through the same
   // delegate.
   let menuHandler =
-    Action<MetroMenuEvent> (function
-      | MetroMenuEvent.ItemClicked id ->
-        state.MenuOpen <- false
-        state.LastAction <- $"Menu item: {id}"
-      | MetroMenuEvent.OpenChanged isOpen -> state.MenuOpen <- isOpen)
+    function
+    | MetroMenuEvent.ItemClicked id ->
+      state.MenuOpen <- false
+      state.LastAction <- $"Menu item: {id}"
+    | MetroMenuEvent.OpenChanged isOpen -> state.MenuOpen <- isOpen
 
   let contextHandler =
-    Action<MetroMenuEvent> (function
-      | MetroMenuEvent.ItemClicked id ->
-        state.ContextOpen <- false
-        state.LastAction <- $"Context item: {id}"
-      | MetroMenuEvent.OpenChanged isOpen -> state.ContextOpen <- isOpen)
+    function
+    | MetroMenuEvent.ItemClicked id ->
+      state.ContextOpen <- false
+      state.LastAction <- $"Context item: {id}"
+    | MetroMenuEvent.OpenChanged isOpen -> state.ContextOpen <- isOpen
 
   // Flyout renderContent callbacks belong to MetroFlyoutCell, so mutating
   // host state from inside flyoutBody rebuilds this page through `self`.
   let onQuickApply() =
     state.FlyoutOpen <- false
     state.LastAction <- "Applied flyout filter"
-    self |> ValueOption.iter(fun page -> page.Rebuild())
+    self |> ValueOption.iter(fun page -> page.RebuildCell())
 
   // Each factory makes a fresh cell at each mount and keeps it for the
   // headless check.
@@ -714,12 +711,12 @@ let create(cb: ShellCallbacks) : DialogsPageCell =
         c
     MenuFlyout =
       fun () ->
-        let c = MetroMenuFlyout.create menuHandler.Invoke
+        let c = MetroMenuFlyout.create menuHandler
         menuRef <- ValueSome c
         c
     ContextMenu =
       fun () ->
-        let c = MetroContextMenu.create contextHandler.Invoke
+        let c = MetroContextMenu.create contextHandler
         contextRef <- ValueSome c
         c
   }
@@ -731,9 +728,9 @@ let create(cb: ShellCallbacks) : DialogsPageCell =
       override _.ToastHost = toastHostRef
       override _.TeachingTip = tipRef
       override _.MenuCell = menuRef
-      override _.MenuHandler = menuHandler
+      override _.MenuHandler(event) = menuHandler event
       override _.ContextMenuCell = contextRef
-      override _.ContextMenuHandler = contextHandler
+      override _.ContextMenuHandler(event) = contextHandler event
       override _.InfoOpenMask = state.InfoOpenMask
       override _.ToastCount = state.Toasts.Length
       override _.TipOpen = state.TipOpen
@@ -742,11 +739,11 @@ let create(cb: ShellCallbacks) : DialogsPageCell =
 
       override _.PushSampleToast() =
         pushToast state
-        self |> ValueOption.iter(fun page -> page.Rebuild())
+        self |> ValueOption.iter(fun page -> page.RebuildCell())
 
       override _.SetTipOpen(isOpen) =
         state.TipOpen <- isOpen
-        self |> ValueOption.iter(fun page -> page.Rebuild())
+        self |> ValueOption.iter(fun page -> page.RebuildCell())
 
       override _.Build() : Blob =
         state.Builds <- state.Builds + 1

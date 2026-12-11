@@ -335,3 +335,34 @@ let ``one warm inline view with five items allocates below its ceiling``() =
     allocated <= inlineViewAllocationCeiling,
     $"Expected <= {inlineViewAllocationCeiling} B for one inline view, allocated {allocated} B."
   )
+
+[<Fact>]
+let ``MetroListPickerCell selection rebuilds its host``() =
+  use host = createHost(800, 600)
+  let mutable picked = ""
+
+  let picker =
+    MetroListPicker.create(fun event ->
+      match event with
+      | MetroListPickerEvent.Selected id -> picked <- id
+      | _ -> ())
+
+  let root =
+    CaptureCell.create(fun () ->
+      Cell.Mount(
+        MetroListPicker.defaults(pickerItems 5, "i-1"),
+        Func<_>(fun () -> picker),
+        "picker"
+      ))
+
+  let window = Window(Root = root)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 2)
+
+  let buildsBefore = root.Builds
+  picker.Handle(MetroListPickerEvent.Selected "i-2")
+  pumpFrames(host, 2)
+
+  Assert.Equal("i-2", picked)
+  Assert.Equal(buildsBefore + 1, root.Builds)

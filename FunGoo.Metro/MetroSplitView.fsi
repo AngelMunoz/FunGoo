@@ -7,7 +7,7 @@ open Goo
 [<Struct>]
 type MetroSplitViewMode =
   /// Pane floats above the main content with a dim backdrop. Known limit: the
-  /// slide takes its direction from the Goo.Widgets theme direction. An
+  /// slide takes its direction from the former widget theme direction. An
   /// ancestor container with <c>Direction = RightToLeft</c> moves the pane to
   /// the other edge, but the slide keeps its direction.
   | Overlay

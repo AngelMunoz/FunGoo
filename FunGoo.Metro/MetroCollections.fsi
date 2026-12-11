@@ -83,9 +83,9 @@ type MetroGridViewCell =
   /// inside a build, where the Metro theme is readable.
   abstract View: Blob
 
-  /// Gives one grid event to the host cell, as a Goo.Widgets control does.
-  /// The owner rule then rebuilds the host cell, so a host does not call
-  /// <c>Rebuild</c> on itself in the event callback.
+  /// Gives one grid event to the host cell. The owner rule then rebuilds
+  /// the host cell, so a host does not call <c>Rebuild</c> on itself in
+  /// the event callback.
   member Raise:
     callback: (MetroListEvent -> unit) * value: MetroListEvent -> unit
 
@@ -105,10 +105,10 @@ module MetroGridView =
   val defaults: items: MetroGridViewItem array -> MetroGridViewProps
 
   /// Creates a <see cref="MetroGridViewCell"/> that raises its events to
-  /// <paramref name="onEvent"/>. The cell gives each event to the host cell
-  /// through <c>InvokeInputCallback</c>, so the owner rule rebuilds the host
-  /// cell. A host that keeps the cell mounts it with the Goo call
-  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  /// <paramref name="onEvent"/>. The cell gives each event to the host
+  /// cell, so the owner rule rebuilds the host cell. A host that keeps
+  /// the cell mounts it with <c>Cell.Mount</c> and a factory that returns
+  /// the cell.
   val create: onEvent: (MetroListEvent -> unit) -> MetroGridViewCell
 
 /// Static builder for a grid view. <c>mount</c> makes the

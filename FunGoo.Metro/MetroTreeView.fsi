@@ -1,9 +1,6 @@
 namespace FunGoo.Metro
 
-open System
-open System.Collections.Generic
 open Goo
-open Goo.Widgets.Data
 
 /// Descriptor for a hierarchical node in a <see cref="MetroTreeView"/>.
 [<Struct; NoComparison>]
@@ -58,6 +55,35 @@ type MetroTreeViewProps = {
   Animation: MetroAnimation
 }
 
+/// Normalized Metro tree input. <c>MetroTreeView.toData</c> maps the props
+/// to this record: an invalid row height or indent selects the default, a
+/// null array becomes empty, and <see cref="Multiple"/> reflects the mode.
+/// This record replaces the former widget tree input type; it keeps
+/// the same field shape with F# types.
+[<Struct; NoComparison>]
+type MetroTreeViewInput = {
+  /// Root-level tree nodes.
+  Nodes: MetroTreeNode array
+  /// Identifiers of currently selected nodes.
+  SelectedIds: string array
+  /// Identifiers of currently expanded branch nodes.
+  ExpandedIds: string array
+  /// <c>true</c> when any number of rows select.
+  Multiple: bool
+  /// Row height in logical pixels.
+  RowHeight: float
+  /// Per-level indentation in logical pixels.
+  Indent: float
+  /// Optional explicit control width.
+  Width: Length voption
+  /// Optional explicit control height.
+  Height: Length voption
+  /// Disables all interaction when <c>true</c>.
+  Disabled: bool
+  /// Optional accessible name overriding <c>"Tree"</c>.
+  AccessibilityName: string voption
+}
+
 /// User interaction emitted by a tree view.
 [<Struct; NoComparison>]
 type MetroTreeViewEvent =
@@ -74,13 +100,13 @@ type MetroTreeViewCell =
   inherit Cell<MetroTreeViewProps>
 
   /// The tree of the current input: the animated surface wrapping the
-  /// mounted <see cref="Goo.Widgets.Data.TreeView"/>. Read it only inside
-  /// a build, where the Metro theme is readable.
+  /// virtual tree rows. Read it only inside a build, where the Metro theme
+  /// is readable.
   abstract View: Blob
 
-  /// Gives one tree event of this cell to the host cell, as a Goo.Widgets
-  /// control does. The owner rule then rebuilds the host cell, so a host
-  /// does not call <c>Rebuild</c> on itself in the event callback.
+  /// Gives one tree event of this cell to the host cell. The owner rule
+  /// then rebuilds the host cell, so a host does not call <c>Rebuild</c> on
+  /// itself in the event callback.
   member Raise:
     callback: (MetroTreeViewEvent -> unit) * value: MetroTreeViewEvent -> unit
 
@@ -110,29 +136,28 @@ module MetroTreeView =
   /// <paramref name="nodes"/> in single-selection mode.
   val defaults: nodes: MetroTreeNode array -> MetroTreeViewProps
 
-  /// Purely maps <paramref name="props"/> to <see cref="TreeViewInput"/> data
-  /// fields without callbacks.
-  val toData: props: MetroTreeViewProps -> TreeViewInput
+  /// Purely maps <paramref name="props"/> to <see cref="MetroTreeViewInput"/>
+  /// data fields without callbacks.
+  val toData: props: MetroTreeViewProps -> MetroTreeViewInput
 
-  /// Toggles <paramref name="id"/> in <paramref name="expandedIds"/> according
-  /// to <paramref name="expanded"/>, returning a new array without mutating
-  /// the
-  /// input array.
+  /// Toggles <paramref name="id"/> in <paramref name="expandedIds"/>
+  /// according to <paramref name="expanded"/>, returning a new array
+  /// without mutating the input array.
   val applyExpanded:
     expandedIds: string array * id: string * expanded: bool -> string array
 
   /// Creates a tree view cell that raises its events to
-  /// <paramref name="onEvent"/>. The cell gives each event to the host cell
-  /// through <c>InvokeInputCallback</c>, so the owner rule rebuilds the host
-  /// cell. A host that keeps the cell mounts it with the Goo call
-  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  /// <paramref name="onEvent"/>. The cell gives each event to the host
+  /// cell, so the owner rule rebuilds the host cell. A host that keeps the
+  /// cell mounts it with <c>Cell.Mount</c> and a factory that returns the
+  /// cell.
   /// When <c>ExpandedIds</c> changes, the cell plays a short vertical slide
   /// with a fade of the tree container surface, resolved from
   /// <c>Animation</c> through <c>MetroMotion.resolveSpec</c> with the
   /// built-in <c>MetroMotion.fast</c> spec.
   /// Each visible row also plays a once-per-identifier translate and fade
-  /// entry through its row container, staggered by visible index and capped at
-  /// index 12 with the same resolved spec.
+  /// entry through its row container, staggered by visible index and capped
+  /// at index 12 with the same resolved spec.
   /// Selection-only changes and the first mount snap the container to rest
   /// with no container animation. Reduced motion snaps instantly with no
   /// animation.
@@ -144,9 +169,9 @@ module MetroTreeView =
 [<Sealed; AbstractClass>]
 type MetroTreeView =
   /// Mounts a tree view under <paramref name="key"/>. The tree raises its
-  /// events to <paramref name="onEvent"/>. The host owns the selection and the
-  /// expanded nodes, so update the data after each event and rebuild the owner
-  /// cell.
+  /// events to <paramref name="onEvent"/>. The host owns the selection and
+  /// the expanded nodes, so update the data after each event and rebuild
+  /// the owner cell.
   /// A parameter that the host does not set keeps the value of
   /// <c>MetroTreeView.defaults</c>.
   static member inline mount:

@@ -22,14 +22,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\FunGoo\FunGoo.fsproj" />
-    <ProjectReference Include="..\..\FunGoo.Widgets\FunGoo.Widgets.fsproj" />
     <ProjectReference Include="..\..\FunGoo.Metro\FunGoo.Metro.fsproj" />
     <ProjectReference Include="..\..\FunGoo.Mvu\FunGoo.Mvu.fsproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Goo" Version="0.32.13" />
-    <PackageReference Include="Goo.Widgets" Version="0.23.2" />
+    <PackageReference Include="Goo" Version="0.33.0" />
     <PackageReference Include="Elmish" Version="5.0.2" />
   </ItemGroup>
 

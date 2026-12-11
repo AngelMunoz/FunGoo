@@ -114,6 +114,87 @@ let ``MetroCalendarDatePicker raises its events and both controls mount``() =
   Assert.True(root.Builds >= 1)
 
 [<Fact>]
+let ``MetroCalendarCell month change rebuilds its host``() =
+  use host = createHost(800, 500)
+  let mutable visibleMonth: DateOnly voption = ValueNone
+
+  // The host keeps the cell. Its handler writes state only, with no
+  // Rebuild call.
+  let calCell =
+    MetroCalendar.create(fun event ->
+      match event with
+      | MetroCalendarEvent.MonthChanged m -> visibleMonth <- ValueSome m
+      | _ -> ())
+
+  let root =
+    CaptureCell.create(fun () ->
+      Cell.Mount(
+        MetroCalendar.defaults(ValueSome(DateOnly(2026, 11, 24))),
+        Func<_>(fun () -> calCell),
+        "cal"
+      ))
+
+  let window = Window(Root = root)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 2)
+
+  let mutable tree: Blob = null
+  root.DuringBuild(host, fun () -> tree <- calCell.View)
+
+  let next =
+    match findBlobByKey(tree, "next") with
+    | ValueSome blob -> blob :?> Button
+    | ValueNone -> failwith "Expected the next-month button."
+
+  let buildsBefore = root.Builds
+  next.OnClick.Invoke()
+  pumpFrames(host, 2)
+
+  Assert.Equal(ValueSome(DateOnly(2026, 12, 1)), visibleMonth)
+  Assert.Equal(buildsBefore + 1, root.Builds)
+
+[<Fact>]
+let ``MetroCalendarDatePickerCell open change rebuilds its host``() =
+  use host = createHost(800, 500)
+  let mutable isOpen = false
+
+  // The host keeps the cell. Its handler writes state only, with no
+  // Rebuild call.
+  let dpCell =
+    MetroCalendarDatePicker.create(fun event ->
+      match event with
+      | MetroCalendarDatePickerEvent.OpenChanged o -> isOpen <- o
+      | _ -> ())
+
+  let props =
+    MetroCalendarDatePicker.defaults(ValueSome(DateOnly(2026, 11, 24)))
+
+  let root =
+    CaptureCell.create(fun () ->
+      Cell.Mount(props, Func<_>(fun () -> dpCell), "cal-dp"))
+
+  let window = Window(Root = root)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 2)
+
+  let mutable tree: Blob = null
+  root.DuringBuild(host, fun () -> tree <- dpCell.View)
+
+  let openButton =
+    match findBlobByKey(tree, "open") with
+    | ValueSome blob -> blob :?> Button
+    | ValueNone -> failwith "Expected the open button."
+
+  let buildsBefore = root.Builds
+  openButton.OnClick.Invoke()
+  pumpFrames(host, 2)
+
+  Assert.True(isOpen)
+  Assert.Equal(buildsBefore + 1, root.Builds)
+
+[<Fact>]
 let ``the calendar date picker mounts an open popup``() =
   let dpCell = MetroCalendarDatePicker.create ignore
 

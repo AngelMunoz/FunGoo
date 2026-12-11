@@ -49,8 +49,8 @@ type MetroSemanticZoomCell =
   /// Event handler of the view tree. A zoom request goes to the host.
   abstract Handle: event: MetroSemanticZoomEvent -> unit
 
-  /// Gives one zoom request of this cell to the host cell, as a Goo.Widgets
-  /// control does. The owner rule then rebuilds the host cell, so a host
+  /// Gives one zoom request of this cell to the host cell. The owner rule
+  /// then rebuilds the host cell, so a host
   /// does not call <c>Rebuild</c> on itself in the event callback.
   member Raise:
     callback: (MetroSemanticZoomEvent -> unit) * value: MetroSemanticZoomEvent ->

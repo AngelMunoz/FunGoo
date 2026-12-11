@@ -3,7 +3,7 @@ module FunGoo.Metro.Tests.ListViewTests
 open System
 open Xunit
 open Goo
-open Goo.Widgets.Data
+open Goo.Embedding
 open FunGoo.Metro
 open FunGoo.Metro.Tests.TestHost
 open FunGoo.Metro.Tests.TestSupport
@@ -33,7 +33,7 @@ let private items = [|
 |]
 
 [<Fact>]
-let ``MetroListView maps props to widget data without callbacks``() =
+let ``MetroListView maps props to the Metro list input``() =
   let props = {
     MetroListView.defaults items with
         Mode = MetroListSelectionMode.Multiple
@@ -49,46 +49,36 @@ let ``MetroListView maps props to widget data without callbacks``() =
   let first = input.Items[0]
   Assert.Equal("mail", first.Id)
   Assert.Equal("Mail", first.Label)
-  Assert.Equal("3 new", first.Caption)
-  Assert.Equal(Nullable 3, first.Count)
+  Assert.Equal(ValueSome "3 new", first.Caption)
+  Assert.Equal(ValueSome 3, first.Count)
   Assert.False(first.Disabled)
 
-  // An empty label, no caption, and no count pass as null. The widget shows
-  // the identifier for a null label.
+  // An empty label stays empty. The control shows the identifier.
   let third = input.Items[2]
-  Assert.Null(third.Label)
-  Assert.Null(third.Caption)
-  Assert.Null(third.Count)
+  Assert.Equal("", third.Label)
+  Assert.Equal(ValueNone, third.Caption)
+  Assert.Equal(ValueNone, third.Count)
   Assert.True(third.Disabled)
 
   Assert.True(input.Multiple)
   Assert.True([| "photos"; "maps" |] = input.SelectedIds)
-  Assert.Equal(Nullable 52.0, input.RowHeight)
-  Assert.Equal(Nullable(Length.Px 240.0), input.Height)
-  Assert.Equal("Apps", input.AccessibilityName)
-
-  // The pure mapping carries no callbacks.
-  Assert.Null(input.OnSelectionChange)
-  Assert.Null(input.OnClick)
-  Assert.Null(input.ConfigureRow)
-  Assert.Null(input.ConfigureRoot)
+  Assert.Equal(52.0, input.RowHeight)
+  Assert.Equal(ValueSome(Length.Px 240.0), input.Height)
+  Assert.Equal(ValueSome "Apps", input.AccessibilityName)
 
   // Defaults: single selection, no selection, the default row height.
   let defaults = MetroListView.toInput(MetroListView.defaults items)
   Assert.False(defaults.Multiple)
   Assert.Equal(0, defaults.SelectedIds.Length)
-  Assert.Equal(Nullable MetroListView.defaultRowHeightPx, defaults.RowHeight)
-  Assert.True(defaults.Height = Nullable())
-  Assert.Null(defaults.AccessibilityName)
+  Assert.Equal(MetroListView.defaultRowHeightPx, defaults.RowHeight)
+  Assert.True(defaults.Height = ValueNone)
+  Assert.Equal(ValueNone, defaults.AccessibilityName)
 
   // A row height that is not finite and positive selects the default.
   let invalidHeight =
     MetroListView.toInput { props with RowHeight = Double.NaN }
 
-  Assert.Equal(
-    Nullable MetroListView.defaultRowHeightPx,
-    invalidHeight.RowHeight
-  )
+  Assert.Equal(MetroListView.defaultRowHeightPx, invalidHeight.RowHeight)
 
 let private groupItems = [|
   {
@@ -181,10 +171,6 @@ let ``MetroListView GroupKey files rows into sorted sections``() =
       (input.Sections[2].Items |> Array.map(fun row -> row.Id))
   )
 
-  // The pure mapping carries no callbacks.
-  Assert.Null(input.OnSelectionChange)
-  Assert.Null(input.OnClick)
-
 [<Fact>]
 let ``MetroListView mounts a held cell inside a build``() =
   let cell = MetroListView.create ignore
@@ -225,3 +211,53 @@ let ``MetroListView raises its events to the host callback``() =
     ],
     List.ofSeq events
   )
+
+[<Fact>]
+let ``MetroListViewCell row click rebuilds its host``() =
+  use host = createHost(800, 600)
+  let mutable selected: string array = Array.empty
+
+  let cell =
+    MetroListView.create(fun event ->
+      match event with
+      | MetroListEvent.SelectionChanged ids -> selected <- ids
+      | _ -> ())
+
+  let root =
+    CaptureCell.create(fun () ->
+      Cell.Mount(MetroListView.defaults items, Func<_>(fun () -> cell), "list"))
+
+  let window = Window(Root = root)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 2)
+
+  // The rows are realized items, so a real pointer click at the laid-out
+  // position of the second row drives its click handler.
+  let clickAt(x: float, y: float) : unit =
+    window.PlatformInput.PointerPress(
+      1L,
+      PointerDevice.Mouse,
+      x,
+      y,
+      PointerButton.Primary,
+      KeyModifiers.None,
+      1.0f
+    )
+
+    window.PlatformInput.PointerRelease(
+      1L,
+      PointerDevice.Mouse,
+      x,
+      y,
+      PointerButton.Primary,
+      KeyModifiers.None,
+      1.0f
+    )
+
+  let buildsBefore = root.Builds
+  clickAt(100.0, MetroListView.defaultRowHeightPx * 1.5)
+  pumpFrames(host, 2)
+
+  Assert.True([| "photos" |] = selected)
+  Assert.Equal(buildsBefore + 1, root.Builds)

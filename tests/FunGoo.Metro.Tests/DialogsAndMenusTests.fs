@@ -143,8 +143,19 @@ let ``MetroMenuFlyout maps entries and MetroContextMenu.target reports the press
 
   let mapped = MetroMenuFlyout.mapEntries entries
   Assert.Equal(3, mapped.Length)
-  Assert.True(mapped[1].Separator)
-  Assert.Equal(1, mapped[2].Children.Length)
+
+  Assert.True(
+    match mapped[1] with
+    | MetroMenuEntry.Separator _ -> true
+    | _ -> false
+  )
+
+  let submenuChildren =
+    match mapped[2] with
+    | MetroMenuEntry.Submenu(_, children) -> children
+    | _ -> Array.empty
+
+  Assert.Equal(1, submenuChildren.Length)
 
   let mutable requestedAt = Point(X = 0.0, Y = 0.0)
 
@@ -158,6 +169,96 @@ let ``MetroMenuFlyout maps entries and MetroContextMenu.target reports the press
 
   Assert.Equal(120.0, requestedAt.X, 3)
   Assert.Equal(240.0, requestedAt.Y, 3)
+
+[<Fact>]
+let ``MetroContextMenu closes on an outside press and on Escape``() =
+  let items = [|
+    MetroMenuFlyout.item("cut", "Cut")
+    MetroMenuFlyout.item("copy", "Copy")
+  |]
+
+  let mutable isOpen = true
+  let mutable closeRequests = 0
+
+  // The host keeps the cell. The handler writes the state only. It has no
+  // Rebuild call.
+  let menu =
+    MetroContextMenu.create(function
+      | MetroMenuEvent.OpenChanged false ->
+        isOpen <- false
+        closeRequests <- closeRequests + 1
+      | _ -> ())
+
+  use host = createHost(640, 480)
+
+  let root =
+    CaptureCell.create(fun () ->
+      Cell.Mount(
+        MetroContextMenu.defaults(Point(X = 20.0, Y = 20.0), items, isOpen),
+        Func<_>(fun () -> menu),
+        "ctx"
+      ))
+
+  let window = Window(Root = root)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 2)
+
+  let press(x: float, y: float) =
+    window.PlatformInput.PointerPress(
+      1L,
+      PointerDevice.Mouse,
+      x,
+      y,
+      PointerButton.Primary,
+      KeyModifiers.None,
+      1.0f
+    )
+
+    window.PlatformInput.PointerRelease(
+      1L,
+      PointerDevice.Mouse,
+      x,
+      y,
+      PointerButton.Primary,
+      KeyModifiers.None,
+      1.0f
+    )
+
+  // A press inside the menu (no release, so no row activation) keeps it open.
+  window.PlatformInput.PointerPress(
+    1L,
+    PointerDevice.Mouse,
+    30.0,
+    30.0,
+    PointerButton.Primary,
+    KeyModifiers.None,
+    1.0f
+  )
+
+  pumpFrames(host, 2)
+  Assert.True(isOpen)
+
+  // A press outside the menu closes it and rebuilds the host.
+  let buildsBefore = root.Builds
+  press(500.0, 400.0)
+  pumpFrames(host, 2)
+  Assert.False(isOpen)
+  Assert.Equal(1, closeRequests)
+  Assert.Equal(buildsBefore + 1, root.Builds)
+
+  // Escape closes a reopened menu and rebuilds the host.
+  isOpen <- true
+  root.RebuildCell()
+  pumpFrames(host, 2)
+  Assert.True(isOpen)
+
+  let buildsBeforeEscape = root.Builds
+  window.PlatformInput.KeyPress(Key.Escape, KeyModifiers.None)
+  pumpFrames(host, 2)
+  Assert.False(isOpen)
+  Assert.Equal(2, closeRequests)
+  Assert.Equal(buildsBeforeEscape + 1, root.Builds)
 
 [<Fact>]
 let ``MetroTooltipCell supports controlled visibility and focus show or hide``

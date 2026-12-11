@@ -38,8 +38,8 @@ type MetroSemanticZoomCell() =
 
   abstract Handle: event: MetroSemanticZoomEvent -> unit
 
-  // Gives a zoom request of the host to the host cell, as a Goo.Widgets
-  // control does. The owner rule then rebuilds the host cell.
+  // Gives a zoom request of the host to the host cell. The owner rule then
+  // rebuilds the host cell.
   member this.Raise
     (callback: MetroSemanticZoomEvent -> unit, value: MetroSemanticZoomEvent)
     =

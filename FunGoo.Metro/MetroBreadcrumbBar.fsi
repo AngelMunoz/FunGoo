@@ -2,7 +2,6 @@ namespace FunGoo.Metro
 
 open System
 open Goo
-open Goo.Widgets.Navigation
 
 /// Data-only description of one segment in a <see cref="MetroBreadcrumbBar"/>.
 [<Struct; NoComparison>]
@@ -43,7 +42,7 @@ type MetroBreadcrumbCell =
   /// Metro theme is readable.
   abstract View: Blob
 
-  /// Gives one selection of this cell to the host cell, as a Goo.Widgets
+  /// Gives one selection of this cell to the host cell, as a Metro
   /// control does. The owner rule then rebuilds the host cell, so a host
   /// does not call <c>Rebuild</c> on itself in the event callback.
   member Raise: callback: (string -> unit) * value: string -> unit

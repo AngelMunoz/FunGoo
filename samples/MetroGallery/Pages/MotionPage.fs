@@ -32,7 +32,7 @@ type MotionPageCell() =
 /// One titled section of the page: a subheader in the type ramp, then the
 /// content.
 let section(title: string, content: Blob) : Blob =
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 12.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 12.0)
     .Children(MetroText.subheader title, content)
 
 /// The turnstile section: the shader demo that turns the Pivot selection in
@@ -54,7 +54,7 @@ let turnstile() : Blob =
   let entering = MetroPerspective.turnstileIn 0.5
   let leaving = MetroPerspective.turnstileOut 0.5
 
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 6.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 6.0)
     .Children(
       MetroText.header "perspective shader",
       MetroText.body shaderStatus,
@@ -84,14 +84,9 @@ let view(continuumFactory: unit -> Cell, staggerFactory: unit -> Cell) : Blob =
     FlexGrow = 1.0,
     OverflowY = Overflow.Scroll,
     OverflowX = Overflow.Hidden,
-    Gap = Length.Pixels 24.0,
+    Gap = Length.Px 24.0,
     Padding =
-      Edges(
-        Length.Pixels 4.0,
-        Length.Pixels 12.0,
-        Length.Pixels 24.0,
-        Length.Pixels 0.0
-      )
+      Edges(Length.Px 4.0, Length.Px 12.0, Length.Px 24.0, Length.Px 0.0)
   )
     .Children(
       MetroText.title "motion",
@@ -99,11 +94,16 @@ let view(continuumFactory: unit -> Cell, staggerFactory: unit -> Cell) : Blob =
       section(
         "CONTINUUM",
         Container()
-          .Children(Cell.Mount<Cell>("continuum-demo", continuumFactory))
+          .Children(
+            Cell.Mount<Cell>(factory = continuumFactory, key = "continuum-demo")
+          )
       ),
       section(
         "STAGGER",
-        Container().Children(Cell.Mount<Cell>("stagger-demo", staggerFactory))
+        Container()
+          .Children(
+            Cell.Mount<Cell>(factory = staggerFactory, key = "stagger-demo")
+          )
       )
     )
 

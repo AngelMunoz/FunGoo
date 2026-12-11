@@ -449,13 +449,23 @@ module MetroTeachingTip =
     let mutable self: MetroTeachingTipCell voption = ValueNone
     let onEventAction = onEvent
 
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback<MetroTeachingTipEvent> voption =
+      ValueNone
+
+    let raiseEvent(ev: MetroTeachingTipEvent) : unit =
+      match hostCallback with
+      | ValueSome callback -> callback.Invoke(ev)
+      | ValueNone ->
+        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev))
+
     let emit(ev: MetroTeachingTipEvent) =
       match ev with
       | MetroTeachingTipEvent.Closed when state.Dismissed -> ()
       | MetroTeachingTipEvent.Closed ->
         state.Dismissed <- true
-        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev))
-      | _ -> self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev))
+        raiseEvent ev
+      | _ -> raiseEvent ev
 
     let dismissAction = (fun () -> emit MetroTeachingTipEvent.Closed)
 
@@ -543,6 +553,10 @@ module MetroTeachingTip =
           emit MetroTeachingTipEvent.ActionInvoked
 
         override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <-
+              ValueSome(Callback<MetroTeachingTipEvent>(onEventAction))
+
           let props = this.Props
           state.Props <- props
           applyTransition(props.Open, state.LastReducedMotion)

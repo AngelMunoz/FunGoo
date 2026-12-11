@@ -6,8 +6,8 @@ open Goo
 ///
 /// Icon path data is vendored from the goo-widgets repository in this repo
 /// (<c>goo-widgets/assets/material-symbols/outlined</c>, the source of the former
-/// <c>Goo.Widgets.Icons.MaterialIcons</c> bundle), per decision D21. Only icon
-/// names used by FunGoo.Metro and samples/MetroGallery are vendored (42 names),
+/// <c>MaterialIcons</c> bundle), per decision D21. Only icon
+/// names used by FunGoo.Metro and samples/MetroGallery are vendored (50 names),
 /// plus the names the Metro tests use (settings, save, download, play_arrow,
 /// push_pin, content_cut).
 [<Sealed; AbstractClass>]

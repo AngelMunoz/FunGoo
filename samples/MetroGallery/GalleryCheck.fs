@@ -3,6 +3,7 @@ module MetroGallery.GalleryCheck
 open System
 open System.Collections.Generic
 open Goo
+open Goo.Embedding
 open FunGoo.Metro
 
 /// Root cell of the headless check. It mounts the gallery, and it runs an
@@ -11,6 +12,9 @@ open FunGoo.Metro
 [<AbstractClass>]
 type CheckRootCell() =
   inherit Cell()
+
+  /// Runs one rebuild of this cell.
+  member this.RebuildCell() = this.Rebuild()
 
   /// Runs <c>action</c> inside the next build of this cell, then renders one
   /// frame of <c>host</c>.
@@ -66,7 +70,7 @@ module CheckRoot =
       state.Pending <- ValueNone
       action())
 
-    Cell.Mount<Cell>("gallery", galleryFactory)
+    Cell.Mount<Cell>(factory = galleryFactory, key = "gallery")
 
   /// Requests one build that runs the action of the request first. The check
   /// writes no state of the root cell: it asks the root cell for one build,
@@ -76,7 +80,7 @@ module CheckRoot =
     : unit =
     state.Pending <- ValueSome request.Action
     // The root cell of the check is the owner of this build.
-    cell.Rebuild()
+    cell.RebuildCell()
     request.Host.RenderFrame(0.016)
 
   let create(gallery: Gallery.GalleryCell) : CheckRootCell =
@@ -170,8 +174,8 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
     failwith $"Expected scenes {sceneTabs}, got '{registeredScenes}'."
 
   // 1. Click a real Pivot tab header. The Pivot gives the selection to the
-  // gallery cell through `InvokeInputCallback`, so the owner rule rebuilds
-  // the gallery cell, and the posted Elmish message rebuilds it again once
+  // gallery cell, so the owner rule rebuilds the gallery cell, and the
+  // posted Elmish message rebuilds it again once
   // the loop applies the message. The handler of the selection has no
   // `Rebuild()` call.
   let pivot = requireSome("Expected the Pivot to be mounted.", gallery.Pivot)
@@ -384,11 +388,11 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
     failwith "Expected a new query to clear the city selection."
 
   // 9. A page with a control callback rebuilds with no call of `Rebuild()`.
-  // The zoom cell gives each zoom request to the page through
-  // `InvokeInputCallback`, as a Goo.Widgets control gives the callback of
-  // its input. The owner rule then rebuilds the page. No handler of the
+  // The zoom cell gives each zoom request to the page, as a control
+  // gives the callback of its input. The owner rule then rebuilds the
+  // page. No handler of the
   // zoom section calls `Rebuild()`, and no handler of the three sections
-  // with a widget input calls it. A Goo.Widgets control has no public
+  // with a widget input calls it. A widget control has no public
   // member that starts the callback of its input, thus the check drives
   // the zoom cell.
   gallery.SelectTab "collections"
@@ -418,8 +422,8 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
       "Expected the owner rule to rebuild the collections page once after a zoom request."
 
   // 10. Pick section: the LongListSelector jump grid and the inline list
-  // picker rebuild the section through InvokeInputCallback with no manual
-  // Rebuild(). The tree view stayed in the selection tab on the collections
+  // picker rebuild the section with no manual Rebuild(). The tree view
+  // stayed in the selection tab on the collections
   // page.
   gallery.SelectTab "input"
   pump 2
@@ -498,8 +502,8 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
     failwith "Expected tree view expand and select to update page state."
 
   // 11. Pick section: inline rollers and modal pickers commit to the one
-  // shared date. Each widget gives its event to the section through
-  // InvokeInputCallback, and the posted section message rebuilds the section.
+  // shared date. Each control gives its event to the section, and the
+  // posted section message rebuilds the section.
   gallery.SelectTab "input"
   pump 2
 

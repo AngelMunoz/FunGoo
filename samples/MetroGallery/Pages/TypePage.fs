@@ -44,7 +44,7 @@ let sampleRow(index: int, sample: MetroTextRole * string) : Blob =
   Container(
     Key = $"typo-{index}",
     FlexDirection = FlexDirection.Column,
-    Gap = Length.Pixels 2.0
+    Gap = Length.Px 2.0
   )
     .Children(
       MetroText.caption
@@ -61,17 +61,16 @@ let weightRow(weight: int) : Blob =
   Container(
     Key = $"typo-weight-{weight}",
     FlexDirection = FlexDirection.Column,
-    Gap = Length.Pixels 2.0
+    Gap = Length.Px 2.0
   )
     .Children(
       MetroText.caption $"Selawik — weight {weight}",
       Text(
         Content = Content.weightSentence,
         FontFamily = theme.FontFamily,
-        FontSize = Length.Pixels(spec.FontSize * theme.TextScaleFactor),
+        FontSize = Length.Px(spec.FontSize * theme.TextScaleFactor),
         FontWeight = float weight,
-        LetterSpacing =
-          Length.Pixels(spec.LetterSpacing * theme.TextScaleFactor),
+        LetterSpacing = Length.Px(spec.LetterSpacing * theme.TextScaleFactor),
         LineHeight = spec.LineHeight,
         Color = theme.Palette.Foreground
       )
@@ -83,7 +82,7 @@ let toneRow(name: string, tone: MetroTextTone) : Blob =
   Container(
     Key = $"typo-tone-{name.ToLowerInvariant()}",
     FlexDirection = FlexDirection.Column,
-    Gap = Length.Pixels 2.0
+    Gap = Length.Px 2.0
   )
     .Children(
       MetroText.caption $"Tone — {name}",
@@ -93,7 +92,7 @@ let toneRow(name: string, tone: MetroTextTone) : Blob =
 /// One titled section of the page: a subheader in the type ramp, then the
 /// content, separated by whitespace only.
 let section(title: string, content: Blob) : Blob =
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 12.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 12.0)
     .Children(MetroText.subheader title, content)
 
 /// The type page: the page title, the 10-role ramp, the Selawik weight
@@ -106,14 +105,9 @@ let view() : Blob =
       FlexGrow = 1.0,
       OverflowY = Overflow.Scroll,
       OverflowX = Overflow.Hidden,
-      Gap = Length.Pixels 14.0,
+      Gap = Length.Px 14.0,
       Padding =
-        Edges(
-          Length.Pixels 4.0,
-          Length.Pixels 12.0,
-          Length.Pixels 24.0,
-          Length.Pixels 0.0
-        )
+        Edges(Length.Px 4.0, Length.Px 12.0, Length.Px 24.0, Length.Px 0.0)
     )
 
   col.Add(MetroText.title "type")
@@ -122,7 +116,7 @@ let view() : Blob =
     col.Add(sampleRow(i, Content.samples[i]))
 
   let weightCol =
-    Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 14.0)
+    Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 14.0)
 
   for weight in Content.weights do
     weightCol.Add(weightRow weight)
@@ -130,7 +124,7 @@ let view() : Blob =
   col.Add(section("WEIGHTS", weightCol))
 
   let toneCol =
-    Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 14.0)
+    Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 14.0)
 
   for name, tone in Content.tones do
     toneCol.Add(toneRow(name, tone))

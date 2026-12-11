@@ -3,6 +3,7 @@ module FunGoo.Metro.Tests.CollectionsTests
 open System
 open Xunit
 open Goo
+open Goo.Embedding
 open FunGoo.Children
 open FunGoo.Metro
 open FunGoo.Metro.Tests.TestHost
@@ -105,3 +106,60 @@ let ``MetroGridView defaults select multiple selection and the default tile size
   Assert.Equal(MetroGridView.defaultTilePx, props.TileSize)
   Assert.True(props.Height = ValueNone)
   Assert.True(props.AccessibilityName = ValueNone)
+
+[<Fact>]
+let ``MetroGridViewCell tile click rebuilds its host``() =
+  use host = createHost(800, 600)
+  let mutable selected: string array = Array.empty
+
+  let cell =
+    MetroGridView.create(fun event ->
+      match event with
+      | MetroListEvent.SelectionChanged ids -> selected <- ids
+      | _ -> ())
+
+  let root =
+    CaptureCell.create(fun () ->
+      Cell.Mount(
+        {
+          MetroGridView.defaults tiles with
+              Height = ValueSome(Length.Px 300.0)
+        },
+        Func<_>(fun () -> cell),
+        "grid"
+      ))
+
+  let window = Window(Root = root)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 2)
+
+  // The tiles are realized items, so a real pointer click at the laid-out
+  // position of the second tile drives its click handler.
+  let clickAt(x: float, y: float) : unit =
+    window.PlatformInput.PointerPress(
+      1L,
+      PointerDevice.Mouse,
+      x,
+      y,
+      PointerButton.Primary,
+      KeyModifiers.None,
+      1.0f
+    )
+
+    window.PlatformInput.PointerRelease(
+      1L,
+      PointerDevice.Mouse,
+      x,
+      y,
+      PointerButton.Primary,
+      KeyModifiers.None,
+      1.0f
+    )
+
+  let buildsBefore = root.Builds
+  clickAt(188.0, 60.0)
+  pumpFrames(host, 2)
+
+  Assert.True([| "maps" |] = selected)
+  Assert.Equal(buildsBefore + 1, root.Builds)

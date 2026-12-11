@@ -4,7 +4,6 @@ open System
 open System.Globalization
 open Elmish
 open Goo
-open Goo.Widgets.Inputs
 open FunGoo.Children
 open FunGoo.Metro
 open FunGoo.Mvu
@@ -271,7 +270,7 @@ let actButtons(model: ActModel, dispatch: ActMsg -> unit) : Blob =
   Container(
     FlexDirection = FlexDirection.Row,
     FlexWrap = FlexWrap.Wrap,
-    Gap = Length.Pixels 12.0,
+    Gap = Length.Px 12.0,
     AlignItems = AlignItems.Center
   )
     .Children(
@@ -319,7 +318,7 @@ let actButtons(model: ActModel, dispatch: ActMsg -> unit) : Blob =
 
 /// The radio buttons of the density, below one caption.
 let actDensity(model: ActModel, dispatch: ActMsg -> unit) : Blob =
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 6.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 6.0)
     .Children(
       MetroText.caption "DENSITY",
       MetroRadioButton.build(
@@ -344,8 +343,8 @@ let actToggles(model: ActModel, dispatch: ActMsg -> unit) : Blob =
   Container(
     FlexDirection = FlexDirection.Row,
     FlexWrap = FlexWrap.Wrap,
-    Gap = Length.Pixels 32.0,
-    AlignItems = AlignItems.FlexStart
+    Gap = Length.Px 32.0,
+    AlignItems = AlignItems.Start
   )
     .Children(
       MetroToggleSwitch.build(
@@ -366,7 +365,7 @@ let actRing(model: ActModel) : Blob =
   Container(
     FlexDirection = FlexDirection.Row,
     AlignItems = AlignItems.Center,
-    Gap = Length.Pixels 16.0
+    Gap = Length.Px 16.0
   )
     .Children(
       Container()
@@ -378,7 +377,7 @@ let actRing(model: ActModel) : Blob =
 
 /// The tree of the act section.
 let actView(model: ActModel, dispatch: ActMsg -> unit) : Blob =
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 16.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 16.0)
     .Children(
       MetroText.subheader "act",
       actButtons(model, dispatch),
@@ -472,14 +471,14 @@ type EnterSectionCell
   /// The size combo box cell. The headless check gives events to it.
   abstract SizeCell: MetroComboBoxCell voption
 
-  /// The delegate of the size combo box events, for the headless check.
-  abstract SizeHandler: Action<MetroComboBoxEvent>
+  /// The handler of the size combo box events, for the headless check.
+  abstract SizeHandler: MetroComboBoxEvent -> unit
 
   /// The city auto-suggest box cell. The headless check gives events to it.
   abstract CityCell: MetroComboBoxCell voption
 
-  /// The delegate of the city box events, for the headless check.
-  abstract CityHandler: Action<MetroComboBoxEvent>
+  /// The handler of the city box events, for the headless check.
+  abstract CityHandler: MetroComboBoxEvent -> unit
 
   /// The number of builds, for the headless check.
   abstract Builds: int
@@ -561,7 +560,7 @@ let enterSizeProps(model: EnterModel) : MetroComboBoxProps = {
   MetroComboBox.defaults(Content.sizes, model.SizeSelected) with
       Placeholder = ValueSome "size"
       AccessibilityName = ValueSome "size"
-      Width = ValueSome(Length.Pixels 200.0)
+      Width = ValueSome(Length.Px 200.0)
 }
 
 /// The props of the city auto-suggest box for <paramref name="model"/>.
@@ -575,7 +574,7 @@ let enterCityProps(model: EnterModel) : MetroComboBoxProps = {
       SearchPlaceholder = ValueSome "city"
       EmptyText = ValueSome "No city matches"
       AccessibilityName = ValueSome "city"
-      Width = ValueSome(Length.Pixels 200.0)
+      Width = ValueSome(Length.Px 200.0)
 }
 
 /// One field of the display name and one field of the passcode.
@@ -583,7 +582,7 @@ let enterFields(model: EnterModel, dispatch: EnterMsg -> unit) : Blob =
   Container(
     FlexDirection = FlexDirection.Row,
     FlexWrap = FlexWrap.Wrap,
-    Gap = Length.Pixels 24.0
+    Gap = Length.Px 24.0
   )
     .Children(
       MetroTextBox.build(
@@ -591,7 +590,7 @@ let enterFields(model: EnterModel, dispatch: EnterMsg -> unit) : Blob =
         model.TextValue,
         label = "Display Name",
         placeholder = "Type here",
-        width = Length.Pixels 280.0,
+        width = Length.Px 280.0,
         onSubmit = (fun value -> dispatch(Submitted value))
       ),
       MetroTextBox.build(
@@ -600,7 +599,7 @@ let enterFields(model: EnterModel, dispatch: EnterMsg -> unit) : Blob =
         label = "Passcode",
         password = true,
         revealButton = true,
-        width = Length.Pixels 280.0
+        width = Length.Px 280.0
       )
     )
 
@@ -610,27 +609,29 @@ let enterNumberRating(env: EnterEnv, model: EnterModel) : Blob =
     FlexDirection = FlexDirection.Row,
     Width = Length.Percent 100.0,
     FlexShrink = 0.0,
-    AlignItems = AlignItems.FlexStart,
-    Gap = Length.Pixels 48.0
+    AlignItems = AlignItems.Start,
+    Gap = Length.Px 48.0
   )
     .Children(
-      env.NumberCell.Mount(
-        "enter-number",
+      Cell.Mount(
         {
           MetroNumberBox.defaults model.Quantity with
               Minimum = ValueSome 0.0
               Maximum = ValueSome 100.0
               Step = ValueSome 0.5
               Label = ValueSome "quantity"
-              Width = ValueSome(Length.Pixels 200.0)
-        }
+              Width = ValueSome(Length.Px 200.0)
+        },
+        factory = (fun () -> env.NumberCell),
+        key = "enter-number"
       ),
-      env.RatingCell.Mount(
-        "enter-rating",
+      Cell.Mount(
         {
           MetroRating.defaults model.Rating with
               AccessibilityName = ValueSome "rating"
-        }
+        },
+        factory = (fun () -> env.RatingCell),
+        key = "enter-rating"
       )
     )
 
@@ -640,12 +641,20 @@ let enterCombos(env: EnterEnv, model: EnterModel) : Blob =
     FlexDirection = FlexDirection.Row,
     Width = Length.Percent 100.0,
     FlexShrink = 0.0,
-    AlignItems = AlignItems.FlexStart,
-    Gap = Length.Pixels 48.0
+    AlignItems = AlignItems.Start,
+    Gap = Length.Px 48.0
   )
     .Children(
-      env.SizeCell.Mount("enter-combo", enterSizeProps model),
-      env.CityCell.Mount("enter-suggest", enterCityProps model)
+      Cell.Mount(
+        enterSizeProps model,
+        factory = (fun () -> env.SizeCell),
+        key = "enter-combo"
+      ),
+      Cell.Mount(
+        enterCityProps model,
+        factory = (fun () -> env.CityCell),
+        key = "enter-suggest"
+      )
     )
 
 /// The slider and the progress bars. The determinate bar reads the committed
@@ -653,19 +662,20 @@ let enterCombos(env: EnterEnv, model: EnterModel) : Blob =
 let enterSliderProgress(env: EnterEnv, model: EnterModel) : Blob =
   Container(
     FlexDirection = FlexDirection.Column,
-    Gap = Length.Pixels 12.0,
-    MaxWidth = Length.Pixels 420.0
+    Gap = Length.Px 12.0,
+    MaxWidth = Length.Px 420.0
   )
     .Children(
       Container()
         .Children(
-          env.SliderCell.Mount(
-            "enter-slider",
+          Cell.Mount(
             {
               MetroSlider.defaults(model.SliderValue, 0.0, 100.0) with
                   Label = ValueSome $"Completion ({int model.SliderValue}%%)"
                   Step = 5.0
-            }
+            },
+            factory = (fun () -> env.SliderCell),
+            key = "enter-slider"
           )
         ),
       MetroText.caption "DETERMINATE",
@@ -686,7 +696,7 @@ let enterSliderProgress(env: EnterEnv, model: EnterModel) : Blob =
 let enterView
   (env: EnterEnv, model: EnterModel, dispatch: EnterMsg -> unit)
   : Blob =
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 16.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 16.0)
     .Children(
       MetroText.subheader "enter",
       enterFields(model, dispatch),
@@ -712,17 +722,16 @@ let createEnterSection
   // The cell and the headless check give each event through the same
   // delegate.
   let sizeHandler =
-    Action<MetroComboBoxEvent> (function
-      | MetroComboBoxEvent.Selected id -> postMsg(SizeSelected id)
-      | _ -> ())
+    function
+    | MetroComboBoxEvent.Selected id -> postMsg(SizeSelected id)
+    | _ -> ()
 
-  let cityHandler =
-    Action<MetroComboBoxEvent>(fun event -> postMsg(CityEvent event))
+  let cityHandler = fun event -> postMsg(CityEvent event)
 
   let env: EnterEnv = {
     OnSliderCommit = onSliderCommit
-    SizeCell = MetroComboBox.create sizeHandler.Invoke
-    CityCell = MetroComboBox.create cityHandler.Invoke
+    SizeCell = MetroComboBox.create sizeHandler
+    CityCell = MetroComboBox.create cityHandler
     NumberCell =
       MetroNumberBox.create(fun value -> postMsg(QuantityChanged value))
     RatingCell = MetroRating.create(fun value -> postMsg(RatingChanged value))
@@ -753,9 +762,9 @@ let createEnterSection
       override _.LastAction = (current()).LastAction
 
       override _.SizeCell = ValueSome env.SizeCell
-      override _.SizeHandler = sizeHandler
+      override _.SizeHandler(event) = sizeHandler event
       override _.CityCell = ValueSome env.CityCell
-      override _.CityHandler = cityHandler
+      override _.CityHandler(event) = cityHandler event
 
       override _.Builds = builds
   }
@@ -822,14 +831,14 @@ type PickSectionCell
   /// The month calendar cell. The headless check gives events to it.
   abstract CalendarCell: MetroCalendarCell voption
 
-  /// The delegate of the calendar events, for the headless check.
-  abstract CalendarHandler: Action<MetroCalendarEvent>
+  /// The handler of the calendar events, for the headless check.
+  abstract CalendarHandler: MetroCalendarEvent -> unit
 
   /// The calendar date picker cell. The headless check gives events to it.
   abstract CalendarDatePickerCell: MetroCalendarDatePickerCell voption
 
-  /// The delegate of the calendar date picker events, for the headless check.
-  abstract CalendarDatePickerHandler: Action<MetroCalendarDatePickerEvent>
+  /// The handler of the calendar date picker events, for the headless check.
+  abstract CalendarDatePickerHandler: MetroCalendarDatePickerEvent -> unit
 
   /// The mounted inline date roller, for the headless check.
   abstract DateRoller: MetroDatePickerRollerCell voption
@@ -1054,7 +1063,7 @@ let pickCalendarProps(model: PickModel) : MetroCalendarProps = {
   MetroCalendar.defaults(ValueSome model.SelectedDate) with
       Month = ValueSome model.CalendarMonth
       Today = ValueSome(DateOnly(2026, 11, 24))
-      Width = ValueSome(Length.Pixels 288.0)
+      Width = ValueSome(Length.Px 288.0)
       AccessibilityName = ValueSome "Project schedule calendar"
 }
 
@@ -1119,7 +1128,7 @@ let pickLongListProps(model: PickModel) : MetroLongListInput = {
   MetroLongListSelector.defaults Content.contactGroups with
       SelectedIds = model.ContactSelected
       JumpOpen = model.JumpOpen
-      Height = ValueSome(Length.Pixels 340.0)
+      Height = ValueSome(Length.Px 340.0)
       AccessibilityName = ValueSome "Contacts"
 }
 
@@ -1133,7 +1142,7 @@ let pickInlineProps(model: PickModel) : MetroListPickerInput = {
 /// One titled group of the pick section: a title in the type ramp, then the
 /// content. Whitespace groups the section; no boxes surround the groups.
 let pickGroup(title: string, content: Blob) : Blob =
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 12.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 12.0)
     .Children(MetroText.caption title, content)
 
 /// The tree of the pick section. The calendar leads, then the rollers, the
@@ -1141,7 +1150,7 @@ let pickGroup(title: string, content: Blob) : Blob =
 let pickView
   (factories: PickFactories, model: PickModel, postMsg: PickMsg -> unit)
   : Blob =
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 20.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 20.0)
     .Children(
       MetroText.subheader "pick",
       pickGroup(
@@ -1149,46 +1158,43 @@ let pickView
         Container(
           FlexDirection = FlexDirection.Row,
           FlexWrap = FlexWrap.Wrap,
-          Gap = Length.Pixels 24.0,
-          AlignItems = AlignItems.FlexStart
+          Gap = Length.Px 24.0,
+          AlignItems = AlignItems.Start
         )
           .Children(
             Cell.Mount(
-              "pick-calendar",
               pickCalendarProps model,
-              factories.Calendar
+              factory = factories.Calendar,
+              key = "pick-calendar"
             ),
             Container(
               FlexDirection = FlexDirection.Column,
-              Gap = Length.Pixels 6.0,
-              MaxWidth = Length.Pixels 288.0
+              Gap = Length.Px 6.0,
+              MaxWidth = Length.Px 288.0
             )
               .Children(
                 MetroText.caption "CALENDAR DATE PICKER",
                 Cell.Mount(
-                  "pick-calendar-date-picker",
                   pickDropdownProps model,
-                  factories.CalendarDatePicker
+                  factory = factories.CalendarDatePicker,
+                  key = "pick-calendar-date-picker"
                 )
               )
           )
       ),
       pickGroup(
         "LOOPING ROLLERS",
-        Container(
-          FlexDirection = FlexDirection.Column,
-          Gap = Length.Pixels 18.0
-        )
+        Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 18.0)
           .Children(
             Cell.Mount(
-              "pick-date-roller",
               pickDateRollerInput model,
-              factories.DateRoller
+              factory = factories.DateRoller,
+              key = "pick-date-roller"
             ),
             Cell.Mount(
-              "pick-time-roller",
               pickTimeRollerInput model,
-              factories.TimeRoller
+              factory = factories.TimeRoller,
+              key = "pick-time-roller"
             ),
             MetroToggleSwitch.build(
               (fun enabled -> postMsg(ClockFormatChanged enabled)),
@@ -1201,34 +1207,28 @@ let pickView
       ),
       pickGroup(
         "POPUP PICKERS",
-        Container(
-          FlexDirection = FlexDirection.Column,
-          Gap = Length.Pixels 14.0
-        )
+        Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 14.0)
           .Children(
             Cell.Mount(
-              "pick-date-picker",
               pickDatePickerInput model,
-              factories.DatePicker
+              factory = factories.DatePicker,
+              key = "pick-date-picker"
             ),
             Cell.Mount(
-              "pick-time-picker",
               pickTimePickerInput model,
-              factories.TimePicker
+              factory = factories.TimePicker,
+              key = "pick-time-picker"
             )
           )
       ),
       pickGroup(
         "LIST PICKERS",
-        Container(
-          FlexDirection = FlexDirection.Column,
-          Gap = Length.Pixels 14.0
-        )
+        Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 14.0)
           .Children(
             Cell.Mount(
-              "pick-picker-inline",
               pickInlineProps model,
-              factories.InlinePicker
+              factory = factories.InlinePicker,
+              key = "pick-picker-inline"
             ),
             MetroListPicker.mount(
               "pick-picker-overlay",
@@ -1244,9 +1244,9 @@ let pickView
       pickGroup(
         "LONG LIST SELECTOR",
         Cell.Mount(
-          "pick-long-list",
           pickLongListProps model,
-          factories.LongList
+          factory = factories.LongList,
+          key = "pick-long-list"
         )
       ),
       MetroText.caption model.LastAction
@@ -1261,12 +1261,9 @@ let createPickSection(post: (unit -> unit) -> bool) : PickSectionCell =
 
   // The cell and the headless check give each event through the same
   // delegate.
-  let calendarHandler =
-    Action<MetroCalendarEvent>(fun event -> postMsg(CalendarEvent event))
+  let calendarHandler = fun event -> postMsg(CalendarEvent event)
 
-  let dropdownHandler =
-    Action<MetroCalendarDatePickerEvent>(fun event ->
-      postMsg(DropdownEvent event))
+  let dropdownHandler = fun event -> postMsg(DropdownEvent event)
 
   let mutable dateRollerRef: MetroDatePickerRollerCell voption = ValueNone
   let mutable timeRollerRef: MetroTimePickerRollerCell voption = ValueNone
@@ -1328,12 +1325,12 @@ let createPickSection(post: (unit -> unit) -> bool) : PickSectionCell =
         cell
     Calendar =
       fun () ->
-        let cell = MetroCalendar.create calendarHandler.Invoke
+        let cell = MetroCalendar.create calendarHandler
         calendarRef <- ValueSome cell
         cell
     CalendarDatePicker =
       fun () ->
-        let cell = MetroCalendarDatePicker.create dropdownHandler.Invoke
+        let cell = MetroCalendarDatePicker.create dropdownHandler
         dropdownRef <- ValueSome cell
         cell
   }
@@ -1357,9 +1354,9 @@ let createPickSection(post: (unit -> unit) -> bool) : PickSectionCell =
       override _.LastAction = (current()).LastAction
 
       override _.CalendarCell = calendarRef
-      override _.CalendarHandler = calendarHandler
+      override _.CalendarHandler(event) = calendarHandler event
       override _.CalendarDatePickerCell = dropdownRef
-      override _.CalendarDatePickerHandler = dropdownHandler
+      override _.CalendarDatePickerHandler(event) = dropdownHandler event
 
       override _.DateRoller = dateRollerRef
       override _.TimeRoller = timeRollerRef
@@ -1384,8 +1381,11 @@ type InputPageCells = {
 /// One section of the input page: a title in the type ramp, then the mounted
 /// section cell. Whitespace groups the sections; no boxes surround them.
 let section(title: string, key: string, factory: unit -> Cell) : Blob =
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 12.0)
-    .Children(MetroText.subheader title, Cell.Mount<Cell>(key, factory))
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 12.0)
+    .Children(
+      MetroText.subheader title,
+      Cell.Mount<Cell>(factory = factory, key = key)
+    )
 
 /// The input page: the page title in the largest ramp role, then the three
 /// sections. Each section is its own `MvuCell`, so a model change re-renders
@@ -1398,14 +1398,9 @@ let create(cells: InputPageCells) : Cell = {
         FlexGrow = 1.0,
         OverflowY = Overflow.Scroll,
         OverflowX = Overflow.Hidden,
-        Gap = Length.Pixels 24.0,
+        Gap = Length.Px 24.0,
         Padding =
-          Edges(
-            Length.Pixels 4.0,
-            Length.Pixels 12.0,
-            Length.Pixels 24.0,
-            Length.Pixels 0.0
-          )
+          Edges(Length.Px 4.0, Length.Px 12.0, Length.Px 24.0, Length.Px 0.0)
       )
         .Children(
           MetroText.title "input",

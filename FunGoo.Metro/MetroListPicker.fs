@@ -2,7 +2,6 @@ namespace FunGoo.Metro
 
 open System
 open Goo
-open Goo.Widgets.Data
 open FunGoo.Children
 open FunGoo.Setters
 
@@ -403,15 +402,15 @@ module ListPickerInternals =
     // The Overlay mode serves long lists, so its options render through a
     // virtual list. One option row is exactly 40 px tall.
     let list =
-      (VirtualLists.Rows<OverlayOptionRow>(
-        rows.Rows,
-        overlayRowPx,
-        rows.Key,
-        rows.Builder,
-        false,
-        Nullable(),
-        null
-      ))
+      MetroVirtual
+        .element(
+          {
+            Items = rows.Rows
+            RowHeight = overlayRowPx
+            KeyOf = rows.Key
+            Build = rows.Builder
+          }
+        )
         .Width(Length.Percent 100.0)
         .Height(Length.Px(min 360.0 (float rows.Rows.Length * overlayRowPx)))
         .FlexShrink(1.0)
@@ -908,9 +907,16 @@ module MetroListPicker =
     let mutable self: MetroListPickerCell voption = ValueNone
     let onEventAction = onEvent
 
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback<MetroListPickerEvent> voption = ValueNone
+
     let raise =
       (fun event ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, event)))
+        match hostCallback with
+        | ValueSome callback -> callback.Invoke(event)
+        | ValueNone ->
+          self
+          |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, event)))
 
     let pickItem(id: string) =
       raise(MetroListPickerEvent.Selected id)
@@ -938,6 +944,10 @@ module MetroListPicker =
         override _.Handle(event) = handle(context, event)
 
         override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <-
+              ValueSome(Callback<MetroListPickerEvent>(onEventAction))
+
           let input = this.Props
           inputChanged(context, input, reducedMotionOf this.Host)
 

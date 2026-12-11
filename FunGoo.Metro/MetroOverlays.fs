@@ -55,8 +55,8 @@ type MetroSettingsFlyoutCell() =
 
   abstract View: Blob
 
-  // Gives a dismiss request of the host to the host cell, as a Goo.Widgets
-  // control does. The owner rule then rebuilds the host cell.
+  // Gives a dismiss request of the host to the host cell. The owner rule
+  // then rebuilds the host cell.
   member this.Raise(callback: unit -> unit) = callback()
 
   member this.AnimateFloat(initial: float) : Anim<float> =
@@ -106,8 +106,8 @@ type MetroContentDialogCell() =
 
   abstract Handle: action: MetroContentDialogAction -> unit
 
-  // Gives a dialog action of the host to the host cell, as a Goo.Widgets
-  // control does. The owner rule then rebuilds the host cell.
+  // Gives a dialog action of the host to the host cell. The owner rule
+  // then rebuilds the host cell.
   member this.Raise
     (
       callback: MetroContentDialogAction -> unit,

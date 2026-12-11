@@ -122,8 +122,7 @@ let openTile(cb: HubCallbacks, tile: string) : unit = cb.TileOpened tile
 let openMailTile(cb: HubCallbacks) : unit = cb.MailOpened()
 
 /// Notifies the shell that the live tile was tapped. The live tile gives
-/// each click to the Hub cell through `InvokeInputCallback`, so the owner
-/// rule rebuilds the Hub cell.
+/// each click to the Hub cell, so the owner rule rebuilds the Hub cell.
 let tapLiveTile(cb: HubCallbacks) : unit = cb.TileOpened "live"
 
 /// Notifies the shell that the cycle tile was tapped.
@@ -221,7 +220,7 @@ let startTiles(data: HubData, cb: HubCallbacks) : Blob =
 /// The status section of the hub: the last action, the slider value as a
 /// progress bar, and two buttons.
 let statusSection(data: HubData, cb: HubCallbacks) : Blob =
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 16.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 16.0)
     .Children(
       MetroText.subtitle "Glance and go",
       MetroText.secondary
@@ -233,7 +232,7 @@ let statusSection(data: HubData, cb: HubCallbacks) : Blob =
         ),
       Container(
         FlexDirection = FlexDirection.Row,
-        Gap = Length.Pixels 12.0,
+        Gap = Length.Px 12.0,
         AlignItems = AlignItems.Center
       )
         .Children(
@@ -250,7 +249,7 @@ let statusSection(data: HubData, cb: HubCallbacks) : Blob =
 
 /// The principles section of the hub: two short texts.
 let principlesSection() : Blob =
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 12.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 12.0)
     .Children(
       MetroText.subtitle "Fierce reduction",
       MetroText.body(
@@ -285,7 +284,7 @@ let createHub(getData: unit -> HubData, cb: HubCallbacks) : MetroHubCell =
 /// The shell keeps that cell for a rebuild of its sections.
 let mountHub(hubFactory: unit -> MetroHubCell) : Blob =
   Cell.Mount(
-    "gallery-hub",
     MetroHub.defaults("metro gallery", hubSections),
-    hubFactory
+    factory = hubFactory,
+    key = "gallery-hub"
   )

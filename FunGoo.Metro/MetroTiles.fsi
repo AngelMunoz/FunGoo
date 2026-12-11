@@ -185,9 +185,9 @@ type MetroLiveTileCell =
   /// The number of builds of this live tile cell.
   abstract Builds: int
 
-  /// Gives one click of this cell to the host cell, as a Goo.Widgets control
-  /// does. The owner rule then rebuilds the host cell, so a host does not
-  /// call <c>Rebuild</c> on itself in the click callback.
+  /// Gives one click of this cell to the host cell. The owner rule then
+  /// rebuilds the host cell, so a host does not call <c>Rebuild</c> on
+  /// itself in the click callback.
   member Raise: callback: (unit -> unit) -> unit
 
 /// Helpers for the <see cref="MetroLiveTileCell"/>.
@@ -273,9 +273,9 @@ type MetroCycleTileCell =
   /// The number of builds of this cycle tile cell.
   abstract Builds: int
 
-  /// Gives one click of this cell to the host cell, as a Goo.Widgets control
-  /// does. The owner rule then rebuilds the host cell, so a host does not
-  /// call <c>Rebuild</c> on itself in the click callback.
+  /// Gives one click of this cell to the host cell. The owner rule then
+  /// rebuilds the host cell, so a host does not call <c>Rebuild</c> on
+  /// itself in the click callback.
   member Raise: callback: (unit -> unit) -> unit
 
 /// Helpers for the <see cref="MetroCycleTileCell"/>.
@@ -357,9 +357,9 @@ type MetroFlipTileCell =
   /// The number of builds of this flip tile cell.
   abstract Builds: int
 
-  /// Gives one click of this cell to the host cell, as a Goo.Widgets control
-  /// does. The owner rule then rebuilds the host cell, so a host does not
-  /// call <c>Rebuild</c> on itself in the click callback.
+  /// Gives one click of this cell to the host cell. The owner rule then
+  /// rebuilds the host cell, so a host does not call <c>Rebuild</c> on
+  /// itself in the click callback.
   member Raise: callback: (unit -> unit) -> unit
 
 /// Helpers for the <see cref="MetroFlipTileCell"/>.

@@ -126,11 +126,20 @@ module MetroPanorama =
   let wheelPan(state: PanoramaState, e: WheelEvent) : unit =
     let rangeX = state.ScrollHandle.ScrollRange.X
 
-    if rangeX > 0.0 && abs e.Delta.Y > abs e.Delta.X then
+    if
+      rangeX > 0.0
+      && not(e.Modifiers.HasFlag KeyModifiers.Shift)
+      && abs e.Delta.Y > abs e.Delta.X
+    then
       let curX = state.ScrollHandle.ScrollOffset.X
       let nextX = Math.Clamp(curX - e.Delta.Y * 48.0, 0.0, rangeX)
-      state.ScrollHandle.JumpTo(x = Nullable nextX) |> ignore
-      e.PreventDefault()
+
+      // At either end the offset cannot move, so the wheel keeps scrolling
+      // the parent. `PreventDefault` blocks the default scroll of the whole
+      // hit chain.
+      if nextX <> curX then
+        state.ScrollHandle.JumpTo(x = Nullable nextX) |> ignore
+        e.PreventDefault()
 
   let buildTree(ctx: PanoramaContext, input: MetroPanoramaInput) : Blob =
     let state = ctx.State

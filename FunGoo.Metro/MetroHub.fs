@@ -56,6 +56,8 @@ type MetroHubCell() =
 
   abstract ScrollHandle: ElementHandle
 
+  member this.RebuildCell() = this.Rebuild()
+
   member this.AnimatePoint(initial: Point) : Anim<Point> =
     this.Animate(initial, (ignore), HubConverters.pointConverter)
 
@@ -88,6 +90,7 @@ module MetroHub =
     RenderSection: string -> Blob
     /// One delegate for the life of the cell. The handle subscribes to it.
     OnMetricsChanged: ElementMetrics -> unit
+    OnWheel: WheelEvent -> unit
   }
 
   let initialState() : HubState = {
@@ -106,6 +109,26 @@ module MetroHub =
     || (state.AttachedHost
         |> ValueOption.map(fun w -> Metro.readWindow(w).ReducedMotion)
         |> ValueOption.defaultValue state.LastReducedMotion)
+
+  /// Pans the section strip sideways on a plain vertical wheel when the
+  /// viewport overflows only horizontally. When sections overflow vertically,
+  /// the default wheel scroll moves vertically (and Shift+wheel pans
+  /// horizontally).
+  let wheelPan(state: HubState, e: WheelEvent) : unit =
+    let range = state.ScrollHandle.ScrollRange
+
+    if
+      range.Y <= 0.0
+      && range.X > 0.0
+      && not(e.Modifiers.HasFlag KeyModifiers.Shift)
+      && abs e.Delta.Y > abs e.Delta.X
+    then
+      let curX = state.ScrollHandle.ScrollOffset.X
+      let nextX = Math.Clamp(curX - e.Delta.Y * 48.0, 0.0, range.X)
+
+      if nextX <> curX then
+        state.ScrollHandle.JumpTo(x = Nullable nextX) |> ignore
+        e.PreventDefault()
 
   /// Moves the header against the scroll offset. The animation is
   /// paint-bound, thus the scroll causes no cell rebuild.
@@ -167,12 +190,14 @@ module MetroHub =
       Container(
         FlexDirection = FlexDirection.Row,
         FlexWrap = FlexWrap.NoWrap,
-        AlignItems = AlignItems.Stretch,
+        AlignItems = AlignItems.Start,
         FlexGrow = 1.0,
+        MinHeight = Length.Px 0.0,
         Width = Length.Percent 100.0,
         Gap = Length.Px sectionGap,
         OverflowX = Overflow.Scroll,
-        OverflowY = Overflow.Hidden,
+        OverflowY = Overflow.Scroll,
+        OnWheel = ctx.OnWheel,
         Padding =
           Edges(Length.Px 0.0, Length.Px 0.0, Length.Px 8.0, Length.Px 0.0),
         PaddingEnd = Length.Px 48.0
@@ -200,6 +225,7 @@ module MetroHub =
     Container(
       FlexDirection = FlexDirection.Column,
       FlexGrow = 1.0,
+      MinHeight = Length.Px 0.0,
       Width = Length.Percent 100.0,
       Overflow = Overflow.Hidden,
       Accessibility =
@@ -247,6 +273,7 @@ module MetroHub =
       State = state
       RenderSection = renderSection
       OnMetricsChanged = onMetricsChanged
+      OnWheel = (fun e -> wheelPan(state, e))
     }
 
     let cell = {

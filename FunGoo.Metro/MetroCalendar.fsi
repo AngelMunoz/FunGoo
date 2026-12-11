@@ -2,14 +2,13 @@ namespace FunGoo.Metro
 
 open System
 open Goo
-open Goo.Widgets.Inputs
 
 /// Data-only properties for mounting a Metro month-grid calendar.
 [<Struct; NoComparison>]
 type MetroCalendarProps = {
   /// Currently selected date (or <c>ValueNone</c> when unselected).
   Value: DateOnly voption
-  /// Controlled visible month (or <c>ValueNone</c> to let the widget manage
+  /// Controlled visible month (or <c>ValueNone</c> to let the calendar manage
   /// month navigation internally).
   Month: DateOnly voption
   /// Optional earliest selectable date (inclusive).
@@ -31,6 +30,33 @@ type MetroCalendarProps = {
   AccessibilityName: string voption
 }
 
+/// Mapped calendar input. <c>ValueNone</c> fields of
+/// <see cref="MetroCalendarProps"/> map to <c>Nullable</c> with no value,
+/// except <c>DayHeight</c>, which always carries the resolved day height.
+[<Struct; NoComparison>]
+type MetroCalendarInput = {
+  /// Currently selected date, when set.
+  Value: Nullable<DateOnly>
+  /// Controlled visible month, when set.
+  Month: Nullable<DateOnly>
+  /// Earliest selectable date, when set.
+  Minimum: Nullable<DateOnly>
+  /// Latest selectable date, when set.
+  Maximum: Nullable<DateOnly>
+  /// Today override, when set.
+  Today: Nullable<DateOnly>
+  /// First day of the week column, when set.
+  FirstDayOfWeek: Nullable<DayOfWeek>
+  /// Explicit calendar width, when set.
+  Width: Nullable<Length>
+  /// Resolved day cell height in logical pixels.
+  DayHeight: Nullable<float>
+  /// Disables date selection and month navigation.
+  Disabled: bool
+  /// Accessible name. Null when the props give none.
+  AccessibilityName: string
+}
+
 /// User interaction emitted by a calendar.
 [<Struct; NoComparison>]
 type MetroCalendarEvent =
@@ -46,17 +72,20 @@ type MetroCalendarEvent =
 type MetroCalendarCell =
   inherit Cell<MetroCalendarProps>
 
-  /// The tree of the current input: the mounted
-  /// <see cref="Goo.Widgets.Inputs.Calendar"/>. Read it only inside a build,
+  /// The tree of the current input: the month grid of core
+  /// <see cref="Goo.Button"/> day cells. Read it only inside a build,
   /// where
   /// the Metro theme is readable.
   abstract View: Blob
 
-  /// Gives one event to the host cell, as a Goo.Widgets control does. The
+  /// Gives one event to the host cell. The
   /// owner rule then rebuilds the host cell, so a host does not call
   /// <c>Rebuild</c> on itself in the event callback.
   member Raise:
     callback: (MetroCalendarEvent -> unit) * value: MetroCalendarEvent -> unit
+
+  /// Runs one rebuild of this cell.
+  member RebuildCell: unit -> unit
 
 /// Pure mappers and the cell constructor for Metro calendars.
 [<RequireQualifiedAccess>]
@@ -69,15 +98,15 @@ module MetroCalendar =
   /// <paramref name="value"/>.
   val defaults: value: DateOnly voption -> MetroCalendarProps
 
-  /// Purely maps <paramref name="props"/> to <see cref="CalendarInput"/> data
-  /// fields without callbacks.
-  val toData: props: MetroCalendarProps -> CalendarInput
+  /// Purely maps <paramref name="props"/> to <see cref="MetroCalendarInput"/>
+  /// data fields.
+  val toData: props: MetroCalendarProps -> MetroCalendarInput
 
   /// Creates a <see cref="MetroCalendarCell"/> that raises its events to
-  /// <paramref name="onEvent"/>. The cell gives each event to the host cell
-  /// through <c>InvokeInputCallback</c>, so the owner rule rebuilds the host
+  /// <paramref name="onEvent"/>. The cell gives each event to the host cell,
+  /// so the owner rule rebuilds the host
   /// cell. A host that keeps the cell mounts it with the Goo call
-  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  /// <c>Cell.Mount(props, fun () -> cell)</c>.
   val create: onEvent: (MetroCalendarEvent -> unit) -> MetroCalendarCell
 
 /// Static builder for a calendar. <c>mount</c> makes the
@@ -113,7 +142,7 @@ type MetroCalendar =
 type MetroCalendarDatePickerProps = {
   /// Currently selected date (or <c>ValueNone</c> when empty).
   Value: DateOnly voption
-  /// Controlled popup open state (or <c>ValueNone</c> to let the widget own
+  /// Controlled popup open state (or <c>ValueNone</c> to let the picker own
   /// opening and closing).
   Open: bool voption
   /// Permits clearing the text input to <c>ValueNone</c> when <c>true</c>.
@@ -143,6 +172,39 @@ type MetroCalendarDatePickerProps = {
   AccessibilityName: string voption
 }
 
+/// Mapped date picker input. <c>ValueNone</c> fields of
+/// <see cref="MetroCalendarDatePickerProps"/> map to <c>Nullable</c> with no
+/// value, except <c>PopupWidth</c>, which always carries the resolved width.
+[<Struct; NoComparison>]
+type MetroCalendarDatePickerInput = {
+  /// Currently selected date, when set.
+  Value: Nullable<DateOnly>
+  /// Controlled popup open state, when set.
+  Open: Nullable<bool>
+  /// Permits clearing the text input to an empty value.
+  AllowEmpty: Nullable<bool>
+  /// Earliest selectable date, when set.
+  Minimum: Nullable<DateOnly>
+  /// Latest selectable date, when set.
+  Maximum: Nullable<DateOnly>
+  /// Today override, when set.
+  Today: Nullable<DateOnly>
+  /// First day of the week column, when set.
+  FirstDayOfWeek: Nullable<DayOfWeek>
+  /// Placeholder text. Null when the props give none.
+  Placeholder: string
+  /// Explicit field width, when set.
+  Width: Nullable<Length>
+  /// Resolved popup calendar width in logical pixels.
+  PopupWidth: Nullable<float>
+  /// Disables text entry and popup opening.
+  Disabled: bool
+  /// Blocks edits and popup opening.
+  ReadOnly: bool
+  /// Accessible name. Null when the props give none.
+  AccessibilityName: string
+}
+
 /// User interaction emitted by a calendar date picker.
 [<Struct; NoComparison>]
 type MetroCalendarDatePickerEvent =
@@ -160,19 +222,22 @@ type MetroCalendarDatePickerEvent =
 type MetroCalendarDatePickerCell =
   inherit Cell<MetroCalendarDatePickerProps>
 
-  /// The tree of the current input: the mounted
-  /// <see cref="Goo.Widgets.Inputs.DatePicker"/>. Read it only inside a build,
+  /// The tree of the current input: the text field and, when open, the
+  /// popup with the nested metro calendar. Read it only inside a build,
   /// where
   /// the Metro theme is readable.
   abstract View: Blob
 
-  /// Gives one event to the host cell, as a Goo.Widgets control does. The
+  /// Gives one event to the host cell. The
   /// owner rule then rebuilds the host cell, so a host does not call
   /// <c>Rebuild</c> on itself in the event callback.
   member Raise:
     callback: (MetroCalendarDatePickerEvent -> unit) *
     value: MetroCalendarDatePickerEvent ->
       unit
+
+  /// Runs one rebuild of this cell.
+  member RebuildCell: unit -> unit
 
 /// Pure mappers and the cell constructor for Metro calendar date pickers.
 [<RequireQualifiedAccess>]
@@ -185,17 +250,17 @@ module MetroCalendarDatePicker =
   /// <paramref name="value"/>.
   val defaults: value: DateOnly voption -> MetroCalendarDatePickerProps
 
-  /// Purely maps <paramref name="props"/> to <see cref="DatePickerInput"/>
-  /// data
-  /// fields without callbacks.
-  val toData: props: MetroCalendarDatePickerProps -> DatePickerInput
+  /// Purely maps <paramref name="props"/> to
+  /// <see cref="MetroCalendarDatePickerInput"/> data fields.
+  val toData:
+    props: MetroCalendarDatePickerProps -> MetroCalendarDatePickerInput
 
   /// Creates a <see cref="MetroCalendarDatePickerCell"/> that raises its
   /// events to <paramref name="onEvent"/>. The cell gives each event to the
-  /// host cell
-  /// through <c>InvokeInputCallback</c>, so the owner rule rebuilds the host
+  /// host cell,
+  /// so the owner rule rebuilds the host
   /// cell. A host that keeps the cell mounts it with the Goo call
-  /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
+  /// <c>Cell.Mount(props, fun () -> cell)</c>.
   val create:
     onEvent: (MetroCalendarDatePickerEvent -> unit) ->
       MetroCalendarDatePickerCell

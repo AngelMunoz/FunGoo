@@ -1,8 +1,6 @@
 namespace FunGoo.Metro
 
-open System
 open Goo
-open Goo.Widgets.Inputs
 
 /// One option of a Metro combo box.
 [<Struct; NoComparison>]
@@ -36,7 +34,8 @@ type MetroComboBoxProps = {
   EmptyText: string voption
   /// Rejects interaction.
   Disabled: bool
-  /// Width of the trigger. <c>ValueNone</c> uses the widget default.
+  /// Width of the trigger. <c>ValueNone</c> uses the default width of
+  /// 280 logical pixels.
   Width: Length voption
   /// Optional accessible name.
   AccessibilityName: string voption
@@ -53,10 +52,11 @@ type MetroComboBoxEvent =
   | OpenChanged of isOpen: bool
 
 /// Stateful Metro combo box cell. `MetroComboBox.create` makes the cell. The
-/// cell keeps the mapped options and the callback delegates. The host owns the
-/// selection and the query: update the properties after each event and
-/// rebuild the owner cell. The events do not name the control, so two
-/// controls that share one cell send their events to one handler.
+/// cell keeps the open state, the active option, and the element handles.
+/// The host owns the selection and the query: update the properties after
+/// each event and rebuild the owner cell. The events do not name the
+/// control, so two controls that share one cell send their events to one
+/// handler.
 [<AbstractClass>]
 type MetroComboBoxCell =
   inherit Cell<MetroComboBoxProps>
@@ -65,11 +65,14 @@ type MetroComboBoxCell =
   /// Metro theme is readable.
   abstract View: Blob
 
-  /// Gives one combo box event of this cell to the host cell, as a Goo.Widgets
-  /// control does. The owner rule then rebuilds the host cell, so a host
-  /// does not call <c>Rebuild</c> on itself in the event callback.
+  /// Gives one combo box event of this cell to the host cell. The owner
+  /// rule then rebuilds the host cell, so a host does not call
+  /// <c>Rebuild</c> on itself in the event callback.
   member Raise:
     callback: (MetroComboBoxEvent -> unit) * value: MetroComboBoxEvent -> unit
+
+  /// Runs one rebuild of this cell.
+  member RebuildCell: unit -> unit
 
 [<RequireQualifiedAccess>]
 module MetroComboBox =
@@ -86,13 +89,10 @@ module MetroComboBox =
   val autoSuggest:
     options: MetroComboOption array * query: string -> MetroComboBoxProps
 
-  /// Maps <paramref name="props"/> to the widget data, without callbacks.
-  val toData: props: MetroComboBoxProps -> ComboBoxInput
-
   /// Creates a <see cref="MetroComboBoxCell"/> that raises
-  /// <paramref name="onEvent"/>. One cell gives every input the same callback
-  /// instances. The cell reads its properties at each mount and at each build.
-  /// A host that keeps the cell mounts it with the Goo call
+  /// <paramref name="onEvent"/>. The cell keeps the open state and the
+  /// active option between builds. The cell reads its properties at each
+  /// build. A host that keeps the cell mounts it with the Goo call
   /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
   val create: onEvent: (MetroComboBoxEvent -> unit) -> MetroComboBoxCell
 

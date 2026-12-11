@@ -2,7 +2,6 @@ namespace FunGoo.Metro
 
 open System
 open Goo
-open Goo.Widgets.Navigation
 
 /// Data-only description of one tab in a <see cref="MetroTabView"/>.
 [<Struct; NoComparison>]
@@ -51,8 +50,8 @@ type MetroTabViewCell =
   /// Metro theme is readable.
   abstract View: Blob
 
-  /// Gives one tab view event of this cell to the host cell, as a Goo.Widgets
-  /// control does. The owner rule then rebuilds the host cell, so a host
+  /// Gives one tab view event of this cell to the host cell. The owner rule
+  /// then rebuilds the host cell, so a host
   /// does not call <c>Rebuild</c> on itself in the event callback.
   member Raise:
     callback: (MetroTabViewEvent -> unit) * value: MetroTabViewEvent -> unit

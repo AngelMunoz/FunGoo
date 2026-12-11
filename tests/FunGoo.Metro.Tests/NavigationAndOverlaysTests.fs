@@ -308,6 +308,222 @@ let ``MetroHub scrolls through its handle without section rebuilds``() =
   Assert.Equal(callsBeforeScroll, renderCalls)
 
 [<Fact>]
+let ``MetroHub pans its sections on a vertical wheel``() =
+  let sections = [|
+    {
+      Id = "start"
+      Header = "start"
+      Width = 360.0
+    }
+    {
+      Id = "recent"
+      Header = "recent"
+      Width = 360.0
+    }
+    {
+      Id = "tools"
+      Header = "tools"
+      Width = 360.0
+    }
+  |]
+
+  let hubCell = MetroHub.create(fun id -> MetroText.body $"Section {id}")
+
+  use host = createHost(600, 480)
+
+  let rootCell =
+    CaptureCell.create(fun () ->
+      Cell.Mount(
+        MetroHub.defaults("workspace", sections),
+        Func<_>(fun () -> hubCell),
+        "hub"
+      ))
+
+  let window = Window(Root = rootCell)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 2)
+
+  Assert.True(hubCell.ScrollHandle.ScrollRange.X > 0.0)
+  Assert.Equal(0.0, hubCell.ScrollHandle.ScrollOffset.X, 3)
+
+  // One wheel step over the hub pans the section strip sideways.
+  window.PlatformInput.PointerWheel(300.0, 240.0, 0.0, -2.0, KeyModifiers.None)
+
+  pumpFrames(host, 2)
+
+  Assert.True(
+    hubCell.ScrollHandle.ScrollOffset.X > 0.0,
+    $"Expected the wheel to pan the hub, got {hubCell.ScrollHandle.ScrollOffset.X}."
+  )
+
+[<Fact>]
+let ``MetroPivot bounds its content height so a scrollable tab page scrolls vertically``
+  ()
+  =
+  let pageHandle = ElementHandle()
+
+  let pivotItems = [|
+    { Id = "type"; Header = "type" }
+    { Id = "other"; Header = "other" }
+  |]
+
+  let mutable activeTab = "type"
+
+  let pivotCell =
+    MetroPivot.create(
+      (fun id -> activeTab <- id),
+      fun _ ->
+        let col =
+          Container(
+            Handle = pageHandle,
+            FlexDirection = FlexDirection.Column,
+            FlexGrow = 1.0,
+            OverflowY = Overflow.Scroll,
+            OverflowX = Overflow.Hidden,
+            Gap = Length.Px 14.0
+          )
+
+        for _ = 1 to 40 do
+          col.Add(Container(Height = Length.Px 40.0, FlexShrink = 0.0))
+
+        col :> Blob
+    )
+
+  use host = createHost(1200, 800)
+
+  let rootCell =
+    CaptureCell.create(fun () ->
+      let workspace =
+        Container(
+          FlexDirection = FlexDirection.Column,
+          FlexGrow = 1.0,
+          Width = Length.Percent 100.0,
+          Padding =
+            Edges(
+              Length.Px 24.0,
+              Length.Px 32.0,
+              Length.Px 12.0,
+              Length.Px 32.0
+            ),
+          Overflow = Overflow.Hidden
+        )
+          .Children(
+            Cell.Mount(
+              {
+                MetroPivot.defaults(pivotItems, activeTab) with
+                    Title = ValueSome "FUNGOO METRO"
+              },
+              Func<_>(fun () -> pivotCell),
+              "gallery-pivot"
+            )
+          )
+
+      let bar = Container(FlexShrink = 0.0, Height = Length.Px 64.0)
+
+      Container(
+        FlexDirection = FlexDirection.Column,
+        Width = Length.Percent 100.0,
+        Height = Length.Percent 100.0,
+        Overflow = Overflow.Hidden
+      )
+        .Children(workspace, bar))
+
+  let window = Window(Root = rootCell)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 3)
+
+  Assert.True(
+    pageHandle.BorderBox.Height > 0.0 && pageHandle.BorderBox.Height < 700.0,
+    $"Expected bounded page height inside Pivot, got {pageHandle.BorderBox.Height}."
+  )
+
+  Assert.True(
+    pageHandle.ScrollRange.Y > 500.0,
+    $"Expected positive vertical scroll range, got {pageHandle.ScrollRange.Y}."
+  )
+
+  Assert.True(pageHandle.JumpTo(y = Nullable 120.0))
+  pumpFrames(host, 2)
+  Assert.Equal(120.0, pageHandle.ScrollOffset.Y, 3)
+
+[<Fact>]
+let ``MetroHub scrolls vertically when a section exceeds the viewport height``
+  ()
+  =
+  let hubSections = [|
+    {
+      Id = "start"
+      Header = "start tiles"
+      Width = 340.0
+    }
+    {
+      Id = "status"
+      Header = "at a glance"
+      Width = 320.0
+    }
+    {
+      Id = "principles"
+      Header = "metro ethos"
+      Width = 340.0
+    }
+  |]
+
+  let hubCell =
+    MetroHub.create(fun id ->
+      if id = "start" then
+        Container(Width = Length.Px 312.0, Height = Length.Px 632.0) :> Blob
+      else
+        MetroText.body id)
+
+  use host = createHost(1200, 600)
+
+  let rootCell =
+    CaptureCell.create(fun () ->
+      Container(
+        FlexDirection = FlexDirection.Column,
+        Width = Length.Percent 100.0,
+        Height = Length.Percent 100.0,
+        Overflow = Overflow.Hidden
+      )
+        .Children(
+          Cell.Mount(
+            MetroHub.defaults("metro gallery", hubSections),
+            Func<_>(fun () -> hubCell),
+            "gallery-hub"
+          )
+        ))
+
+  let window = Window(Root = rootCell)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 3)
+
+  Assert.True(
+    hubCell.ScrollHandle.ScrollRange.Y > 100.0,
+    $"Expected positive vertical scroll range on Hub, got {hubCell.ScrollHandle.ScrollRange.Y}."
+  )
+
+  Assert.True(hubCell.ScrollHandle.JumpTo(y = Nullable 80.0))
+  pumpFrames(host, 2)
+  Assert.Equal(80.0, hubCell.ScrollHandle.ScrollOffset.Y, 3)
+
+  // When both axes overflow, a plain vertical wheel must not hijack vertical
+  // scrolling into a horizontal pan.
+  host.Resize(600, 480, 600, 480)
+  pumpFrames(host, 3)
+
+  Assert.True(hubCell.ScrollHandle.ScrollRange.X > 0.0)
+  Assert.True(hubCell.ScrollHandle.ScrollRange.Y > 0.0)
+  Assert.Equal(0.0, hubCell.ScrollHandle.ScrollOffset.X, 3)
+
+  window.PlatformInput.PointerWheel(200.0, 240.0, 0.0, -2.0, KeyModifiers.None)
+  pumpFrames(host, 2)
+
+  Assert.Equal(0.0, hubCell.ScrollHandle.ScrollOffset.X, 3)
+
+[<Fact>]
 let ``TileGridLayout packs mixed tiles without overlap and exact gutters``() =
   Assert.Equal(struct (1, 1), MetroTileMetrics.cellSpans MetroTileSize.Small)
   Assert.Equal(struct (2, 2), MetroTileMetrics.cellSpans MetroTileSize.Medium)
@@ -1256,3 +1472,190 @@ let ``MetroPivot remounts child cells cleanly across repeated tab visits``() =
     Assert.Equal(target, selectedId)
 
   Assert.Equal(3, mountCount)
+
+[<Fact>]
+let ``MetroLiveTileCell click rebuilds its host``() =
+  use host = createHost(800, 600)
+  let mutable clicks = 0
+
+  let faces = [|
+    {
+      Title = "Weather"
+      Subtitle = ValueSome "Mostly sunny"
+      Metric = ValueSome "72"
+      AccentOverride = ValueNone
+    }
+    {
+      Title = "Weather"
+      Subtitle = ValueSome "Evening breeze"
+      Metric = ValueSome "64"
+      AccentOverride = ValueNone
+    }
+  |]
+
+  let cell = MetroLiveTile.create(fun () -> clicks <- clicks + 1)
+
+  let root =
+    CaptureCell.create(fun () ->
+      Cell.Mount(MetroLiveTile.defaults faces, Func<_>(fun () -> cell), "live"))
+
+  let window = Window(Root = root)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 2)
+
+  // A real pointer click at the laid-out tile position drives its click
+  // handler. A View read inside a build would give the button to the host.
+  let buildsBefore = root.Builds
+
+  window.PlatformInput.PointerPress(
+    1L,
+    PointerDevice.Mouse,
+    36.0,
+    36.0,
+    PointerButton.Primary,
+    KeyModifiers.None,
+    1.0f
+  )
+
+  window.PlatformInput.PointerRelease(
+    1L,
+    PointerDevice.Mouse,
+    36.0,
+    36.0,
+    PointerButton.Primary,
+    KeyModifiers.None,
+    1.0f
+  )
+
+  pumpFrames(host, 2)
+
+  Assert.Equal(1, clicks)
+  Assert.Equal(buildsBefore + 1, root.Builds)
+
+[<Fact>]
+let ``MetroCycleTileCell click rebuilds its host``() =
+  use host = createHost(800, 600)
+  let mutable clicks = 0
+
+  let faces = [|
+    {
+      Title = "News"
+      Subtitle = ValueSome "Morning edition"
+      Metric = ValueSome "12"
+      AccentOverride = ValueNone
+    }
+    {
+      Title = "News"
+      Subtitle = ValueSome "Evening edition"
+      Metric = ValueSome "8"
+      AccentOverride = ValueNone
+    }
+  |]
+
+  let cell = MetroCycleTile.create(fun () -> clicks <- clicks + 1)
+
+  let root =
+    CaptureCell.create(fun () ->
+      Cell.Mount(
+        MetroCycleTile.defaults faces,
+        Func<_>(fun () -> cell),
+        "cycle"
+      ))
+
+  let window = Window(Root = root)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 2)
+
+  // A real pointer click at the laid-out tile position drives its click
+  // handler. A View read inside a build would give the button to the host.
+  let buildsBefore = root.Builds
+
+  window.PlatformInput.PointerPress(
+    1L,
+    PointerDevice.Mouse,
+    36.0,
+    36.0,
+    PointerButton.Primary,
+    KeyModifiers.None,
+    1.0f
+  )
+
+  window.PlatformInput.PointerRelease(
+    1L,
+    PointerDevice.Mouse,
+    36.0,
+    36.0,
+    PointerButton.Primary,
+    KeyModifiers.None,
+    1.0f
+  )
+
+  pumpFrames(host, 2)
+
+  Assert.Equal(1, clicks)
+  Assert.Equal(buildsBefore + 1, root.Builds)
+
+[<Fact>]
+let ``MetroFlipTileCell click rebuilds its host``() =
+  use host = createHost(800, 600)
+  let mutable clicks = 0
+
+  let frontFace: MetroLiveTileFace = {
+    Title = "Mail"
+    Subtitle = ValueSome "3 unread"
+    Metric = ValueSome "3"
+    AccentOverride = ValueNone
+  }
+
+  let backFace: MetroLiveTileFace = {
+    Title = "Photos"
+    Subtitle = ValueSome "New album"
+    Metric = ValueSome "24"
+    AccentOverride = ValueNone
+  }
+
+  let cell = MetroFlipTile.create(fun () -> clicks <- clicks + 1)
+
+  let root =
+    CaptureCell.create(fun () ->
+      Cell.Mount(
+        MetroFlipTile.defaults(frontFace, backFace),
+        Func<_>(fun () -> cell),
+        "flip"
+      ))
+
+  let window = Window(Root = root)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 2)
+
+  // A real pointer click at the laid-out tile position drives its click
+  // handler. A View read inside a build would give the button to the host.
+  let buildsBefore = root.Builds
+
+  window.PlatformInput.PointerPress(
+    1L,
+    PointerDevice.Mouse,
+    36.0,
+    36.0,
+    PointerButton.Primary,
+    KeyModifiers.None,
+    1.0f
+  )
+
+  window.PlatformInput.PointerRelease(
+    1L,
+    PointerDevice.Mouse,
+    36.0,
+    36.0,
+    PointerButton.Primary,
+    KeyModifiers.None,
+    1.0f
+  )
+
+  pumpFrames(host, 2)
+
+  Assert.Equal(1, clicks)
+  Assert.Equal(buildsBefore + 1, root.Builds)

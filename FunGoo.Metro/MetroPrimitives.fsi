@@ -97,7 +97,7 @@ type MetroExpanderProps = {
 }
 
 /// Helpers for the sharp <c>0 px</c> Metro collapsible disclosure section on
-/// <c>Goo.Widgets.Layout.Disclosure</c>.
+/// core <c>Button</c> and <c>Container</c>.
 [<RequireQualifiedAccess>]
 module MetroExpander =
 
@@ -296,7 +296,7 @@ type MetroBorder =
     [<Struct>] ?cornerRadius: float ->
       Container
 
-/// section on <c>Goo.Widgets.Layout.Disclosure</c>.
+/// section on core <c>Button</c> and <c>Container</c>.
 [<Sealed; AbstractClass>]
 type MetroExpander =
   /// Builds an expander with the <paramref name="content"/> in its body. The

@@ -4,6 +4,35 @@ open Goo
 open FunGoo.Children
 open FunGoo.Metro
 
+module DemoConverters =
+
+  let floatConverter =
+    MotionConverter<float>(
+      1,
+      (fun value arr -> arr[0] <- value),
+      fun arr -> arr[0]
+    )
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      (fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      fun arr -> Point(X = arr[0], Y = arr[1])
+    )
+
+/// The demo cell. It owns the paint animations of the rows.
+[<AbstractClass>]
+type StaggerCell() =
+  inherit Cell()
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, ignore, DemoConverters.pointConverter)
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, ignore, DemoConverters.floatConverter)
+
 module Content =
 
   let labels = [|
@@ -47,18 +76,16 @@ let row(state: DemoState, index: int) : Blob =
     FlexDirection = FlexDirection.Row,
     AlignItems = AlignItems.Center,
     JustifyContent = JustifyContent.SpaceBetween,
-    Padding = Edges(Length.Pixels 10.0, Length.Pixels 14.0),
+    Padding = Edges(Length.Px 10.0, Length.Px 14.0),
     BackgroundColor = theme.Palette.BackgroundAlt,
     BorderWidth =
-      Edges(
-        Length.Pixels 0.0,
-        Length.Pixels 0.0,
-        Length.Pixels 0.0,
-        Length.Pixels 4.0
-      ),
+      Edges(Length.Px 0.0, Length.Px 0.0, Length.Px 0.0, Length.Px 4.0),
     BorderColor = Edges<Color>(theme.Accent.Base),
-    TranslateAnim = state.Translates[index],
-    OpacityAnim = state.Opacities[index]
+    Animated =
+      AnimatedStyle(
+        Translate = state.Translates[index],
+        Opacity = state.Opacities[index]
+      )
   )
     .Children(
       MetroText.body Content.labels[index],
@@ -69,12 +96,12 @@ let view(state: DemoState) : Blob =
   let theme = Metro.read()
 
   let list =
-    Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
+    Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 8.0)
 
   for i = 0 to Content.labels.Length - 1 do
     list.Add(row(state, i))
 
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 12.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 12.0)
     .Children(
       MetroText.header "staggered entrance",
       Container(FlexDirection = FlexDirection.Row)
@@ -99,16 +126,16 @@ let create() : Cell =
   }
 
   let cell = {
-    new Cell() with
+    new StaggerCell() with
       override _.Build() : Blob = view state
   }
 
   // The cell exists now: Goo ties each animation to it.
   state.Translates <-
     Array.init Content.labels.Length (fun _ ->
-      cell.AnimateValue(Point(X = 0.0, Y = 0.0)))
+      cell.AnimatePoint(Point(X = 0.0, Y = 0.0)))
 
   state.Opacities <-
-    Array.init Content.labels.Length (fun _ -> cell.AnimateValue(1.0))
+    Array.init Content.labels.Length (fun _ -> cell.AnimateFloat(1.0))
 
   cell

@@ -2,7 +2,6 @@ namespace FunGoo.Metro
 
 open System
 open Goo
-open Goo.Widgets.Data
 open FunGoo.Children
 open FunGoo.Setters
 
@@ -94,8 +93,8 @@ type MetroGridViewCell() =
 
   abstract View: Blob
 
-  // Gives an event of this cell to the host cell, as a Goo.Widgets control
-  // does. The owner rule then rebuilds the host cell.
+  // Gives an event of this cell to the host cell. The owner rule then
+  // rebuilds the host cell.
   member this.Raise(callback: MetroListEvent -> unit, value: MetroListEvent) =
     callback value
 
@@ -305,13 +304,16 @@ module MetroGridView =
     ctx.State.TileSize <- size
 
     let grid =
-      (``<Program>``.VirtualItems<GridTile>(
-        tilesOf props,
-        size,
-        size,
-        delegates.ItemKey,
-        delegates.ItemBuilder
-      ))
+      MetroVirtual
+        .tiles(
+          {
+            Items = tilesOf props
+            TileWidth = size
+            TileHeight = size
+            KeyOf = delegates.ItemKey
+            Build = delegates.ItemBuilder
+          }
+        )
         .FlexDirection(FlexDirection.Row)
         .FlexWrap(FlexWrap.Wrap)
         .AlignContent(AlignContent.Start)
@@ -325,7 +327,8 @@ module MetroGridView =
           )
         )
 
-    props.Height |> ValueOption.iter(fun height -> grid.Height <- height)
+    props.Height
+    |> ValueOption.iter(fun height -> grid.Height(height) |> ignore)
 
     grid
 
@@ -349,16 +352,27 @@ module MetroGridView =
 
     let callback = onEvent
 
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback<MetroListEvent> voption = ValueNone
+
     // The cell exists now: each delegate gives its event to the host cell
     // through it, so the owner rule rebuilds the host with the new props.
     let cell = {
       new MetroGridViewCell() with
         override this.View = buildGrid(ctx, this.Props, delegates)
 
+        override _.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <- ValueSome(Callback<MetroListEvent>(callback))
+
         override this.Build() : Blob = buildGrid(ctx, this.Props, delegates)
     }
 
-    ctx.Raise <- (fun event -> cell.Raise(callback, event))
+    ctx.Raise <-
+      (fun event ->
+        match hostCallback with
+        | ValueSome host -> host.Invoke(event)
+        | ValueNone -> cell.Raise(callback, event))
 
     cell
 

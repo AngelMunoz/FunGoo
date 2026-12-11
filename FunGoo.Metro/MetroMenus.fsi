@@ -2,8 +2,6 @@ namespace FunGoo.Metro
 
 open System
 open Goo
-open Goo.Widgets.Layout
-open Goo.Widgets.Navigation
 
 /// Command entry inside a <see cref="MetroMenuFlyout"/> or
 /// <see cref="MetroContextMenu"/>.
@@ -49,8 +47,8 @@ type MetroMenuFlyoutProps = {
   /// Root menu entries.
   Items: MetroMenuEntry array
   /// Preferred placement relative to <see cref="Anchor"/>
-  /// (<see cref="PopoverPlacement.BottomStart"/> by default).
-  Placement: PopoverPlacement
+  /// (<see cref="PortalPlacement.BottomStart"/> by default).
+  Placement: PortalPlacement
   /// Optional explicit menu width.
   Width: Length voption
   /// Optional accessible name overriding <c>"Menu"</c>.
@@ -67,11 +65,14 @@ type MetroMenuFlyoutCell =
   /// Metro theme is readable.
   abstract View: Blob
 
-  /// Gives one menu event of this cell to the host cell, as a Goo.Widgets
+  /// Gives one menu event of this cell to the host cell, as a Metro
   /// control does. The owner rule then rebuilds the host cell, so a host
   /// does not call <c>Rebuild</c> on itself in the event callback.
   member Raise:
     callback: (MetroMenuEvent -> unit) * value: MetroMenuEvent -> unit
+
+  /// Runs one rebuild of this cell.
+  member RebuildCell: unit -> unit
 
 /// Helpers for Metro menu flyouts.
 [<RequireQualifiedAccess>]
@@ -99,8 +100,10 @@ module MetroMenuFlyout =
     anchor: ElementHandle * items: MetroMenuEntry array * isOpen: bool ->
       MetroMenuFlyoutProps
 
-  /// Purely maps <paramref name="entries"/> to <see cref="MenuItem"/> values.
-  val mapEntries: entries: MetroMenuEntry array -> MenuItem array
+  /// Purely maps <paramref name="entries"/> to normalized
+  /// <see cref="MetroMenuEntry"/> values: an empty separator id becomes
+  /// <c>"sep"</c> and a submenu with no children becomes a command.
+  val mapEntries: entries: MetroMenuEntry array -> MetroMenuEntry array
 
   /// Creates a <see cref="MetroMenuFlyoutCell"/> that raises
   /// <paramref name="onEvent"/>. The cell reads its properties at each mount
@@ -121,7 +124,7 @@ type MetroMenuFlyout =
     anchor: ElementHandle *
     items: MetroMenuEntry array *
     isOpen: bool *
-    [<Struct>] ?placement: PopoverPlacement *
+    [<Struct>] ?placement: PortalPlacement *
     [<Struct>] ?width: Length *
     ?accessibilityName: string ->
 
@@ -152,11 +155,14 @@ type MetroContextMenuCell =
   /// Metro theme is readable.
   abstract View: Blob
 
-  /// Gives one menu event of this cell to the host cell, as a Goo.Widgets
+  /// Gives one menu event of this cell to the host cell, as a Metro
   /// control does. The owner rule then rebuilds the host cell, so a host
   /// does not call <c>Rebuild</c> on itself in the event callback.
   member Raise:
     callback: (MetroMenuEvent -> unit) * value: MetroMenuEvent -> unit
+
+  /// Runs one rebuild of this cell.
+  member RebuildCell: unit -> unit
 
 /// Helpers for Metro context menus, with the secondary-click target wrapper.
 [<RequireQualifiedAccess>]

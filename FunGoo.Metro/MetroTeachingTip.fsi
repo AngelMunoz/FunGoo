@@ -79,8 +79,9 @@ module MetroTeachingTip =
 
   /// Creates an animated <see cref="MetroTeachingTipCell"/> using the plain
   /// text fields in <see cref="MetroTeachingTipProps"/>. The cell gives each
-  /// event to the host cell through <c>InvokeInputCallback</c>. A host that
-  /// keeps the cell mounts it with the Goo call
+  /// event to the host cell, and the owner rule then rebuilds the host
+  /// cell, so a host does not call <c>Rebuild</c> on itself in the event
+  /// callback. A host that keeps the cell mounts it with the Goo call
   /// <c>Cell.Mount(key, props, fun () -> cell)</c>.
   val createCell:
     onEvent: (MetroTeachingTipEvent -> unit) -> MetroTeachingTipCell

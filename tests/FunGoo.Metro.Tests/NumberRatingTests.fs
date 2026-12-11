@@ -3,6 +3,7 @@ module FunGoo.Metro.Tests.NumberRatingTests
 open System
 open Xunit
 open Goo
+open Goo.Embedding
 open FunGoo.Metro
 open FunGoo.Metro.Tests.TestHost
 open FunGoo.Metro.Tests.TestSupport
@@ -163,3 +164,78 @@ let ``MetroRating maps props and mounts``() =
 
       Cell.Mount(props, Func<MetroRatingCell>(fun () -> ratingCell), "rating"))
   )
+
+/// A real pointer click at a laid-out window position.
+let private clickAt(window: Window, x: float, y: float) : unit =
+  window.PlatformInput.PointerPress(
+    1L,
+    PointerDevice.Mouse,
+    x,
+    y,
+    PointerButton.Primary,
+    KeyModifiers.None,
+    1.0f
+  )
+
+  window.PlatformInput.PointerRelease(
+    1L,
+    PointerDevice.Mouse,
+    x,
+    y,
+    PointerButton.Primary,
+    KeyModifiers.None,
+    1.0f
+  )
+
+[<Fact>]
+let ``MetroNumberBoxCell change rebuilds its host``() =
+  use host = createHost(800, 600)
+  let mutable current = 10.0
+
+  let cell = MetroNumberBox.create(fun value -> current <- value)
+
+  let root =
+    CaptureCell.create(fun () ->
+      Cell.Mount(
+        MetroNumberBox.defaults 10.0,
+        Func<_>(fun () -> cell),
+        "number"
+      ))
+
+  let window = Window(Root = root)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 2)
+
+  // The increase spin button is the top half of the 26-wide spin column at
+  // the right edge of the 160-wide, 36-high frame.
+  let buildsBefore = root.Builds
+  clickAt(window, 147.0, 9.0)
+  pumpFrames(host, 2)
+
+  Assert.Equal(11.0, current)
+  Assert.Equal(buildsBefore + 1, root.Builds)
+
+[<Fact>]
+let ``MetroRatingCell change rebuilds its host``() =
+  use host = createHost(800, 600)
+  let mutable current = 0.0
+
+  let cell = MetroRating.create(fun value -> current <- value)
+
+  let root =
+    CaptureCell.create(fun () ->
+      Cell.Mount(MetroRating.defaults 0.0, Func<_>(fun () -> cell), "rating"))
+
+  let window = Window(Root = root)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 2)
+
+  // The third star sits in the middle of the 160-wide row of five stars.
+  let buildsBefore = root.Builds
+  clickAt(window, 80.0, 16.0)
+  pumpFrames(host, 2)
+
+  Assert.Equal(3.0, current)
+  Assert.Equal(buildsBefore + 1, root.Builds)

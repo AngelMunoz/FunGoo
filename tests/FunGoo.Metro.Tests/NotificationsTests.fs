@@ -270,6 +270,73 @@ let ``MetroTeachingTipCell sends Closed once for two dismiss calls during the cl
   Assert.Equal(2, closedCount())
 
 [<Fact>]
+let ``MetroTeachingTipCell close and action rebuild their host so the tip closes``
+  ()
+  =
+  use host = createHost(600, 400)
+  let anchor = ElementHandle()
+  let mutable isOpen = true
+  let events = ResizeArray<MetroTeachingTipEvent>()
+
+  // The host keeps the cell. Its handler writes state only, with no
+  // Rebuild call, as the gallery page does.
+  let tip =
+    MetroTeachingTip.createCell(fun ev ->
+      events.Add ev
+      isOpen <- false)
+
+  let root =
+    CaptureCell.create(fun () ->
+      let target = MetroButton.standard("Target", ignore)
+      target.Handle <- anchor
+
+      let props = MetroTeachingTip.anchored(anchor, "Tip", isOpen)
+
+      Container()
+        .Children(target, Cell.Mount(props, Func<_>(fun () -> tip), "tip")))
+
+  let window = Window(Root = root)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+
+  // Reduced motion closes the tip at once, with no fade to wait for.
+  host.UpdatePreferences(
+    PlatformPreferences(Theme = SystemTheme.Dark, ReducedMotion = Nullable true)
+  )
+
+  pumpFrames(host, 2)
+
+  Assert.True tip.IsPresented
+
+  // Close is the event of the close button, of Escape, and of light
+  // dismiss. It must rebuild the host, so the host gives Open = false
+  // back and the tip closes.
+  let buildsBeforeClose = root.Builds
+  tip.Close()
+  pumpFrames(host, 2)
+
+  Assert.Contains(MetroTeachingTipEvent.Closed, events)
+  Assert.False isOpen
+  Assert.Equal(buildsBeforeClose + 1, root.Builds)
+  Assert.False tip.IsPresented
+
+  // The action event rebuilds the host by the same rule.
+  isOpen <- true
+  root.RebuildCell()
+  pumpFrames(host, 2)
+
+  Assert.True tip.IsPresented
+
+  let buildsBeforeAction = root.Builds
+  tip.InvokeAction()
+  pumpFrames(host, 2)
+
+  Assert.Contains(MetroTeachingTipEvent.ActionInvoked, events)
+  Assert.False isOpen
+  Assert.Equal(buildsBeforeAction + 1, root.Builds)
+  Assert.False tip.IsPresented
+
+[<Fact>]
 let ``MetroInfoBar and MetroToast card builders stay within steady-state allocation budget``
   ()
   =

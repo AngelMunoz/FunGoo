@@ -60,8 +60,8 @@ type MetroPivotCell() =
 
   member this.RebuildCell() = this.Rebuild()
 
-  // Gives a selection of the host to the host cell, as a Goo.Widgets control
-  // does. The owner rule then rebuilds the host cell.
+  // Gives a selection of the host to the host cell. The owner rule then
+  // rebuilds the host cell.
   member this.Raise(callback: string -> unit, value: string) = callback value
 
 module PivotInternals =
@@ -579,6 +579,7 @@ module MetroPivot =
         Key = "pivot-content",
         FlexDirection = FlexDirection.Column,
         FlexGrow = 1.0,
+        MinHeight = Length.Px 0.0,
         Width = Length.Percent 100.0,
         Overflow = Overflow.Hidden,
         Accessibility =
@@ -604,7 +605,9 @@ module MetroPivot =
       Container(
         FlexDirection = FlexDirection.Column,
         FlexGrow = 1.0,
+        MinHeight = Length.Px 0.0,
         Width = Length.Percent 100.0,
+        Overflow = Overflow.Hidden,
         Gap = Length.Px 16.0
       )
 

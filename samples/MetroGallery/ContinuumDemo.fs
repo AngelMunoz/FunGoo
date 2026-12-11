@@ -4,6 +4,35 @@ open Goo
 open FunGoo.Children
 open FunGoo.Metro
 
+module DemoConverters =
+
+  let floatConverter =
+    MotionConverter<float>(
+      1,
+      (fun value arr -> arr[0] <- value),
+      fun arr -> arr[0]
+    )
+
+  let pointConverter =
+    MotionConverter<Point>(
+      2,
+      (fun p arr ->
+        arr[0] <- p.X
+        arr[1] <- p.Y),
+      fun arr -> Point(X = arr[0], Y = arr[1])
+    )
+
+/// The demo cell. It owns the paint animations of the flight.
+[<AbstractClass>]
+type ContinuumCell() =
+  inherit Cell()
+
+  member this.AnimatePoint(initial: Point) : Anim<Point> =
+    this.Animate(initial, ignore, DemoConverters.pointConverter)
+
+  member this.AnimateFloat(initial: float) : Anim<float> =
+    this.Animate(initial, ignore, DemoConverters.floatConverter)
+
 /// State of the demo. One mutable field per concern.
 type DemoState = {
   mutable Status: string
@@ -41,14 +70,14 @@ let reset(state: DemoState) : unit =
 /// The target of the flight. The two animation values move and fade it.
 let flightTarget(state: DemoState, theme: MetroTheme) : Blob =
   Container(
-    Width = Length.Pixels 260.0,
-    Padding = Edges(Length.Pixels 16.0),
+    Width = Length.Px 260.0,
+    Padding = Edges(Length.Px 16.0),
     BackgroundColor = theme.Accent.Base,
     Color = theme.Accent.OnAccent,
-    BorderRadius = Length.Pixels 0.0,
+    BorderRadius = Length.Px 0.0,
     BoxShadows = Array.empty,
-    TranslateAnim = state.Translate,
-    OpacityAnim = state.Opacity
+    Animated =
+      AnimatedStyle(Translate = state.Translate, Opacity = state.Opacity)
   )
     .Children(
       MetroText.build(
@@ -66,11 +95,11 @@ let flightTarget(state: DemoState, theme: MetroTheme) : Blob =
 let view(state: DemoState) : Blob =
   let theme = Metro.read()
 
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 12.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 12.0)
     .Children(
       MetroText.header "continuum flight",
       MetroText.secondary state.Status,
-      Container(FlexDirection = FlexDirection.Row, Gap = Length.Pixels 8.0)
+      Container(FlexDirection = FlexDirection.Row, Gap = Length.Px 8.0)
         .Children(
           MetroTilt.mount(
             "continuum-enter",
@@ -86,7 +115,7 @@ let view(state: DemoState) : Blob =
           )
         ),
       Container(
-        Height = Length.Pixels 104.0,
+        Height = Length.Px 104.0,
         AlignItems = AlignItems.Center,
         Overflow = Overflow.Hidden
       )
@@ -103,11 +132,11 @@ let create() : Cell =
   }
 
   let cell = {
-    new Cell() with
+    new ContinuumCell() with
       override _.Build() : Blob = view state
   }
 
   // The cell exists now: Goo ties each animation to it.
-  state.Translate <- cell.AnimateValue(Point(X = 0.0, Y = 0.0))
-  state.Opacity <- cell.AnimateValue(1.0)
+  state.Translate <- cell.AnimatePoint(Point(X = 0.0, Y = 0.0))
+  state.Opacity <- cell.AnimateFloat(1.0)
   cell

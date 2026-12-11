@@ -103,8 +103,8 @@ type MetroSettingsFlyoutCell =
   /// where the Metro theme is readable.
   abstract View: Blob
 
-  /// Gives one dismiss request to the host cell, as a Goo.Widgets control
-  /// does. The owner rule then rebuilds the host cell, so a host does not call
+  /// Gives one dismiss request to the host cell. The owner rule then
+  /// rebuilds the host cell, so a host does not call
   /// <c>Rebuild</c> on itself in the dismiss callback.
   member Raise: callback: (unit -> unit) -> unit
 
@@ -234,8 +234,8 @@ type MetroContentDialogCell =
   /// backdrop.
   abstract Handle: action: MetroContentDialogAction -> unit
 
-  /// Gives one dialog action to the host cell, as a Goo.Widgets control does.
-  /// The owner rule then rebuilds the host cell, so a host does not call
+  /// Gives one dialog action to the host cell. The owner rule then rebuilds
+  /// the host cell, so a host does not call
   /// <c>Rebuild</c> on itself in the action callback.
   member Raise:
     callback: (MetroContentDialogAction -> unit) *

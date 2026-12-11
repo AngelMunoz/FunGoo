@@ -51,6 +51,8 @@
     <Compile Include="MetroPanorama.fs" />
     <Compile Include="MetroSplitView.fsi" />
     <Compile Include="MetroSplitView.fs" />
+    <Compile Include="MetroRovingFocus.fsi" />
+    <Compile Include="MetroRovingFocus.fs" />
     <Compile Include="MetroTabView.fsi" />
     <Compile Include="MetroTabView.fs" />
     <Compile Include="MetroBreadcrumbBar.fsi" />
@@ -77,6 +79,8 @@
     <Compile Include="MetroTeachingTip.fs" />
     <Compile Include="MetroFlipView.fsi" />
     <Compile Include="MetroFlipView.fs" />
+    <Compile Include="MetroVirtualState.fsi" />
+    <Compile Include="MetroVirtualState.fs" />
     <Compile Include="MetroListView.fsi" />
     <Compile Include="MetroListView.fs" />
     <Compile Include="MetroCollections.fsi" />
@@ -121,12 +125,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\FunGoo\FunGoo.fsproj" />
-    <ProjectReference Include="..\FunGoo.Widgets\FunGoo.Widgets.fsproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Goo" Version="0.33.0" />
-    <PackageReference Include="Goo.Widgets" Version="0.23.2" />
     <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 

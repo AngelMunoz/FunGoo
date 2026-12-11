@@ -2,7 +2,6 @@ module MetroGallery.Pages.NavigatePage
 
 open System
 open Goo
-open Goo.Widgets.Navigation
 open FunGoo.Children
 open FunGoo.Metro
 
@@ -148,6 +147,9 @@ type NavigateFactories = {
 type NavigatePageCell() =
   inherit Cell()
 
+  /// Runs one rebuild of this cell.
+  member this.RebuildCell() = this.Rebuild()
+
   /// The mounted panorama.
   abstract Panorama: MetroPanoramaCell voption
 
@@ -155,14 +157,14 @@ type NavigatePageCell() =
   /// it.
   abstract TabCell: MetroTabViewCell voption
 
-  /// The delegate of the tab view events, for the headless check.
-  abstract TabHandler: Action<MetroTabViewEvent>
+  /// The handler of the tab view events, for the headless check.
+  abstract TabHandler: MetroTabViewEvent -> unit
 
   /// The mounted breadcrumb bar cell. The headless check gives events to it.
   abstract BreadcrumbCell: MetroBreadcrumbCell voption
 
-  /// The delegate of the breadcrumb events, for the headless check.
-  abstract BreadcrumbHandler: Action<string>
+  /// The handler of the breadcrumb events, for the headless check.
+  abstract BreadcrumbHandler: string -> unit
 
   /// Identifier of the active document tab.
   abstract ActiveSubTab: string
@@ -199,7 +201,7 @@ type NavigatePageCell() =
 
 /// One block of the page: a subheader in the type ramp, then the content.
 let block(title: string, content: Blob) : Blob =
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 12.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 12.0)
     .Children(MetroText.subheader title, content)
 
 /// One column of a two-column flow: a subheader above the content.
@@ -207,17 +209,17 @@ let column(title: string, content: Blob) : Blob =
   Container(
     FlexDirection = FlexDirection.Column,
     FlexGrow = 1.0,
-    FlexBasis = Length.Pixels 0.0,
-    MinWidth = Length.Pixels 0.0,
-    Gap = Length.Pixels 12.0
+    FlexBasis = Length.Px 0.0,
+    MinWidth = Length.Px 0.0,
+    Gap = Length.Px 12.0
   )
     .Children(MetroText.subheader title, content)
 
 let buildSplitPane(state: NavigateState, onSelectNav: string -> unit) : Blob =
   Container(
     FlexDirection = FlexDirection.Column,
-    Padding = Edges(Length.Pixels 8.0),
-    Gap = Length.Pixels 6.0
+    Padding = Edges(Length.Px 8.0),
+    Gap = Length.Px 6.0
   )
     .Children(
       MetroButton.subtle("H  Home", fun () -> onSelectNav "Home"),
@@ -228,8 +230,8 @@ let buildSplitPane(state: NavigateState, onSelectNav: string -> unit) : Blob =
 let buildSplitContent(state: NavigateState) : Blob =
   Container(
     FlexDirection = FlexDirection.Column,
-    Padding = Edges(Length.Pixels 12.0),
-    Gap = Length.Pixels 6.0
+    Padding = Edges(Length.Px 12.0),
+    Gap = Length.Px 6.0
   )
     .Children(
       MetroText.subtitle $"Mode: {state.SplitMode}",
@@ -243,23 +245,23 @@ let buildPanoramaBackground() : Blob =
   Container(
     FlexDirection = FlexDirection.Row,
     AlignItems = AlignItems.Center,
-    Gap = Length.Pixels 24.0,
-    Padding = Edges(Length.Pixels 16.0)
+    Gap = Length.Px 24.0,
+    Padding = Edges(Length.Px 16.0)
   )
     .Children(
       Container(
-        Width = Length.Pixels 120.0,
-        Height = Length.Pixels 120.0,
+        Width = Length.Px 120.0,
+        Height = Length.Px 120.0,
         BackgroundColor = theme.Accent.Base
       ),
       Container(
-        Width = Length.Pixels 180.0,
-        Height = Length.Pixels 120.0,
+        Width = Length.Px 180.0,
+        Height = Length.Px 120.0,
         BackgroundColor = theme.Accent.Light
       ),
       Container(
-        Width = Length.Pixels 140.0,
-        Height = Length.Pixels 120.0,
+        Width = Length.Px 140.0,
+        Height = Length.Px 120.0,
         BackgroundColor = theme.Accent.Dark
       )
     )
@@ -275,10 +277,7 @@ let buildPanoramaSection(secId: string) : Blob =
     | "recent" -> "Scroll horizontally with wheel or touch with zero rebuilds."
     | _ -> "Peeking adjacent sections invite horizontal exploration."
 
-  Container(
-    Padding = Edges(Length.Pixels 12.0),
-    BackgroundColor = p.BackgroundAlt
-  )
+  Container(Padding = Edges(Length.Px 12.0), BackgroundColor = p.BackgroundAlt)
     .Children(MetroText.body copy)
   :> Blob
 
@@ -289,7 +288,7 @@ let pivotBlock(state: NavigateState) : Blob =
     Container(
       FlexDirection = FlexDirection.Column,
       Width = Length.Percent 100.0,
-      Height = Length.Pixels 240.0,
+      Height = Length.Px 240.0,
       FlexShrink = 0.0
     )
       .Children(
@@ -328,25 +327,25 @@ let stripBlock(state: NavigateState, factories: NavigateFactories) : Blob =
       FlexDirection = FlexDirection.Row,
       AlignItems = AlignItems.Center,
       JustifyContent = JustifyContent.SpaceBetween,
-      Gap = Length.Pixels 16.0,
-      Padding = Edges(Length.Pixels 8.0, Length.Pixels 12.0),
+      Gap = Length.Px 16.0,
+      Padding = Edges(Length.Px 8.0, Length.Px 12.0),
       BackgroundColor = p.BackgroundAlt
     )
       .Children(
-        Container(FlexGrow = 1.0, MinWidth = Length.Pixels 0.0)
+        Container(FlexGrow = 1.0, MinWidth = Length.Px 0.0)
           .Children(
             // The headless check gives events to the breadcrumb cell.
             Cell.Mount(
-              "gallery-breadcrumb",
               MetroBreadcrumbBar.defaults state.Crumbs,
-              factories.Breadcrumb
+              factory = factories.Breadcrumb,
+              key = "gallery-breadcrumb"
             )
           ),
         Container(
           FlexDirection = FlexDirection.Row,
           AlignItems = AlignItems.Center,
           FlexShrink = 0.0,
-          Gap = Length.Pixels 4.0
+          Gap = Length.Px 4.0
         )
           .Children(
             MetroAppBarButton.build(
@@ -415,13 +414,13 @@ let splitContent
     factories: NavigateFactories,
     onSelectSplitNav: string -> unit
   ) : Blob =
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 12.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 12.0)
     .Children(
       Container(
         Key = "gallery-split-controls",
         FlexDirection = FlexDirection.Row,
         FlexWrap = FlexWrap.Wrap,
-        Gap = Length.Pixels 8.0
+        Gap = Length.Px 8.0
       )
         .Children(
           MetroButton.accent(
@@ -452,7 +451,7 @@ let splitContent
       Container(
         Key = "gallery-split-frame",
         Width = Length.Percent 100.0,
-        Height = Length.Pixels 164.0,
+        Height = Length.Px 164.0,
         BackgroundColor = (Metro.read()).Palette.BackgroundAlt
       )
         .Children(
@@ -472,12 +471,12 @@ let splitContent
         ),
       // The headless check gives events to the tab view cell.
       Cell.Mount(
-        "gallery-tab-view",
         {
           MetroTabView.defaults(state.Tabs, state.ActiveSubTab) with
               ShowAddButton = true
         },
-        factories.TabView
+        factory = factories.TabView,
+        key = "gallery-tab-view"
       )
     )
 
@@ -489,16 +488,16 @@ let panoramaContent(factories: NavigateFactories) : Blob =
 
   Container(
     Width = Length.Percent 100.0,
-    Height = Length.Pixels 296.0,
+    Height = Length.Px 296.0,
     BackgroundColor = theme.Palette.BackgroundAlt
   )
     .Children(
       // The headless check reads the scroll handle of the cell, so the
       // mount gives the cell of the current mount to Goo.
       Cell.Mount(
-        "gallery-panorama",
         MetroPanorama.defaults("zune media", Content.panoramaSections),
-        factories.Panorama
+        factory = factories.Panorama,
+        key = "gallery-panorama"
       )
     )
   :> Blob
@@ -509,21 +508,21 @@ let spacingTile(theme: MetroTheme, width: float, height: float) : Blob =
   let bars =
     Container(
       FlexDirection = FlexDirection.Row,
-      AlignItems = AlignItems.FlexEnd,
-      Gap = Length.Pixels 12.0
+      AlignItems = AlignItems.End,
+      Gap = Length.Px 12.0
     )
 
   for label, value in Content.spacing do
     bars.Add(
       Container(
         FlexDirection = FlexDirection.Column,
-        AlignItems = AlignItems.FlexStart,
-        Gap = Length.Pixels 4.0
+        AlignItems = AlignItems.Start,
+        Gap = Length.Px 4.0
       )
         .Children(
           Container(
-            Width = Length.Pixels value,
-            Height = Length.Pixels 12.0,
+            Width = Length.Px value,
+            Height = Length.Px 12.0,
             BackgroundColor = theme.Accent.Base
           ),
           MetroText.caption label
@@ -531,11 +530,11 @@ let spacingTile(theme: MetroTheme, width: float, height: float) : Blob =
     )
 
   Container(
-    Width = Length.Pixels width,
-    Height = Length.Pixels height,
+    Width = Length.Px width,
+    Height = Length.Px height,
     FlexDirection = FlexDirection.Column,
     JustifyContent = JustifyContent.Center,
-    Gap = Length.Pixels 8.0
+    Gap = Length.Px 8.0
   )
     .Children(MetroText.caption "SPACING SCALE · 4 PX BASE", bars)
   :> Blob
@@ -549,12 +548,12 @@ let rampTile(roleName: string, role: MetroTextRole) : Blob =
   let px = int (MetroTypography.spec role).FontSize
 
   Container(
-    Width = Length.Pixels cell,
-    Height = Length.Pixels cell,
+    Width = Length.Px cell,
+    Height = Length.Px cell,
     FlexDirection = FlexDirection.Column,
     AlignItems = AlignItems.Center,
     JustifyContent = JustifyContent.Center,
-    Gap = Length.Pixels 4.0
+    Gap = Length.Px 4.0
   )
     .Children(
       MetroText.build("Ag", role),
@@ -591,7 +590,7 @@ let rulesStrip() : Blob =
 
   block(
     "metro rules",
-    Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
+    Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 8.0)
       .Children(
         MetroText.secondary
           "Fierce reduction: whitespace and alignment instead of boxes. The \
@@ -605,10 +604,10 @@ let chip(label: string) : Blob =
 
   MetroBorder.build(
     MetroText.caption label,
-    thickness = Edges(Length.Pixels 1.0),
+    thickness = Edges(Length.Px 1.0),
     borderColor = theme.Palette.Border,
     background = theme.Palette.BackgroundAlt,
-    padding = Edges(Length.Pixels 4.0, Length.Pixels 10.0)
+    padding = Edges(Length.Px 4.0, Length.Px 10.0)
   )
 
 let chipRounded(label: string) : Blob =
@@ -616,10 +615,10 @@ let chipRounded(label: string) : Blob =
 
   MetroBorder.build(
     MetroText.caption label,
-    thickness = Edges(Length.Pixels 1.0),
+    thickness = Edges(Length.Px 1.0),
     borderColor = theme.Palette.Border,
     background = theme.Palette.BackgroundAlt,
-    padding = Edges(Length.Pixels 4.0, Length.Pixels 10.0),
+    padding = Edges(Length.Px 4.0, Length.Px 10.0),
     cornerRadius = 8.0
   )
 
@@ -628,8 +627,8 @@ let chipRounded(label: string) : Blob =
 // Typography alone carries the demo: no border or fill wrapper.
 let viewboxStamp() : Blob =
   Container(
-    Width = Length.Pixels 200.0,
-    Height = Length.Pixels 48.0,
+    Width = Length.Px 200.0,
+    Height = Length.Px 48.0,
     AlignItems = AlignItems.Center,
     JustifyContent = JustifyContent.Center
   )
@@ -649,7 +648,7 @@ let primitivesCol(state: NavigateState) : Blob =
       FlexDirection = FlexDirection.Row,
       AlignItems = AlignItems.Center,
       FlexWrap = FlexWrap.Wrap,
-      Gap = Length.Pixels 14.0
+      Gap = Length.Px 14.0
     )
       .Children(
         MetroIcon.build("explore", size = MetroIconSize.Small),
@@ -679,14 +678,14 @@ let primitivesCol(state: NavigateState) : Blob =
         ),
         MetroImage.build(
           (Assets.sampleBitmap :> ImageSourceProvider),
-          width = Length.Pixels 64.0,
-          height = Length.Pixels 64.0,
+          width = Length.Px 64.0,
+          height = Length.Px 64.0,
           bordered = true,
           accessibilityLabel = "Metro mosaic sample"
         ),
         MetroImage.build(
-          width = Length.Pixels 64.0,
-          height = Length.Pixels 64.0,
+          width = Length.Px 64.0,
+          height = Length.Px 64.0,
           bordered = true,
           placeholder = MetroIcon.named "image",
           fallback = MetroIcon.named "broken_image"
@@ -721,7 +720,7 @@ let primitivesCol(state: NavigateState) : Blob =
 
   column(
     "primitives & rich text",
-    Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 12.0)
+    Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 12.0)
       .Children(
         MetroText.caption "ICONS, PERSON PICTURES, & IMAGES",
         iconAndAvatarRow,
@@ -741,9 +740,9 @@ let layoutCol(state: NavigateState, factories: NavigateFactories) : Blob =
         Key = $"varg-tile-{idx}",
         Width = Length.Percent 100.0,
         Height = Length.Percent 100.0,
-        AlignItems = AlignItems.FlexStart,
-        JustifyContent = JustifyContent.FlexEnd,
-        Padding = Edges(Length.Pixels 8.0),
+        AlignItems = AlignItems.Start,
+        JustifyContent = JustifyContent.End,
+        Padding = Edges(Length.Px 8.0),
         BackgroundColor = col
       )
         .Children(
@@ -779,24 +778,24 @@ let layoutCol(state: NavigateState, factories: NavigateFactories) : Blob =
   // cell of the current mount to Goo.
   let responsiveViewbox =
     Cell.Mount(
-      "navigate-viewbox-responsive",
       {
         MetroViewbox.inputDefaults(LayoutSize(200.0, 48.0)) with
             Stretch = state.ViewboxStretch
-            Width = Length.Pixels 260.0
-            Height = Length.Pixels 76.0
+            Width = Length.Px 260.0
+            Height = Length.Px 76.0
       },
-      factories.Viewbox
+      factory = factories.Viewbox,
+      key = "navigate-viewbox-responsive"
     )
 
   column(
     "variable grid, wrap, & viewbox",
-    Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 12.0)
+    Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 12.0)
       .Children(
         Container(
           FlexDirection = FlexDirection.Row,
           FlexWrap = FlexWrap.Wrap,
-          Gap = Length.Pixels 8.0
+          Gap = Length.Px 8.0
         )
           .Children(
             MetroButton.standard(
@@ -865,14 +864,9 @@ let view
     Container(
       FlexDirection = FlexDirection.Column,
       Width = Length.Percent 100.0,
-      Gap = Length.Pixels 24.0,
+      Gap = Length.Px 24.0,
       Padding =
-        Edges(
-          Length.Pixels 4.0,
-          Length.Pixels 12.0,
-          Length.Pixels 24.0,
-          Length.Pixels 0.0
-        )
+        Edges(Length.Px 4.0, Length.Px 12.0, Length.Px 24.0, Length.Px 0.0)
     )
       .Children(
         MetroText.title "navigate",
@@ -883,7 +877,7 @@ let view
           FlexDirection = FlexDirection.Row,
           Width = Length.Percent 100.0,
           FlexShrink = 0.0,
-          Gap = Length.Pixels 28.0
+          Gap = Length.Px 28.0
         )
           .Children(
             column(
@@ -898,7 +892,7 @@ let view
           FlexDirection = FlexDirection.Row,
           Width = Length.Percent 100.0,
           FlexShrink = 0.0,
-          Gap = Length.Pixels 32.0
+          Gap = Length.Px 32.0
         )
           .Children(primitivesCol state, layoutCol(state, factories)),
         MetroText.caption state.LastAction
@@ -936,13 +930,13 @@ let create() : NavigatePageCell =
   // inside the pane rebuilds this page explicitly via `self`.
   let onSelectSplitNav(name: string) =
     state.LastAction <- $"SplitView nav: {name}"
-    self |> ValueOption.iter(fun page -> page.Rebuild())
+    self |> ValueOption.iter(fun page -> page.RebuildCell())
 
   // The cell and the headless check give each event through the same
   // delegate.
-  let tabHandler = Action<MetroTabViewEvent>(tabViewEvent state)
+  let tabHandler = tabViewEvent state
 
-  let breadcrumbHandler = Action<string>(breadcrumbSelect state)
+  let breadcrumbHandler = breadcrumbSelect state
 
   // Each factory makes a fresh cell at each mount and keeps it for the
   // headless check.
@@ -951,7 +945,7 @@ let create() : NavigatePageCell =
       fun () ->
         let c =
           MetroTabView.create(
-            tabHandler.Invoke,
+            tabHandler,
             fun selectedId ->
               MetroText.body
                 $"Active document tab: '{selectedId}' ({state.Tabs.Length} open tabs)."
@@ -961,7 +955,7 @@ let create() : NavigatePageCell =
         c
     Breadcrumb =
       fun () ->
-        let c = MetroBreadcrumbBar.create breadcrumbHandler.Invoke
+        let c = MetroBreadcrumbBar.create breadcrumbHandler
         state.BreadcrumbRef <- ValueSome c
         c
     Panorama =
@@ -985,9 +979,9 @@ let create() : NavigatePageCell =
     new NavigatePageCell() with
       override _.Panorama = state.PanoramaRef
       override _.TabCell = state.TabRef
-      override _.TabHandler = tabHandler
+      override _.TabHandler(event) = tabHandler event
       override _.BreadcrumbCell = state.BreadcrumbRef
-      override _.BreadcrumbHandler = breadcrumbHandler
+      override _.BreadcrumbHandler(id) = breadcrumbHandler id
       override _.ActiveSubTab = state.ActiveSubTab
       override _.TabCount = state.Tabs.Length
       override _.LastAction = state.LastAction
@@ -999,15 +993,15 @@ let create() : NavigatePageCell =
 
       override _.SetExpanderOpen(expanded) =
         state.ExpanderOpen <- expanded
-        self |> ValueOption.iter(fun page -> page.Rebuild())
+        self |> ValueOption.iter(fun page -> page.RebuildCell())
 
       override _.SetGridOrientation(orientation) =
         state.GridOrientation <- orientation
-        self |> ValueOption.iter(fun page -> page.Rebuild())
+        self |> ValueOption.iter(fun page -> page.RebuildCell())
 
       override _.SetViewboxStretch(stretch) =
         state.ViewboxStretch <- stretch
-        self |> ValueOption.iter(fun page -> page.Rebuild())
+        self |> ValueOption.iter(fun page -> page.RebuildCell())
 
       override _.Build() : Blob =
         view(state, factories, onSelectSplitNav)

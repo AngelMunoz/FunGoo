@@ -25,7 +25,15 @@ type MetroTextBoxProps = {
   Width: Length voption
 }
 
-/// Helpers for the Metro text box on <see cref="Goo.Widgets.Inputs.TextField"/>.
+/// Stateful Metro text box cell. <c>MetroTextBox.create</c> mounts it only
+/// for a password field with a reveal button, where it holds the revealed
+/// state. All other text boxes are plain trees from
+/// <c>MetroTextBox.create</c>.
+[<AbstractClass>]
+type internal MetroTextBoxCell =
+  inherit Cell<MetroTextBoxProps>
+
+/// Helpers for the Metro text box on core Goo <see cref="Goo.TextEntry"/>.
 [<RequireQualifiedAccess>]
 module MetroTextBox =
 
@@ -93,7 +101,7 @@ type MetroCheckBoxProps = {
   Disabled: bool
 }
 
-/// Helpers for the Metro checkbox on <see cref="Goo.Widgets.Inputs.Checkbox"/>.
+/// Helpers for the Metro checkbox on core Goo <see cref="Goo.Button"/>.
 [<RequireQualifiedAccess>]
 module MetroCheckBox =
 
@@ -116,7 +124,7 @@ type MetroRadioButtonProps = {
   Disabled: bool
 }
 
-/// Helpers for the Metro radio button on <see cref="Goo.Widgets.Inputs.RadioButton"/>.
+/// Helpers for the Metro radio button on core Goo <see cref="Goo.Button"/>.
 [<RequireQualifiedAccess>]
 module MetroRadioButton =
 
@@ -146,14 +154,13 @@ type MetroSliderProps = {
 }
 
 /// Stateful Metro slider cell. <c>MetroSlider.create</c> makes the cell with
-/// one cached change delegate, so every mount carries the same callback
-/// instance and an unchanged input does not rebuild the widget.
+/// one cached change handler, so every mount carries the same handler.
+/// <c>Build</c> reads the current props at each mount.
 [<AbstractClass>]
 type MetroSliderCell =
   inherit Cell<MetroSliderProps>
 
-/// Metro slider cell constructors wrapping
-/// <see cref="Goo.Widgets.Inputs.Slider"/>.
+/// Metro slider cell constructors on core Goo elements.
 [<RequireQualifiedAccess>]
 module MetroSlider =
 
@@ -208,7 +215,7 @@ type MetroToggleSwitch =
     ?accessibilityName: string ->
       Blob
 
-/// Static form of the Metro checkbox on <c>Goo.Widgets.Inputs.Checkbox</c>.
+/// Static form of the Metro checkbox on core Goo <c>Button</c>.
 /// `build` takes the data of a common call as direct arguments and calls
 /// `MetroCheckBox.create` in the module.
 [<Sealed; AbstractClass>]
@@ -223,7 +230,7 @@ type MetroCheckBox =
     [<Struct>] ?disabled: bool ->
       Blob
 
-/// Static form of the Metro radio button on <c>Goo.Widgets.Inputs.RadioButton</c>.
+/// Static form of the Metro radio button on core Goo <c>Button</c>.
 /// `build` takes the data of a common call as direct arguments and calls
 /// `MetroRadioButton.create` in the module.
 [<Sealed; AbstractClass>]

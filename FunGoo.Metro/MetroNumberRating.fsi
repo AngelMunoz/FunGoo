@@ -2,7 +2,6 @@ namespace FunGoo.Metro
 
 open System
 open Goo
-open Goo.Widgets.Inputs
 
 /// Data-only properties for a Metro number box.
 [<Struct; NoComparison>]
@@ -13,8 +12,8 @@ type MetroNumberBoxProps = {
   Minimum: float voption
   /// Upper bound. <c>ValueNone</c> leaves the bound open.
   Maximum: float voption
-  /// Value change of each spin button press. <c>ValueNone</c> uses the widget
-  /// default.
+  /// Value change of each spin button press. <c>ValueNone</c> uses a step
+  /// of one. Page keys step by ten times the step.
   Step: float voption
   /// Optional header text above the box.
   Label: string voption
@@ -22,30 +21,61 @@ type MetroNumberBoxProps = {
   Disabled: bool
   /// Prevents edits and keeps selection and copy.
   ReadOnly: bool
-  /// Width of the box. <c>ValueNone</c> uses the widget default.
+  /// Width of the box. <c>ValueNone</c> uses 160 pixels.
   Width: Length voption
 }
 
+/// Mapped number box input for the change handler. <c>Minimum</c>,
+/// <c>Maximum</c>, and <c>Step</c> carry no value when the props leave the
+/// bound or the step open.
+[<Struct; NoComparison>]
+type MetroNumberBoxInput = {
+  /// Current value.
+  Value: float
+  /// Lower bound, when the props give one.
+  Minimum: Nullable<float>
+  /// Upper bound, when the props give one.
+  Maximum: Nullable<float>
+  /// Value change of each spin button press, when the props give one.
+  Step: Nullable<float>
+  /// Optional header text above the box. Null when the props give none.
+  Label: string
+  /// Shows the spin buttons. The mapped input always shows them.
+  ShowSpinButtons: Nullable<bool>
+  /// Rejects edits.
+  Disabled: bool
+  /// Prevents edits and keeps selection and copy.
+  ReadOnly: bool
+  /// Width of the box, when the props give one.
+  Width: Nullable<Length>
+  /// Receives each committed value change.
+  OnChange: Callback<float>
+}
+
 /// Stateful Metro number box cell. <c>MetroNumberBox.create</c> makes the
-/// cell with one cached change delegate, so every mount carries the same
-/// callback instance and an unchanged input does not rebuild the box.
+/// cell with cached handlers, so every mount carries the same callback
+/// instances. <c>Build</c> reads the current props at each mount.
 [<AbstractClass>]
 type MetroNumberBoxCell =
   inherit Cell<MetroNumberBoxProps>
 
-/// Metro number box on <see cref="Goo.Widgets.Inputs.NumberInput"/>: a sharp
-/// entry with spin buttons, under the Metro widget theme.
+  /// Runs one rebuild of this cell.
+  member RebuildCell: unit -> unit
+
+/// Metro number box on core Goo elements: a sharp entry with spin buttons,
+/// in the Metro theme.
 [<RequireQualifiedAccess>]
 module MetroNumberBox =
 
   /// Creates <see cref="MetroNumberBoxProps"/> for <paramref name="value"/> with
-  /// open bounds, the widget step default, and no label.
+  /// open bounds, a step of one, and no label.
   val defaults: value: float -> MetroNumberBoxProps
 
-  /// Maps <paramref name="props"/> to the widget input, with the spin buttons
-  /// shown.
+  /// Maps <paramref name="props"/> to the number box input, with the spin
+  /// buttons shown.
   val toInput:
-    props: MetroNumberBoxProps * onChange: (float -> unit) -> NumberInputInput
+    props: MetroNumberBoxProps * onChange: (float -> unit) ->
+      MetroNumberBoxInput
 
   /// Creates a <see cref="MetroNumberBoxCell"/> that reports each value change to
   /// <paramref name="onChange"/>. The cell reads its input at each build.
@@ -56,10 +86,10 @@ module MetroNumberBox =
 type MetroRatingProps = {
   /// Current rating value.
   Value: float
-  /// Highest rating. A value below 1 uses the widget default.
+  /// Highest rating. A value below 1 uses the default of 5.
   Maximum: int
-  /// Smallest value change. A value that is not finite and positive uses the
-  /// widget default.
+  /// Smallest value change. A value that is not finite and positive uses
+  /// the default of 1. The value is 1 or 0.5.
   Step: float
   /// Optional accessible name of the rating control.
   AccessibilityName: string voption
@@ -69,15 +99,38 @@ type MetroRatingProps = {
   Disabled: bool
 }
 
+/// Mapped rating input for the change handler. <c>Maximum</c> and
+/// <c>Step</c> carry no value when the props leave the default in force.
+[<Struct; NoComparison>]
+type MetroRatingInput = {
+  /// Current rating value.
+  Value: float
+  /// Receives each committed rating value.
+  OnChange: Callback<float>
+  /// Highest rating, when the props give one.
+  Maximum: Nullable<int>
+  /// Smallest value change, when the props give one.
+  Step: Nullable<float>
+  /// Prevents changes and keeps the value readable.
+  ReadOnly: bool
+  /// Rejects interaction.
+  Disabled: bool
+  /// Accessible name. Null when the props give none.
+  AccessibilityName: string
+}
+
 /// Stateful Metro rating cell. <c>MetroRating.create</c> makes the cell with
-/// one cached change delegate, so every mount carries the same callback
-/// instance and an unchanged input does not rebuild the control.
+/// one cached change handler, so every mount carries the same handler.
+/// <c>Build</c> reads the current props at each mount.
 [<AbstractClass>]
 type MetroRatingCell =
   inherit Cell<MetroRatingProps>
 
-/// Metro rating control on <see cref="Goo.Widgets.Inputs.RatingControl"/>, with
-/// the accent color of the active Metro theme.
+  /// Runs one rebuild of this cell.
+  member RebuildCell: unit -> unit
+
+/// Metro rating control on core Goo elements, with the accent color of
+/// the active Metro theme.
 [<RequireQualifiedAccess>]
 module MetroRating =
 
@@ -85,9 +138,9 @@ module MetroRating =
   /// highest rating of 5 and a step of 1.
   val defaults: value: float -> MetroRatingProps
 
-  /// Maps <paramref name="props"/> to the widget input.
+  /// Maps <paramref name="props"/> to the rating input.
   val toInput:
-    props: MetroRatingProps * onChange: (float -> unit) -> RatingControlInput
+    props: MetroRatingProps * onChange: (float -> unit) -> MetroRatingInput
 
   /// Creates a <see cref="MetroRatingCell"/> that reports each value change to
   /// <paramref name="onChange"/>. The cell reads its input at each build.

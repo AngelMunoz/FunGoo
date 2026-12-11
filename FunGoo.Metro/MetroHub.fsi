@@ -43,6 +43,9 @@ type MetroHubCell =
   /// Element handle attached to the horizontal scrolling viewport.
   abstract ScrollHandle: ElementHandle
 
+  /// Runs one rebuild of this cell.
+  member RebuildCell: unit -> unit
+
 /// Construction and mounting helpers for <see cref="MetroHubCell"/>.
 [<RequireQualifiedAccess>]
 module MetroHub =

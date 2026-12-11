@@ -499,8 +499,8 @@ type MetroLiveTileCell() =
 
   abstract Builds: int
 
-  // Gives a click of the host to the host cell, as a Goo.Widgets control
-  // does. The owner rule then rebuilds the host cell.
+  // Gives a click of the host to the host cell. The owner rule then
+  // rebuilds the host cell.
   member this.Raise(callback: unit -> unit) = callback()
 
   member this.AnimateFloat(initial: float) : Anim<float> =
@@ -951,10 +951,17 @@ module MetroLiveTile =
     let mutable self: MetroLiveTileCell voption = ValueNone
     let onClickAction = onClick
 
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback voption = ValueNone
+
     // One delegate for the life of the cell. It gives each click to the host
     // cell, so the owner rule rebuilds the host.
     let click =
-      fun () -> self |> ValueOption.iter(fun cell -> cell.Raise(onClickAction))
+      fun () ->
+        match hostCallback with
+        | ValueSome callback -> callback.Invoke()
+        | ValueNone ->
+          self |> ValueOption.iter(fun cell -> cell.Raise(onClickAction))
 
     let keys: KeyEvent -> bool =
       fun e ->
@@ -987,6 +994,9 @@ module MetroLiveTile =
         override _.Builds = state.Builds
 
         override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <- ValueSome(Callback(onClickAction))
+
           if not state.IsMounted then
             mounted(
               this,
@@ -1153,8 +1163,8 @@ type MetroCycleTileCell() =
 
   abstract Builds: int
 
-  // Gives a click of the host to the host cell, as a Goo.Widgets control
-  // does. The owner rule then rebuilds the host cell.
+  // Gives a click of the host to the host cell. The owner rule then
+  // rebuilds the host cell.
   member this.Raise(callback: unit -> unit) = callback()
 
   member this.AnimateFloat(initial: float) : Anim<float> =
@@ -1558,10 +1568,17 @@ module MetroCycleTile =
     let mutable self: MetroCycleTileCell voption = ValueNone
     let onClickAction = onClick
 
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback voption = ValueNone
+
     // One delegate for the life of the cell. It gives each click to the host
     // cell, so the owner rule rebuilds the host.
     let click =
-      fun () -> self |> ValueOption.iter(fun cell -> cell.Raise(onClickAction))
+      fun () ->
+        match hostCallback with
+        | ValueSome callback -> callback.Invoke()
+        | ValueNone ->
+          self |> ValueOption.iter(fun cell -> cell.Raise(onClickAction))
 
     let keys: KeyEvent -> bool =
       fun e ->
@@ -1594,6 +1611,9 @@ module MetroCycleTile =
         override _.Builds = state.Builds
 
         override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <- ValueSome(Callback(onClickAction))
+
           if not state.IsMounted then
             mounted(
               this,
@@ -1689,8 +1709,8 @@ type MetroFlipTileCell() =
 
   abstract Builds: int
 
-  // Gives a click of the host to the host cell, as a Goo.Widgets control
-  // does. The owner rule then rebuilds the host cell.
+  // Gives a click of the host to the host cell. The owner rule then
+  // rebuilds the host cell.
   member this.Raise(callback: unit -> unit) = callback()
 
   member this.AnimateFloat(initial: float) : Anim<float> =
@@ -2076,6 +2096,9 @@ module MetroFlipTile =
     // each click to the host cell, so the owner rule rebuilds the host. The
     // tile owns the click callback, so Goo rebuilds the tile as well. A
     // click during the shrink reverses the pending target and restarts.
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback voption = ValueNone
+
     let click =
       fun () ->
         self
@@ -2087,7 +2110,10 @@ module MetroFlipTile =
               not state.Flipped
 
           requestFlip(state, target)
-          cell.Raise(onClickAction))
+
+          match hostCallback with
+          | ValueSome callback -> callback.Invoke()
+          | ValueNone -> cell.Raise(onClickAction))
 
     let keys: KeyEvent -> bool =
       fun e ->
@@ -2125,6 +2151,9 @@ module MetroFlipTile =
         override _.Builds = state.Builds
 
         override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <- ValueSome(Callback(onClickAction))
+
           if not state.IsMounted then
             mounted(context, attachmentOf(this.Host, onPreferencesChanged))
 

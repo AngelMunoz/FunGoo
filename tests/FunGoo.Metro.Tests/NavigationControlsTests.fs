@@ -333,6 +333,114 @@ let ``MetroPanoramaCell scrolls through its handle with zero section rebuilds``
   Assert.Equal(buildsBefore, sectionBuilds)
 
 [<Fact>]
+let ``MetroPanorama wheel pans mid-strip, not at either end, and not under Shift``
+  ()
+  =
+  use host = createHost(600, 400)
+  let pageHandle = ElementHandle()
+
+  let sections = [|
+    MetroPanorama.sizedSection("s1", "one", 400.0)
+    MetroPanorama.sizedSection("s2", "two", 400.0)
+    MetroPanorama.sizedSection("s3", "three", 400.0)
+  |]
+
+  // The host keeps the cell and mounts it with the input of each build.
+  let panCell = MetroPanorama.create(ValueNone, (fun id -> MetroText.body id))
+
+  let root =
+    CaptureCell.create(fun () ->
+      let page =
+        Container(
+          Handle = pageHandle,
+          FlexDirection = FlexDirection.Column,
+          Width = Length.Percent 100.0,
+          Height = Length.Percent 100.0,
+          OverflowY = Overflow.Scroll,
+          OverflowX = Overflow.Hidden
+        )
+
+      let strip =
+        Container(
+          FlexDirection = FlexDirection.Column,
+          Width = Length.Percent 100.0,
+          Height = Length.Px 240.0,
+          FlexShrink = 0.0
+        )
+          .Children(
+            Cell.Mount(
+              MetroPanorama.defaults("panorama", sections),
+              Func<_>(fun () -> panCell),
+              "pan"
+            )
+          )
+
+      page.Add(strip)
+      page.Add(Container(Height = Length.Px 800.0, FlexShrink = 0.0))
+      page)
+
+  let window = Window(Root = root)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 3)
+
+  let pan = panCell
+  let rangeX = pan.ScrollHandle.ScrollRange.X
+
+  Assert.True(
+    rangeX > 0.0,
+    $"Expected a horizontal scroll range on the panorama, got {rangeX}."
+  )
+
+  Assert.True(
+    pageHandle.ScrollRange.Y > 100.0,
+    $"Expected a vertical scroll range on the parent, got {pageHandle.ScrollRange.Y}."
+  )
+
+  let wheel(dy: float, modifiers: KeyModifiers) =
+    window.PlatformInput.PointerWheel(300.0, 150.0, 0.0, dy, modifiers)
+    pumpFrames(host, 2)
+
+  // Mid-strip: the wheel pans the panorama and must not scroll the parent.
+  Assert.True(pageHandle.JumpTo(y = Nullable 50.0))
+  Assert.True(pan.ScrollHandle.JumpTo(x = Nullable 0.0))
+  pumpFrames(host, 2)
+  wheel(-2.0, KeyModifiers.None)
+
+  Assert.True(
+    pan.ScrollHandle.ScrollOffset.X > 0.0,
+    $"Expected the wheel to pan the panorama, got {pan.ScrollHandle.ScrollOffset.X}."
+  )
+
+  Assert.Equal(50.0, pageHandle.ScrollOffset.Y, 3)
+
+  // At either end the offset cannot move. This test pins only the
+  // Panorama side: no pan at either end. It does not show that the wheel
+  // then scrolls the parent, because the headless host steps no smooth
+  // scroll and `ScrollTarget` is internal to Goo. That parent-side check
+  // needs a Goo test facility that reads the scroll target or steps a
+  // smooth scroll in a headless host.
+  Assert.True(pageHandle.JumpTo(y = Nullable 50.0))
+  Assert.True(pan.ScrollHandle.JumpTo(x = Nullable rangeX))
+  pumpFrames(host, 2)
+  wheel(-2.0, KeyModifiers.None)
+  Assert.Equal(rangeX, pan.ScrollHandle.ScrollOffset.X, 3)
+
+  Assert.True(pageHandle.JumpTo(y = Nullable 50.0))
+  Assert.True(pan.ScrollHandle.JumpTo(x = Nullable 0.0))
+  pumpFrames(host, 2)
+  wheel(2.0, KeyModifiers.None)
+  Assert.Equal(0.0, pan.ScrollHandle.ScrollOffset.X, 3)
+
+  // Under Shift the native Shift+wheel chain owns the event, so the
+  // strip must not jump. The old `wheelPan` jumped it, thus this case
+  // fails on the old code.
+  Assert.True(pan.ScrollHandle.JumpTo(x = Nullable 0.0))
+  pumpFrames(host, 2)
+  wheel(-2.0, KeyModifiers.Shift)
+  Assert.Equal(0.0, pan.ScrollHandle.ScrollOffset.X, 3)
+
+[<Fact>]
 let ``MetroTabView and MetroBreadcrumbBar raise their events to the host callback``
   ()
   =
@@ -354,6 +462,98 @@ let ``MetroTabView and MetroBreadcrumbBar raise their events to the host callbac
 
   crumbCell.Raise(crumbEvent, "a")
   Assert.Equal("a", selectedCrumb)
+
+[<Fact>]
+let ``MetroBreadcrumbCell selection rebuilds its host``() =
+  use host = createHost(800, 400)
+  let mutable selected: string voption = ValueNone
+
+  // The host keeps the cell. Its handler writes state only, with no
+  // Rebuild call.
+  let crumbCell = MetroBreadcrumbBar.create(fun id -> selected <- ValueSome id)
+
+  let items = [|
+    MetroBreadcrumbBar.item("a", "A")
+    MetroBreadcrumbBar.item("b", "B")
+    MetroBreadcrumbBar.item("c", "C")
+  |]
+
+  let root =
+    CaptureCell.create(fun () ->
+      Cell.Mount(
+        MetroBreadcrumbBar.defaults items,
+        Func<_>(fun () -> crumbCell),
+        "crumbs"
+      ))
+
+  let window = Window(Root = root)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 2)
+
+  let mutable tree: Blob = null
+  root.DuringBuild(host, fun () -> tree <- crumbCell.View)
+
+  let segment =
+    match findBlobByKey(tree, "a") with
+    | ValueSome blob -> blob :?> Button
+    | ValueNone -> failwith "Expected the segment button of 'a'."
+
+  let buildsBefore = root.Builds
+  segment.OnClick.Invoke()
+  pumpFrames(host, 2)
+
+  Assert.Equal(ValueSome "a", selected)
+  Assert.Equal(buildsBefore + 1, root.Builds)
+
+[<Fact>]
+let ``MetroTabViewCell selection rebuilds its host``() =
+  use host = createHost(800, 400)
+  let mutable selectedId = "doc1"
+
+  // The host keeps the cell. Its handler writes state only, with no
+  // Rebuild call.
+  let tabCell =
+    MetroTabView.create(
+      (fun event ->
+        match event with
+        | MetroTabViewEvent.Selected id -> selectedId <- id
+        | _ -> ()),
+      fun _ -> Container() :> Blob
+    )
+
+  let items = [|
+    MetroTabView.item("doc1", "Doc 1")
+    MetroTabView.item("doc2", "Doc 2")
+  |]
+
+  let root =
+    CaptureCell.create(fun () ->
+      Cell.Mount(
+        MetroTabView.defaults(items, selectedId),
+        Func<_>(fun () -> tabCell),
+        "tabs"
+      ))
+
+  let window = Window(Root = root)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 2)
+
+  let mutable tree: Blob = null
+  root.DuringBuild(host, fun () -> tree <- tabCell.View)
+
+  let tab =
+    match findBlobByKey(tree, "doc2") with
+    | ValueSome blob -> childAt(blob, 0) :?> Button
+    | ValueNone -> failwith "Expected the tab button of 'doc2'."
+
+  let buildsBefore = root.Builds
+  tab.OnClick.Invoke()
+  pumpFrames(host, 2)
+
+  Assert.Equal("doc2", selectedId)
+  Assert.Equal(buildsBefore + 1, root.Builds)
 
 [<Fact>]
 let ``MetroAppBarButton, MetroAppBarToggleButton, and MetroAppBarSeparator wire click, toggle, and visibility``

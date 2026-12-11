@@ -352,3 +352,34 @@ let ``MetroFlipViewCell slides on navigation and honors reduced motion``() =
   root.RebuildCell()
   pumpFrames(host, 1)
   assertListEqual([ "alpha" ], List.ofSeq rendered)
+
+[<Fact>]
+let ``MetroFlipViewCell navigation rebuilds its host``() =
+  use host = createHost(800, 600)
+  let mutable selectedId = "alpha"
+
+  let cell =
+    MetroFlipView.create(
+      (fun id -> selectedId <- id),
+      (fun id -> Container(Key = $"content-{id}") :> Blob)
+    )
+
+  let root =
+    CaptureCell.create(fun () ->
+      Cell.Mount(
+        MetroFlipView.defaults(items, "alpha"),
+        Func<_>(fun () -> cell),
+        "flip"
+      ))
+
+  let window = Window(Root = root)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 2)
+
+  let buildsBefore = root.Builds
+  cell.Handle(MetroFlipViewEvent.Navigate 1)
+  pumpFrames(host, 2)
+
+  Assert.Equal("beta", selectedId)
+  Assert.Equal(buildsBefore + 1, root.Builds)

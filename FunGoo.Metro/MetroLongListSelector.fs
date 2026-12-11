@@ -3,7 +3,6 @@ namespace FunGoo.Metro
 open System
 open System.Collections.Generic
 open Goo
-open Goo.Widgets.Data
 open FunGoo.Children
 open FunGoo.Setters
 
@@ -866,15 +865,15 @@ module MetroLongListSelector =
     let rows = rowsFor(state, input)
 
     let list =
-      (VirtualLists.Rows<MetroLongListRow>(
-        rows,
-        rowHeight,
-        ctx.RowKey,
-        ctx.RowBuilder,
-        false,
-        Nullable(),
-        null
-      ))
+      MetroVirtual
+        .element(
+          {
+            Items = rows
+            RowHeight = rowHeight
+            KeyOf = ctx.RowKey
+            Build = ctx.RowBuilder
+          }
+        )
         .FlexDirection(FlexDirection.Column)
         .FlexWrap(FlexWrap.NoWrap)
         .OverflowX(Overflow.Hidden)
@@ -1025,9 +1024,16 @@ module MetroLongListSelector =
     let mutable self: MetroLongListSelectorCell voption = ValueNone
     let onEventAction = onEvent
 
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback<MetroLongListEvent> voption = ValueNone
+
     let raise =
       (fun event ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, event)))
+        match hostCallback with
+        | ValueSome callback -> callback.Invoke(event)
+        | ValueNone ->
+          self
+          |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, event)))
 
     let context: SelectorContext = {
       State = state
@@ -1048,6 +1054,10 @@ module MetroLongListSelector =
         override _.Handle(event) = handle(context, event)
 
         override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <-
+              ValueSome(Callback<MetroLongListEvent>(onEventAction))
+
           let input = this.Props
           inputChanged(context, input, reducedMotionOf this.Host)
 

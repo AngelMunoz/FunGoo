@@ -53,8 +53,8 @@ type MetroFlipViewCell() =
 
   abstract Handle: event: MetroFlipViewEvent -> unit
 
-  // Gives a navigation request of the host to the host cell, as a
-  // Goo.Widgets control does. The owner rule then rebuilds the host cell.
+  // Gives a navigation request of the host to the host cell. The owner
+  // rule then rebuilds the host cell.
   member this.Raise(callback: string -> unit, value: string) = callback value
 
   member this.AnimatePoint(initial: Point) : Anim<Point> =
@@ -779,11 +779,17 @@ module MetroFlipView =
     let mutable self: MetroFlipViewCell voption = ValueNone
     let onSelectAction = onSelect
 
+    // Wrapped into a host-owned Callback on the first props change.
+    let mutable hostCallback: Callback<string> voption = ValueNone
+
     // One delegate for the life of the cell. It gives each navigation request
     // to the host cell, so the owner rule rebuilds the host.
     let select =
       (fun id ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onSelectAction, id)))
+        match hostCallback with
+        | ValueSome callback -> callback.Invoke(id)
+        | ValueNone ->
+          self |> ValueOption.iter(fun cell -> cell.Raise(onSelectAction, id)))
 
     let context: FlipContext = {
       State = state
@@ -801,6 +807,9 @@ module MetroFlipView =
         override this.Handle(event) = handle(context, event)
 
         override this.PropsChanged(_previous) =
+          if hostCallback.IsNone then
+            hostCallback <- ValueSome(Callback<string>(onSelectAction))
+
           let input = this.Props
 
           inputChanged(

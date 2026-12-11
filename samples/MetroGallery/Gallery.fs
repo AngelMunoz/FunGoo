@@ -391,11 +391,14 @@ let tabContent(env: ShellEnv, tabId: string) : Blob =
   match tabId with
   | "hub" -> HubPage.mountHub env.Hub
   | "type" -> TypePage.view()
-  | "input" -> Cell.Mount<Cell>("input-page", env.InputPage)
-  | "collections" -> Cell.Mount<Cell>("collections-page", env.CollectionsPage)
-  | "navigate" -> Cell.Mount<Cell>("navigate-page", env.NavigatePage)
-  | "dialogs" -> Cell.Mount<Cell>("dialogs-page", env.DialogsPage)
-  | "motion" -> Cell.Mount<Cell>("motion-page", env.MotionPage)
+  | "input" -> Cell.Mount<Cell>(factory = env.InputPage, key = "input-page")
+  | "collections" ->
+    Cell.Mount<Cell>(factory = env.CollectionsPage, key = "collections-page")
+  | "navigate" ->
+    Cell.Mount<Cell>(factory = env.NavigatePage, key = "navigate-page")
+  | "dialogs" ->
+    Cell.Mount<Cell>(factory = env.DialogsPage, key = "dialogs-page")
+  | "motion" -> Cell.Mount<Cell>(factory = env.MotionPage, key = "motion-page")
   | _ -> TypePage.view()
 
 /// The content of the settings flyout: the three modes and one swatch for
@@ -407,7 +410,7 @@ let settingsContent(model: GalleryModel, dispatch: GalleryMsg -> unit) : Blob =
     Container(
       FlexDirection = FlexDirection.Row,
       FlexWrap = FlexWrap.Wrap,
-      Gap = Length.Pixels 8.0
+      Gap = Length.Px 8.0
     )
 
   let accents = MetroAccent.named
@@ -419,27 +422,20 @@ let settingsContent(model: GalleryModel, dispatch: GalleryMsg -> unit) : Blob =
     let borderColor =
       if isSelected then theme.Palette.Foreground else accent.Base
 
-    // One delegate for the click and for the two keys.
-    let selectAction = Action(fun () -> dispatch(AccentChanged kind))
-
     let swatch =
       Button(
         Key = $"accent-{name}",
-        Width = Length.Pixels 44.0,
-        Height = Length.Pixels 44.0,
+        Width = Length.Px 44.0,
+        Height = Length.Px 44.0,
         BackgroundColor = accent.Base,
-        BorderRadius = Length.Pixels 0.0,
+        BorderRadius = Length.Px 0.0,
         BoxShadows = Array.empty,
-        BorderWidth = Edges(Length.Pixels(if isSelected then 3.0 else 1.0)),
+        BorderWidth = Edges(Length.Px(if isSelected then 3.0 else 1.0)),
         BorderColor = Edges<Color>(borderColor),
         Cursor = Cursor.Pointer,
         Focusable = true,
         TabStop = true,
-        OnClick = selectAction,
-        KeyBindings = [|
-          KeyBinding(Key.Enter, KeyModifiers.None, selectAction)
-          KeyBinding(Key.Space, KeyModifiers.None, selectAction)
-        |],
+        OnClick = Callback(fun () -> dispatch(AccentChanged kind)),
         Accessibility =
           Accessibility(
             Role = AccessibilityRole.Button,
@@ -450,12 +446,12 @@ let settingsContent(model: GalleryModel, dispatch: GalleryMsg -> unit) : Blob =
 
     swatchGrid.Add(swatch)
 
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 20.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 20.0)
     .Children(
-      Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
+      Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 8.0)
         .Children(
           MetroText.caption "APPEARANCE",
-          Container(FlexDirection = FlexDirection.Row, Gap = Length.Pixels 8.0)
+          Container(FlexDirection = FlexDirection.Row, Gap = Length.Px 8.0)
             .Children(
               MetroTilt.mount(
                 "settings-mode-dark",
@@ -483,7 +479,7 @@ let settingsContent(model: GalleryModel, dispatch: GalleryMsg -> unit) : Blob =
               )
             )
         ),
-      Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
+      Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 8.0)
         .Children(
           MetroText.caption $"ACCENT ({accents.Count} METRO COLORS)",
           swatchGrid
@@ -517,16 +513,15 @@ let page
       FlexGrow = 1.0,
       Width = Length.Percent 100.0,
       Padding =
-        Edges(
-          Length.Pixels 24.0,
-          Length.Pixels 32.0,
-          Length.Pixels 12.0,
-          Length.Pixels 32.0
-        ),
+        Edges(Length.Px 24.0, Length.Px 32.0, Length.Px 12.0, Length.Px 32.0),
       Overflow = Overflow.Hidden
     )
       .Children(
-        Cell.Mount("gallery-pivot", pivotInput model, fun () -> env.Pivot)
+        Cell.Mount(
+          pivotInput model,
+          factory = (fun () -> env.Pivot),
+          key = "gallery-pivot"
+        )
       )
 
   let bar =
@@ -535,20 +530,20 @@ let page
 
   let flyout =
     Cell.Mount(
-      "gallery-settings-flyout",
       MetroSettingsFlyout.defaults("Settings", model.SettingsOpen),
-      fun () -> env.SettingsFlyout
+      factory = (fun () -> env.SettingsFlyout),
+      key = "gallery-settings-flyout"
     )
 
   let dialog =
     Cell.Mount(
-      "gallery-content-dialog",
       {
         MetroContentDialog.defaults("Metro Content Dialog", model.DialogOpen) with
             PrimaryText = ValueSome "Confirm"
             SecondaryText = ValueSome "Cancel"
       },
-      fun () -> env.ContentDialog
+      factory = (fun () -> env.ContentDialog),
+      key = "gallery-content-dialog"
     )
 
   Container(
@@ -650,7 +645,7 @@ let create
   // messages that change the hub values rebuild the mounted hub here.
   let requestHubRebuild() =
     if (envOf().Latest.ActiveTab) = "hub" then
-      hubRef |> ValueOption.iter(fun hub -> hub.Rebuild())
+      hubRef |> ValueOption.iter(fun hub -> hub.RebuildCell())
 
   // `create` makes the Pivot, the flyout, and the dialog once. They stay
   // mounted in the shell, and the headless check reads them.

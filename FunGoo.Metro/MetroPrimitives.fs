@@ -2,7 +2,6 @@ namespace FunGoo.Metro
 
 open System
 open Goo
-open Goo.Widgets.Layout
 open FunGoo.Children
 
 [<Struct>]
@@ -214,27 +213,118 @@ module MetroExpander =
       else
         16.0
 
-    let disclosure =
-      Disclosure(
-        Label = heading,
-        Content = content,
-        Expanded = props.Expanded,
-        Disabled = props.Disabled,
-        OnExpandedChange = (onExpandedChange),
-        AccessibilityName = a11yName,
-        HeaderHeight = Nullable 44.0,
-        HeaderPadding = Nullable 12.0,
-        ContentPadding = Nullable pad,
-        BackgroundColor = Nullable p.BackgroundAlt,
-        HoverColor = Nullable p.Hover,
-        TextColor = Nullable p.Foreground,
-        BorderColor =
-          Nullable(if theme.HighContrast then p.Foreground else p.Border),
-        BorderWidth = Nullable(if theme.HighContrast then 2.0 else 1.0),
-        BorderRadius = Nullable 0.0
+    let borderColor = if theme.HighContrast then p.Foreground else p.Border
+
+    let borderWidth = if theme.HighContrast then 2.0 else 1.0
+
+    let disabledTextColor =
+      if theme.HighContrast then
+        p.Foreground
+      else
+        p.ForegroundDisabled
+
+    let textColor = if props.Disabled then disabledTextColor else p.Foreground
+
+    let coreDirection =
+      match Goo.Theme.Read() with
+      | null -> Nullable()
+      | coreTheme -> coreTheme.Direction
+
+    let rightToLeft =
+      (coreDirection |> ValueOption.ofNullable) =
+        ValueSome Direction.RightToLeft
+
+    let glyph =
+      if props.Expanded then "expand_more"
+      elif rightToLeft then "chevron_left"
+      else "chevron_right"
+
+    let indicator = MetroIcons.Create(glyph, 20.0, textColor)
+
+    let headingText =
+      Text(
+        Content = heading,
+        FontFamily = theme.FontFamily,
+        FontSize =
+          Length.Px(
+            MetroTypography.size MetroTextRole.Body * theme.TextScaleFactor
+          ),
+        Color = textColor,
+        TextWrap = TextWrap.NoWrap
       )
 
-    disclosure.Build()
+    let header =
+      Button(
+        Key = "header",
+        FlexDirection = FlexDirection.Row,
+        AlignItems = AlignItems.Center,
+        JustifyContent = JustifyContent.Start,
+        Gap = Length.Px 8.0,
+        MinHeight = Length.Px 44.0,
+        FlexShrink = 0.0,
+        Padding = Edges(Length.Px 12.0),
+        BackgroundColor = Color.Transparent,
+        Color = p.Foreground,
+        BorderRadius = Length.Px 0.0,
+        BorderWidth = Edges(Length.Px(if theme.HighContrast then 2.0 else 0.0)),
+        BorderColor = Edges<Color>(Color.Transparent),
+        BoxShadows = PrimitivesInternals.emptyShadows,
+        Cursor = (if props.Disabled then Cursor.Default else Cursor.Pointer),
+        Focusable = not props.Disabled,
+        TabStop = not props.Disabled,
+        Disabled = props.Disabled,
+        DisabledStyle =
+          Style(BackgroundColor = Color.Transparent, Color = textColor),
+        HoverStyle = Style(BackgroundColor = p.Hover),
+        FocusStyle =
+          Style(
+            OutlineWidth = Length.Px 2.0,
+            OutlineColor = p.Foreground,
+            OutlineOffset = Length.Px 2.0
+          ),
+        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionEasing = Easing.EaseOut,
+        OnClick =
+          Callback(fun () ->
+            if not props.Disabled then
+              onExpandedChange(not props.Expanded)),
+        Accessibility =
+          Accessibility(
+            Role = AccessibilityRole.Button,
+            Name = a11yName,
+            Expanded = Nullable props.Expanded
+          )
+      )
+        .Children([| indicator :> Blob; headingText :> Blob |])
+
+    let body =
+      Container(
+        Key = "content",
+        Padding = Edges(Length.Px pad),
+        MinWidth = Length.Px 0.0,
+        Display = (if props.Expanded then Display.Flex else Display.None),
+        Accessibility =
+          Accessibility(
+            Role = AccessibilityRole.Group,
+            Hidden = not props.Expanded
+          )
+      )
+
+    if not(isNull content) then
+      body.Add(content)
+
+    Container(
+      Width = Length.Percent 100.0,
+      MinWidth = Length.Px 0.0,
+      FlexShrink = 0.0,
+      BackgroundColor = p.BackgroundAlt,
+      BorderColor = Edges<Color>(borderColor),
+      BorderWidth = Edges(Length.Px borderWidth),
+      BorderRadius = Length.Px 0.0,
+      Overflow = Overflow.Hidden,
+      BoxShadows = PrimitivesInternals.emptyShadows
+    )
+      .Children([| header :> Blob; body :> Blob |])
 
 
 

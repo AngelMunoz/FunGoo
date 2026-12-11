@@ -2,7 +2,6 @@ module MetroGallery.Pages.CollectionsPage
 
 open System
 open Goo
-open Goo.Widgets.Data
 open FunGoo.Children
 open FunGoo.Metro
 
@@ -253,6 +252,9 @@ type TileLabel = {
 type CollectionsPageCell() =
   inherit Cell()
 
+  /// Runs one rebuild of this cell.
+  member this.RebuildCell() = this.Rebuild()
+
   /// <c>true</c> when the page asks for the zoomed-out overview.
   abstract ZoomedOut: bool
 
@@ -271,8 +273,8 @@ type CollectionsPageCell() =
   /// The mounted tree view cell. The headless check gives events to it.
   abstract TreeCell: MetroTreeViewCell voption
 
-  /// The delegate of the tree events, for the headless check.
-  abstract TreeHandler: Action<MetroTreeViewEvent>
+  /// The handler of the tree events, for the headless check.
+  abstract TreeHandler: MetroTreeViewEvent -> unit
 
   /// Identifiers of the selected tree nodes.
   abstract SelectedTreeIds: string array
@@ -284,9 +286,8 @@ type CollectionsPageCell() =
   abstract Builds: int
 
 /// The handler of one list collection of the page. The collection gives
-/// each event to this page through `InvokeInputCallback`, so the owner rule
-/// rebuilds the page. The handler writes the state and does not call
-/// `Rebuild()`.
+/// each event to this page, so the owner rule rebuilds the page. The
+/// handler writes the state and does not call `Rebuild()`.
 let handlerOf
   (state: CollectionsState, select: string array -> unit)
   : MetroListEvent -> unit =
@@ -294,8 +295,8 @@ let handlerOf
   | MetroListEvent.SelectionChanged ids -> select ids
   | MetroListEvent.ItemClick id -> state.LastAction <- $"Activated {id}"
 
-/// Applies one zoom request. The zoom cell gives each request to this page
-/// through `InvokeInputCallback`, so the owner rule rebuilds this page.
+/// Applies one zoom request. The zoom cell gives each request to this
+/// page, so the owner rule rebuilds this page.
 let applyZoom(state: CollectionsState, event: MetroSemanticZoomEvent) : unit =
   state.ZoomedOut <- (event = MetroSemanticZoomEvent.ZoomOut)
 
@@ -333,14 +334,14 @@ let treeProps(state: CollectionsState) : MetroTreeViewProps = {
   MetroTreeView.defaults Content.treeNodes with
       SelectedIds = state.TreeSelected
       ExpandedIds = state.TreeExpanded
-      Height = ValueSome(Length.Pixels 240.0)
+      Height = ValueSome(Length.Px 240.0)
       AccessibilityName = ValueSome "Solution Explorer"
 }
 
 /// One titled section of the page: a subheader in the type ramp, then the
 /// content.
 let section(title: string, content: Blob) : Blob =
-  Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 12.0)
+  Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 12.0)
     .Children(MetroText.subheader title, content)
 
 /// One column of the list view section: a caption above one collection.
@@ -348,9 +349,9 @@ let listColumn(title: string, content: Blob) : Blob =
   Container(
     FlexDirection = FlexDirection.Column,
     FlexGrow = 1.0,
-    FlexBasis = Length.Pixels 0.0,
-    MinWidth = Length.Pixels 0.0,
-    Gap = Length.Pixels 8.0
+    FlexBasis = Length.Px 0.0,
+    MinWidth = Length.Px 0.0,
+    Gap = Length.Px 8.0
   )
     .Children(MetroText.caption title, content)
 
@@ -362,19 +363,14 @@ let flipItemOf(id: string) : Blob =
   Container(
     Key = $"flip-content-{id}",
     FlexDirection = FlexDirection.Column,
-    JustifyContent = JustifyContent.FlexEnd,
+    JustifyContent = JustifyContent.End,
     Width = Length.Percent 100.0,
     Height = Length.Percent 100.0,
-    Padding = Edges(Length.Pixels 24.0),
-    Gap = Length.Pixels 8.0,
+    Padding = Edges(Length.Px 24.0),
+    Gap = Length.Px 8.0,
     BackgroundColor = theme.Palette.BackgroundAlt,
     BorderWidth =
-      Edges(
-        Length.Pixels 6.0,
-        Length.Pixels 0.0,
-        Length.Pixels 0.0,
-        Length.Pixels 0.0
-      ),
+      Edges(Length.Px 6.0, Length.Px 0.0, Length.Px 0.0, Length.Px 0.0),
     BorderColor = Edges<Color>(theme.Accent.Base)
   )
     .Children(
@@ -389,14 +385,14 @@ let zoomTileButton(label: TileLabel, onClick: unit -> unit) : Blob =
 
   Button(
     Key = label.Key,
-    Width = Length.Pixels 232.0,
-    Height = Length.Pixels 72.0,
+    Width = Length.Px 232.0,
+    Height = Length.Px 72.0,
     AlignItems = AlignItems.Center,
     JustifyContent = JustifyContent.Center,
-    Padding = Edges(Length.Pixels 16.0),
+    Padding = Edges(Length.Px 16.0),
     FlexShrink = 0.0,
-    BorderRadius = Length.Pixels 0.0,
-    BorderWidth = Edges(Length.Pixels 0.0),
+    BorderRadius = Length.Px 0.0,
+    BorderWidth = Edges(Length.Px 0.0),
     BorderColor = Edges<Color>(Color.Transparent),
     BoxShadows = Array.empty,
     BackgroundColor = p.BackgroundAlt,
@@ -404,20 +400,16 @@ let zoomTileButton(label: TileLabel, onClick: unit -> unit) : Blob =
     ActiveStyle = Style(BackgroundColor = p.Active),
     FocusStyle =
       Style(
-        OutlineWidth = Length.Pixels 2.0,
+        OutlineWidth = Length.Px 2.0,
         OutlineColor = p.Foreground,
-        OutlineOffset = Length.Pixels 2.0
+        OutlineOffset = Length.Px 2.0
       ),
     TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
     TransitionEasing = Easing.EaseOut,
     Cursor = Cursor.Pointer,
     Focusable = true,
     TabStop = true,
-    OnClick = onClick,
-    KeyBindings = [|
-      KeyBinding(Key.Enter, KeyModifiers.None, onClick)
-      KeyBinding(Key.Space, KeyModifiers.None, onClick)
-    |],
+    OnClick = Callback(onClick),
     Accessibility =
       Accessibility(Role = AccessibilityRole.Button, Name = label.Label)
   )
@@ -436,8 +428,8 @@ let zoomDetailView(ctx: ZoomContext) : Blob =
     Container(
       FlexDirection = FlexDirection.Row,
       Width = Length.Percent 100.0,
-      AlignItems = AlignItems.FlexStart,
-      Gap = Length.Pixels 24.0
+      AlignItems = AlignItems.Start,
+      Gap = Length.Px 24.0
     )
 
   for group in Content.zoomGroups do
@@ -449,7 +441,7 @@ let zoomDetailView(ctx: ZoomContext) : Blob =
       Container(
         Key = $"group-{group}",
         FlexDirection = FlexDirection.Column,
-        Gap = Length.Pixels 8.0
+        Gap = Length.Px 8.0
       )
         .Children(header)
 
@@ -476,7 +468,7 @@ let zoomOverviewView(ctx: ZoomContext) : Blob =
     Container(
       FlexDirection = FlexDirection.Row,
       Width = Length.Percent 100.0,
-      Gap = Length.Pixels 24.0
+      Gap = Length.Px 24.0
     )
 
   for group in Content.zoomGroups do
@@ -504,7 +496,7 @@ let renderZoom(ctx: ZoomContext, isZoomedOut: bool) : Blob =
 let groupedSection(state: CollectionsState) : Blob =
   section(
     "grouped list view",
-    Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
+    Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 8.0)
       .Children(
         MetroText.secondary
           "The grouped list files rows under one header per initial letter.",
@@ -513,7 +505,7 @@ let groupedSection(state: CollectionsState) : Blob =
           "gallery-list-grouped",
           Content.items,
           selectedIds = state.GroupedSelected,
-          height = Length.Pixels 300.0,
+          height = Length.Px 300.0,
           groupKey = Content.groupOf
         )
       )
@@ -523,7 +515,7 @@ let groupedSection(state: CollectionsState) : Blob =
 let listsSection(state: CollectionsState) : Blob =
   section(
     "list view",
-    Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
+    Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 8.0)
       .Children(
         MetroText.secondary
           "The host owns the selection. Each selected row shows a 3 px accent \
@@ -532,7 +524,7 @@ let listsSection(state: CollectionsState) : Blob =
           FlexDirection = FlexDirection.Row,
           Width = Length.Percent 100.0,
           FlexShrink = 0.0,
-          Gap = Length.Pixels 24.0
+          Gap = Length.Px 24.0
         )
           .Children(
             listColumn(
@@ -542,7 +534,7 @@ let listsSection(state: CollectionsState) : Blob =
                 "gallery-list-single",
                 Content.items,
                 selectedIds = state.SingleSelected,
-                height = Length.Pixels 300.0
+                height = Length.Px 300.0
               )
             ),
             listColumn(
@@ -553,7 +545,7 @@ let listsSection(state: CollectionsState) : Blob =
                 Content.items,
                 selectedIds = state.MultipleSelected,
                 mode = MetroListSelectionMode.Multiple,
-                height = Length.Pixels 300.0
+                height = Length.Px 300.0
               )
             )
           )
@@ -564,7 +556,7 @@ let listsSection(state: CollectionsState) : Blob =
 let boxSection(state: CollectionsState) : Blob =
   section(
     "list box",
-    Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
+    Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 8.0)
       .Children(
         MetroText.secondary "The list box adds a 2 px border.",
         MetroListBox.build(
@@ -572,7 +564,7 @@ let boxSection(state: CollectionsState) : Blob =
           "gallery-list-box",
           Content.choices,
           selectedIds = state.BoxSelected,
-          height = Length.Pixels 160.0
+          height = Length.Px 160.0
         )
       )
   )
@@ -581,7 +573,7 @@ let boxSection(state: CollectionsState) : Blob =
 let gridSection(state: CollectionsState) : Blob =
   section(
     "grid view",
-    Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
+    Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 8.0)
       .Children(
         MetroText.secondary
           "The grid view mounts only the tiles near the viewport.",
@@ -591,7 +583,7 @@ let gridSection(state: CollectionsState) : Blob =
           Content.tiles,
           selectedIds = state.GridSelected,
           tileSize = 96.0,
-          height = Length.Pixels 216.0,
+          height = Length.Px 216.0,
           accessibilityName = "Apps"
         )
       )
@@ -604,9 +596,13 @@ let treeSection
   : Blob =
   section(
     "tree view",
-    Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
+    Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 8.0)
       .Children(
-        Cell.Mount("gallery-tree-view", treeProps state, treeFactory),
+        Cell.Mount(
+          treeProps state,
+          factory = treeFactory,
+          key = "gallery-tree-view"
+        ),
         MetroText.caption state.TreeAction
       )
   )
@@ -615,7 +611,7 @@ let treeSection
 let flipSection(state: CollectionsState) : Blob =
   section(
     "flip view",
-    Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
+    Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 8.0)
       .Children(
         MetroText.secondary
           "One item at a time. Swipe, use Left, Right, PageUp, PageDown, Home, \
@@ -623,7 +619,7 @@ let flipSection(state: CollectionsState) : Blob =
         Container(
           FlexDirection = FlexDirection.Column,
           Width = Length.Percent 100.0,
-          Height = Length.Pixels 360.0,
+          Height = Length.Px 360.0,
           FlexShrink = 0.0
         )
           .Children(
@@ -645,15 +641,15 @@ let zoomSection
   : Blob =
   section(
     "semantic zoom",
-    Container(FlexDirection = FlexDirection.Column, Gap = Length.Pixels 8.0)
+    Container(FlexDirection = FlexDirection.Column, Gap = Length.Px 8.0)
       .Children(
         MetroText.secondary
           "The same content at two levels. Select the zoom button in the top \
            end corner. In the overview, select a group to zoom in.",
         Cell.Mount(
-          "gallery-zoom",
           MetroSemanticZoom.defaults state.ZoomedOut,
-          zoomFactory
+          factory = zoomFactory,
+          key = "gallery-zoom"
         ),
         MetroText.caption state.ZoomAction
       )
@@ -669,14 +665,9 @@ let view(state: CollectionsState, factories: CollectionFactories) : Blob =
     FlexGrow = 1.0,
     OverflowY = Overflow.Scroll,
     OverflowX = Overflow.Hidden,
-    Gap = Length.Pixels 24.0,
+    Gap = Length.Px 24.0,
     Padding =
-      Edges(
-        Length.Pixels 4.0,
-        Length.Pixels 12.0,
-        Length.Pixels 24.0,
-        Length.Pixels 0.0
-      )
+      Edges(Length.Px 4.0, Length.Px 12.0, Length.Px 24.0, Length.Px 0.0)
   )
     .Children(
       MetroText.title "collections",
@@ -719,7 +710,7 @@ let create() : CollectionsPageCell =
   let mutable self: CollectionsPageCell voption = ValueNone
 
   let rebuildPage() =
-    self |> ValueOption.iter(fun page -> page.Rebuild())
+    self |> ValueOption.iter(fun page -> page.RebuildCell())
 
   let ctx: ZoomContext = {
     State = state
@@ -728,8 +719,7 @@ let create() : CollectionsPageCell =
 
   // The cell and the headless check give each tree event through the same
   // delegate.
-  let treeHandler =
-    Action<MetroTreeViewEvent>(fun event -> applyTree(state, event))
+  let treeHandler = fun event -> applyTree(state, event)
 
   // Each factory makes a fresh cell at each mount and keeps it for the
   // headless check.
@@ -746,7 +736,7 @@ let create() : CollectionsPageCell =
         cell
     Tree =
       fun () ->
-        let cell = MetroTreeView.create treeHandler.Invoke
+        let cell = MetroTreeView.create treeHandler
         state.TreeRef <- ValueSome cell
         cell
   }
@@ -759,7 +749,7 @@ let create() : CollectionsPageCell =
       override _.LastOverview = state.LastOverview
       override _.ZoomCell = state.ZoomRef
       override _.TreeCell = state.TreeRef
-      override _.TreeHandler = treeHandler
+      override _.TreeHandler(event) = treeHandler event
       override _.SelectedTreeIds = state.TreeSelected
       override _.ExpandedTreeIds = state.TreeExpanded
       override _.Builds = state.Builds

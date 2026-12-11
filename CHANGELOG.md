@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Metro:** The Metro controls, the Metro gallery, and the Metro tests now build on the Goo 0.33 core surface. A page inside a Pivot keeps its bound height, so a scrollable page in a Pivot tab scrolls vertically as before.
+
+### Fixed
+
+- **Metro:** A teaching tip can be closed again. Its close button, its action button, Escape, a press outside, and a second press on the button that opened it all close it.
+- **Metro:** A Panorama at the start or the end of its strip no longer traps the mouse wheel. The wheel now scrolls the page around the Panorama.
+- **Metro:** Host pages rebuild after an event from the breadcrumb bar, the calendar, the date picker, the tab view, the combo box, the list picker, the flip view, the list view, the grid view, the number box, the rating, and the live, cycle, and flip tiles. Selections, open state, and values stay current with no host-side rebuild workaround.
+
 ## [0.10.1] - 2026-12-05
 
 ### Changed
