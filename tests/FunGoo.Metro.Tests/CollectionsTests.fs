@@ -81,9 +81,7 @@ let ``MetroGridView mounts a held cell inside a build``() =
   let root =
     CaptureCell.create(fun () ->
       Container()
-        .Children(
-          [| Cell.Mount(props, Func<_>(fun () -> cell), "grid") :> Blob |]
-        ))
+        .Children([| Cell.Mount(props, Func<_>(fun () -> cell), "grid") |]))
 
   use host = createHost(800, 600)
   let window = Window(Root = root)

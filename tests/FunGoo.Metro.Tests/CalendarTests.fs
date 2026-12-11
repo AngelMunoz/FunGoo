@@ -212,9 +212,7 @@ let ``the calendar date picker mounts an open popup``() =
     CaptureCell.create(fun () ->
       Container()
         .Children(
-          [|
-            Cell.Mount(props, Func<_>(fun () -> dpCell), "cal-dp-open") :> Blob
-          |]
+          [| Cell.Mount(props, Func<_>(fun () -> dpCell), "cal-dp-open") |]
         ))
 
   let window = Window(Root = root)

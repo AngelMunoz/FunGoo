@@ -100,7 +100,7 @@ let ``MetroTiltCell wraps the child, exposes press handlers and passes the child
               Func<_>(fun () -> tiltCell),
               "tilt-2d"
             )
-            :> Blob
+
           |]
         ))
 
@@ -174,7 +174,7 @@ let ``MetroLiveTileCell takes a press and rebuilds host on click``() =
               Func<_>(fun () -> tile),
               "live"
             )
-            :> Blob
+
           |]
         ))
 
@@ -290,7 +290,7 @@ let ``MetroContentDialogCell opens in 2D mode and delivers actions to host``() =
               Func<_>(fun () -> dialog),
               "dlg-2d"
             )
-            :> Blob
+
           |]
         ))
 

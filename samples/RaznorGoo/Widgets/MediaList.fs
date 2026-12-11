@@ -1,18 +1,23 @@
 module GooRes.Widgets.MediaList
 
-open System
 open Goo
-open Goo.Widgets.Layout
+open Goo.Widgets
 open GooRes.Types
 open GooRes.Player
 open FunGoo.Children
-open FunGoo.Interop
-open FunGoo.Widgets
+
+/// The playlist cell. The composition root rebuilds it after store changes
+/// that happen outside its own events.
+[<AbstractClass>]
+type PlaylistCell() =
+  inherit Cell()
+
+  member this.RebuildCell() = this.Rebuild()
 
 let inline clickable
   (id: string, child: Blob, [<InlineIfLambda>] onClick: unit -> unit)
   : Blob =
-  Container(Key = id, OnClick = fun _ -> onClick()).Children child
+  Container(Key = id, OnClick = Callback(fun () -> onClick())).Children child
 
 let inline row
   (
@@ -21,17 +26,24 @@ let inline row
     isSelected: bool,
     [<InlineIfLambda>] onSelect: Song -> unit
   ) : Blob =
+  let bg =
+    if isSelected then
+      Color.Rgb(40, 52, 74)
+    else
+      Color.Rgb(24, 31, 43)
+
   clickable(
     $"song-{index}",
     ListRow(
       Title = song.Name,
       Selected = isSelected,
-      MinHeight = Nullable(lengthFromFloat 36.0),
-      PaddingVertical = Nullable 8.0
+      Style =
+        Style(
+          MinHeight = Length.Px 36.0,
+          BackgroundColor = bg,
+          Color = Color.Rgb(230, 235, 245)
+        )
     )
-      .backgroundColor(Color.Rgb(24, 31, 43))
-      .selectedBackgroundColor(Color.Rgb(40, 52, 74))
-      .textColor(Color.Rgb(230, 235, 245))
       .Build(),
     fun () -> onSelect song
   )
@@ -39,8 +51,8 @@ let inline row
 // The playlist is one mounted cell: its build reads the player store, and a
 // row click rebuilds it through the owner rule. Selecting a row only raises
 // the event; the parent decides what it means.
-let create(player: PlayerState, onSelect: Song -> unit) : Cell = {
-  new Cell() with
+let create(player: PlayerState, onSelect: Song -> unit) : PlaylistCell = {
+  new PlaylistCell() with
     override _.Build() : Blob =
       let selected = player.Selected |> ValueOption.defaultValue -1
 
@@ -51,13 +63,11 @@ let create(player: PlayerState, onSelect: Song -> unit) : Cell = {
         MinHeight = 0,
         OverflowY = Overflow.Scroll,
         OverflowX = Overflow.Hidden,
-        // Goo 0.6.4 dropped the built-in scrollbar thumb look: a scrollbar
-        // only paints when the axis owns authored Track and Thumb parts.
         ScrollbarY =
           Scrollbar(
             Thickness = 10.0,
-            Track = Container(BackgroundColor = Color.Rgb(24, 31, 43)),
-            Thumb = Container(BackgroundColor = Color.Rgb(90, 105, 135))
+            TrackColor = Color.Rgb(24, 31, 43),
+            ThumbColor = Color.Rgb(90, 105, 135)
           ),
         Gap = 2
       )

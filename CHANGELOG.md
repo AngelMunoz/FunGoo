@@ -4,7 +4,10 @@
 
 ### Changed
 
-- **Metro:** The Metro controls, the Metro gallery, and the Metro tests now build on the Goo 0.33 core surface. A page inside a Pivot keeps its bound height, so a scrollable page in a Pivot tab scrolls vertically as before.
+- **Core:** **Breaking:** The Goo dependency is now 0.33.1 (was 0.32.13). Removed `FunGoo.Style.percent` and `FunGoo.Style.topEdge` (use native `Length.Percent` and `Edges.Only`), and `.Children(...)` now replaces the element's children array instead of appending. Generated fluent `Setters` now lower nullable setters to struct-optional parameters, add F# function overloads for `Callback` properties, add `seq` overloads for collection properties, and add grouped `Size`, `MinSize`, and `MaxSize` setters on `Element`.
+- **Widgets:** **Breaking:** The Goo.Widgets dependency is now 0.24.0 on Goo 0.33.1, so `FunGoo.Widgets` and the RaznorGoo sample build on the current core again. All widgets now live in the flat `Goo.Widgets` namespace with init-only properties and `Style` overrides, so the old per-widget nullable style setters are gone while `FunGoo.Virtual` stays updated for `VirtualItems`.
+- **Metro:** **Breaking:** Dropped the `Goo.Widgets` dependency and ported the Metro controls, gallery, and tests to the Goo 0.33.1 core surface. A page inside a Pivot keeps its bound height, so a scrollable page in a Pivot tab scrolls vertically as before.
+- **Mvu:** Migrated `FunGoo.Mvu` and the `MvuSpike` sample to Goo 0.33.1.
 
 ### Fixed
 

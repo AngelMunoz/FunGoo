@@ -1,34 +1,56 @@
 module GooRes.Widgets.BottomBar
 
+open System
 open Goo
+open Goo.Widgets
 open FunGoo.Children
-open FunGoo.Style
+open GooRes
 open GooRes.Types
 open GooRes.Player
-open Goo.Widgets.Media
+
+/// The bottom bar cell. The composition root rebuilds it after playback
+/// events that happen outside its own controls.
+[<AbstractClass>]
+type BottomBarCell() =
+  inherit Cell()
+
+  member this.RebuildCell() = this.Rebuild()
 
 // The bottom bar is one mounted cell: it rebuilds on position and playback
-// state events, and only then. The transport callbacks are created once
-// here, so every input snapshot carries the same delegate instances and a
-// clean diff can skip the rebuild.
+// state events, and only then. The transport delegates are cached once
+// here and wrapped in Callback inside Build, so Callback.Owner captures
+// this cell while Callback.Equals stays stable across rebuilds.
 let create
   (env: #IProvidePlayback, player: PlayerState, onTrackChanged: unit -> unit)
-  : Cell =
-  let onPlayPause() = playPause(env, player)
+  : BottomBarCell =
+  let mutable scrubbing: float voption = ValueNone
 
-  let onNext() =
-    skipNext(env, player)
-    onTrackChanged()
+  let onPlayPause = Action(fun () -> playPause(env, player))
 
-  let onPrevious() =
-    skipPrevious(env, player)
-    onTrackChanged()
+  let onNext =
+    Action(fun () ->
+      scrubbing <- ValueNone
+      skipNext(env, player)
+      onTrackChanged())
 
-  let onSeekCommitted seconds = seek(env, seconds)
-  let onVolumeChanged value = setVolume(env, value)
+  let onPrevious =
+    Action(fun () ->
+      scrubbing <- ValueNone
+      skipPrevious(env, player)
+      onTrackChanged())
+
+  let onSeekChanged =
+    Action<float>(fun seconds -> scrubbing <- ValueSome seconds)
+
+  let onSeekCommitted =
+    Action<float>(fun seconds ->
+      scrubbing <- ValueNone
+      seek(env, seconds))
+
+  let onVolumeChanged = Action<float>(fun value -> setVolume(env, value))
 
   {
-    new Cell() with
+    new BottomBarCell() with
       override _.Build() : Blob =
         let nowPlaying =
           player.Selected
@@ -37,13 +59,20 @@ let create
           |> ValueOption.map(fun song -> $"Playing: {song.Name}")
           |> ValueOption.defaultValue "Nothing loaded"
 
+        let duration = max (float player.Length) 1.0
+
+        let position =
+          scrubbing
+          |> ValueOption.defaultValue(float player.Position)
+          |> fun v -> Math.Clamp(v, 0.0, duration)
+
         Container(
           FlexDirection = FlexDirection.Column,
           Gap = 8,
           Padding = 12,
           BackgroundColor = Color.Rgb(16, 21, 31),
           BorderRadius = 8,
-          BorderWidth = topEdge 1.0,
+          BorderWidth = Edges.Only(top = Length.Px 1.0),
           BorderColor = Color.Rgb(35, 44, 62)
         )
           .Children(
@@ -53,20 +82,50 @@ let create
               FontSize = 15,
               Color = Color.White
             ),
-            Cell.Mount<MediaTransportInput, MediaTransport>(
-              "media-transport",
-              MediaTransportInput(
-                Playing = player.Playing,
-                Position = float player.Position,
-                Duration = float player.Length,
-                Volume = env.Playback.Volume(),
-                OnPlayPause = onPlayPause,
-                OnNext = onNext,
-                OnPrevious = onPrevious,
-                OnPositionCommit = onSeekCommitted,
-                OnVolumeChange = onVolumeChanged,
-                OnVolumeCommit = onVolumeChanged
-              )
+            Container(
+              Key = "media-transport",
+              FlexDirection = FlexDirection.Row,
+              AlignItems = AlignItems.Center,
+              Gap = 8
             )
+              .Children(
+                IconButton(
+                  Key = "previous",
+                  Icon = Icons.previous,
+                  OnClick = Callback(onPrevious)
+                )
+                  .Build(),
+                IconButton(
+                  Key = "play-pause",
+                  Icon = (if player.Playing then Icons.pause else Icons.play),
+                  OnClick = Callback(onPlayPause)
+                )
+                  .Build(),
+                IconButton(
+                  Key = "next",
+                  Icon = Icons.next,
+                  OnClick = Callback(onNext)
+                )
+                  .Build(),
+                Slider(
+                  Key = "position",
+                  Value = position,
+                  Minimum = 0.0,
+                  Maximum = duration,
+                  Style = Style(FlexGrow = 1.0),
+                  OnChange = Callback<float>(onSeekChanged),
+                  OnCommit = Callback<float>(onSeekCommitted)
+                )
+                  .Build(),
+                Slider(
+                  Key = "volume",
+                  Value = env.Playback.Volume(),
+                  Minimum = 0.0,
+                  Maximum = 1.0,
+                  Style = Style(Width = Length.Px 96.0),
+                  OnChange = Callback<float>(onVolumeChanged)
+                )
+                  .Build()
+              )
           )
   }

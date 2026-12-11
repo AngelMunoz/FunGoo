@@ -681,7 +681,7 @@ let ``MetroIconicTile and MetroLiveTile raise commands and manage the timer``
                   Func<_>(fun () -> liveCell),
                   "live-weather"
                 )
-                :> Blob
+
               |]
             )
         )
@@ -811,7 +811,7 @@ let ``MetroCycleTile cycles faces on a window timer and MetroFlipTile flips on c
                   Func<_>(cycleFactory),
                   "cycle-weather"
                 )
-                :> Blob
+
               |]
             )
         )
@@ -821,7 +821,7 @@ let ``MetroCycleTile cycles faces on a window timer and MetroFlipTile flips on c
           .Children(
             [|
               Cell.Mount(flipInput, Func<_>(fun () -> flipCell), "flip-mail")
-              :> Blob
+
             |]
           )
       )

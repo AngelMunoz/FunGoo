@@ -2,9 +2,10 @@ namespace FunGoo
 
 module Virtual =
 
+  open System
   open System.Collections.Generic
   open Goo
-  open Goo.Widgets.Data
+  open Goo.Widgets
 
   let inline create
     (items: IReadOnlyList<'T>)
@@ -13,13 +14,14 @@ module Virtual =
     (itemKey: 'T -> string)
     (itemBuilder: 'T -> Blob)
     : Blob =
-    ``<Program>``.VirtualItems<'T>(
+    VirtualItems<'T>(
       items,
       itemWidth,
       itemHeight,
-      itemKey,
-      itemBuilder
+      Func<'T, string> itemKey,
+      Func<'T, Blob> itemBuilder
     )
+      .Build()
 
   let inline ofSeq
     (items: seq<'T>)

@@ -27,7 +27,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Goo" Version="0.32.13" />
+    <PackageReference Include="Goo" Version="0.33.1" />
     <PackageReference Include="LibVLCSharp" Version="3.10.1" />
   </ItemGroup>
 

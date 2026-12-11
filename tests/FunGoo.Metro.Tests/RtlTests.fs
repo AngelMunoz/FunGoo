@@ -16,7 +16,7 @@ let private directionRoot(direction: Direction, child: Blob) : Blob =
     Height = Length.Percent 100.0,
     Direction = direction
   )
-    .Children([| child :> Blob |])
+    .Children([| child |])
 
 /// Left and right insets of the content box inside the border box.
 let private insets(handle: ElementHandle) : float * float =
@@ -263,7 +263,7 @@ let ``MetroSemanticZoom mirrors the toggle to the end side in RTL``() =
               Func<_>(fun () -> zoomCell),
               "zoom"
             )
-            :> Blob
+
           |]
         ))
 
@@ -304,7 +304,7 @@ let ``MetroSemanticZoom mirrors the toggle to the end side in RTL``() =
                 Func<_>(fun () -> freshCell),
                 "zoom-fresh"
               )
-              :> Blob
+
             |]
           ))
 

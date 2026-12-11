@@ -3,13 +3,9 @@ module GooRes.Widgets.FilePicker
 open System
 
 open Goo
-open Goo.Widgets.Actions
-open Goo.Widgets.Feedback
-open Goo.Widgets.Layout
+open Goo.Widgets
 open GooRes.Types
 open FunGoo.Children
-open FunGoo.Interop
-open FunGoo.Widgets
 open GooRes
 
 type PickerMode =
@@ -31,16 +27,22 @@ type FilePickerWidget = {
 let inline actionButton
   (label: string, [<InlineIfLambda>] onClick: unit -> unit)
   : Blob =
-  ActionButton(Content = label, OnClick = fun _ -> onClick())
-    .backgroundColor(Color.Rgb(30, 38, 54))
-    .textColor(Color.Rgb(230, 235, 245))
-    .hoverBackgroundColor(Color.Rgb(40, 52, 74))
+  ActionButton(
+    Content = label,
+    Style =
+      Style(
+        BackgroundColor = Color.Rgb(30, 38, 54),
+        Color = Color.Rgb(230, 235, 245),
+        HoverStyle = Style(BackgroundColor = Color.Rgb(40, 52, 74))
+      ),
+    OnClick = Callback(fun () -> onClick())
+  )
     .Build()
 
 let inline clickable
   (id: string, child: Blob, [<InlineIfLambda>] onClick: unit -> unit)
   : Blob =
-  Container(Key = id, OnClick = fun _ -> onClick()).Children child
+  Container(Key = id, OnClick = Callback(fun () -> onClick())).Children child
 
 let inline entryRow
   (
@@ -59,38 +61,50 @@ let inline entryRow
       ListRow(
         Title = e.Name,
         Leading = Icons.folder,
-        MinHeight = Nullable(lengthFromFloat 36.0),
-        PaddingVertical = Nullable 8.0
+        Style =
+          Style(
+            MinHeight = Length.Px 36.0,
+            BackgroundColor = Color.Rgb(24, 31, 43),
+            Color = Color.Rgb(140, 190, 255)
+          )
       )
-        .backgroundColor(Color.Rgb(24, 31, 43))
-        .textColor(Color.Rgb(140, 190, 255))
         .Build(),
       fun () -> onOpenFolder e.Path
     )
   elif m = PickFiles then
+    let bg =
+      if isPicked then
+        Color.Rgb(40, 52, 74)
+      else
+        Color.Rgb(24, 31, 43)
+
     clickable(
       $"file-{e.Path}",
       ListRow(
         Title = e.Name,
         Selected = isPicked,
-        MinHeight = Nullable(lengthFromFloat 36.0),
-        PaddingVertical = Nullable 8.0
+        Style =
+          Style(
+            MinHeight = Length.Px 36.0,
+            BackgroundColor = bg,
+            Color = Color.Rgb(230, 235, 245)
+          )
       )
-        .backgroundColor(Color.Rgb(24, 31, 43))
-        .selectedBackgroundColor(Color.Rgb(40, 52, 74))
-        .textColor(Color.Rgb(230, 235, 245))
         .Build(),
       fun () -> onToggleFile e
     )
   else
     ListRow(
+      Key = $"file-{e.Path}",
       Title = e.Name,
-      MinHeight = Nullable(lengthFromFloat 36.0),
-      PaddingVertical = Nullable 8.0
+      Style =
+        Style(
+          MinHeight = Length.Px 36.0,
+          BackgroundColor = Color.Rgb(20, 25, 36),
+          Color = Color.Rgb(120, 130, 150),
+          Opacity = 0.7
+        )
     )
-      .backgroundColor(Color.Rgb(20, 25, 36))
-      .textColor(Color.Rgb(120, 130, 150))
-      .opacity(0.7)
       .Build()
 
 // The picker keeps its view state at birth (class form): the loads and the
@@ -124,7 +138,7 @@ type PickerCell<'env when 'env :> IProvideFileSystem and 'env :> IProvidePostUI>
       env.PostUI.Post(fun () ->
         entries <- found
         directory <- ValueSome path
-        this.Rebuild())
+        this.RebuildCell())
     }
     |> Async.Start
 
@@ -135,9 +149,11 @@ type PickerCell<'env when 'env :> IProvideFileSystem and 'env :> IProvidePostUI>
       env.PostUI.Post(fun () ->
         entries <- found
         directory <- ValueNone
-        this.Rebuild())
+        this.RebuildCell())
     }
     |> Async.Start
+
+  member this.RebuildCell() = this.Rebuild()
 
   member _.Open(m: PickerMode) =
     mode <- m
@@ -146,7 +162,7 @@ type PickerCell<'env when 'env :> IProvideFileSystem and 'env :> IProvidePostUI>
 
     // The root's menu callback rebuilds the root through the owner rule;
     // this cell needs the explicit rebuild.
-    this.Rebuild()
+    this.RebuildCell()
 
     match directory with
     | ValueSome dir -> loadDirectory dir
@@ -201,7 +217,7 @@ type PickerCell<'env when 'env :> IProvideFileSystem and 'env :> IProvidePostUI>
           EmptyState(
             Title = emptyTitle,
             Description = emptyDescription,
-            MinHeight = Nullable(lengthFromFloat 160.0)
+            Style = Style(MinHeight = Length.Px 160.0)
           )
             .Build()
           |> Array.singleton
@@ -241,13 +257,11 @@ type PickerCell<'env when 'env :> IProvideFileSystem and 'env :> IProvidePostUI>
             MinHeight = 0,
             OverflowY = Overflow.Scroll,
             OverflowX = Overflow.Hidden,
-            // Goo 0.6.4 dropped the built-in scrollbar thumb look: a scrollbar
-            // only paints when the axis owns authored Track and Thumb parts.
             ScrollbarY =
               Scrollbar(
                 Thickness = 10.0,
-                Track = Container(BackgroundColor = Color.Rgb(24, 31, 43)),
-                Thumb = Container(BackgroundColor = Color.Rgb(90, 105, 135))
+                TrackColor = Color.Rgb(24, 31, 43),
+                ThumbColor = Color.Rgb(90, 105, 135)
               ),
             Gap = 2
           )

@@ -50,7 +50,7 @@ let ``MetroSplitViewCell sizes Compact, Inline, and Overlay panes and flips Star
               fun () ->
                 Cell.Mount(input, Func<_>(fun () -> splitCell), "split")
             )
-            :> Blob
+
           |]
         ))
 

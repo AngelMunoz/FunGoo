@@ -76,7 +76,7 @@ let ``MetroPivot pans its header strip when off-screen tabs are selected and on 
               Func<_>(fun () -> pivot),
               "pan-pivot"
             )
-            :> Blob
+
           |]
         ))
 
@@ -380,7 +380,7 @@ let ``the pivot header wheel stays clamped at the two ends``() =
               Func<_>(fun () -> pivot),
               "pan-pivot"
             )
-            :> Blob
+
           |]
         ))
 

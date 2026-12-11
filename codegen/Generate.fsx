@@ -13,14 +13,13 @@
 // Bump these two together with the PackageReference versions on each sync.
 // The Goo.Widgets version repeats at the packageDll call below: the #r only
 // restores the package, the call loads it for reflection.
-#r "nuget: Goo, 0.33.0"
-#r "nuget: Goo.Widgets, 0.23.2"
+#r "nuget: Goo, 0.33.1"
+#r "nuget: Goo.Widgets, 0.24.0"
 
-// Widgets scan switch (docs/GOO_0_33_MIGRATION_SPEC.md P1, decision D8):
-// empty = skip the Goo.Widgets scan (no widgets release targets Goo 0.33.0
-// yet). The #r line above only restores the package into the cache; the
-// assembly is loaded below only when this value is set.
-let widgetsVersion = ""
+// Widgets scan switch: empty = skip the Goo.Widgets scan. The #r line
+// above only restores the package into the cache; the assembly is loaded
+// below only when this value is set.
+let widgetsVersion = "0.24.0"
 
 open System
 open System.IO
@@ -207,23 +206,42 @@ let implicitOperatorPairs =
   |> Array.distinct
   |> Array.sortBy(fun (from, to_) -> to_.Name, from.Name)
 
-/// Public instance fields typed Nullable<T>, grouped by widget struct.
-/// Plain fields need no generated members: F# constructor property assignment
-/// (`ActionButton(Label = "Reset")`) covers them, including delegates.
+/// Public instance members typed Nullable<T>, grouped by widget struct.
+/// Plain members need no generated members for a value: F# constructor
+/// property assignment (`ActionButton(Content = "Reset")`) covers them,
+/// including delegates. The generated members exist so a caller can also
+/// clear a value back to the widget default.
 let widgetNullableGroups =
   widgetTypes
   |> Array.choose(fun t ->
-    let fields =
-      t.GetFields(instanceFlags)
-      |> Array.filter(fun f ->
-        not f.IsInitOnly
-        && not f.IsLiteral
-        && f.FieldType.IsGenericType
-        && f.FieldType.GetGenericTypeDefinition() =
-          typeof<Nullable<_>>.GetGenericTypeDefinition())
-      |> Array.sortBy(fun f -> f.Name)
+    let members =
+      [|
+        for f in t.GetFields(instanceFlags) do
+          if
+            not f.IsInitOnly
+            && not f.IsLiteral
+            && f.FieldType.IsGenericType
+            && f.FieldType.GetGenericTypeDefinition() =
+              typeof<Nullable<_>>.GetGenericTypeDefinition()
+          then
+            (f.Name, f.FieldType)
 
-    if fields.Length = 0 then None else Some(t, fields))
+        for p in t.GetProperties(instanceFlags) do
+          let setter = p.GetSetMethod()
+
+          if
+            not(isNull setter)
+            && not(isInitOnly setter)
+            && p.GetIndexParameters().Length = 0
+            && p.PropertyType.IsGenericType
+            && p.PropertyType.GetGenericTypeDefinition() =
+              typeof<Nullable<_>>.GetGenericTypeDefinition()
+          then
+            (p.Name, p.PropertyType)
+      |]
+      |> Array.sortBy fst
+
+    if members.Length = 0 then None else Some(t, members))
   |> Array.sortBy(fun (t, _) -> t.FullName)
 
 // ---------------------------------------------------------------------------
@@ -316,8 +334,8 @@ let fsharpKeywords =
     "yield"
   ]
 
-let widgetMemberName(f: FieldInfo) =
-  let name = camelCase f.Name
+let widgetMemberName(memberName: string) =
+  let name = camelCase memberName
 
   if Set.contains name fsharpKeywords then
     $"``%s{name}``"
@@ -1166,14 +1184,14 @@ let staticTryVal(t: Type, m: MethodInfo, out: ParameterInfo) =
   )
 
 // ---------------------------------------------------------------------------
-// FunGoo.Widgets — optional-value setters for nullable widget fields
+// FunGoo.Widgets — optional-value setters for nullable widget members
 // ---------------------------------------------------------------------------
 
-let widgetNullableMember(t: Type, f: FieldInfo) =
-  let elementType = f.FieldType.GetGenericArguments() |> Array.head
+let widgetNullableMember(t: Type, (memberName, memberType): string * Type) =
+  let elementType = memberType.GetGenericArguments() |> Array.head
 
   Member(
-    widgetMemberName f,
+    widgetMemberName memberName,
     [
       ParenPat(
         TuplePat [
@@ -1186,7 +1204,7 @@ let widgetNullableMember(t: Type, f: FieldInfo) =
     ],
     CompExprBodyExpr [
       OtherExpr("let mutable copy = this")
-      OtherExpr(SetExpr($"copy.{f.Name}", "ValueOption.toNullable value"))
+      OtherExpr(SetExpr($"copy.{memberName}", "ValueOption.toNullable value"))
       OtherExpr("copy")
     ],
     t.FullName
@@ -1195,17 +1213,17 @@ let widgetNullableMember(t: Type, f: FieldInfo) =
   |> _.toStatic()
   |> _.toInlined()
 
-let widgetNullableFsiType(t: Type, fields: FieldInfo[]) =
+let widgetNullableFsiType(t: Type, members: (string * Type)[]) =
   TypeDefn($"{t.Name}Extensions") {
-    for f in fields do
+    for (memberName, memberType) in members do
       fsiMemberSlot
-        (widgetMemberName f)
+        (widgetMemberName memberName)
         [
           SignatureParameter("this", LongIdent(t.FullName))
 
           (SignatureParameter(
             "?value",
-            fsiType(f.FieldType.GetGenericArguments() |> Array.head)
+            fsiType(memberType.GetGenericArguments() |> Array.head)
           ))
           |> _.attribute(Attribute("Struct"))
         ]

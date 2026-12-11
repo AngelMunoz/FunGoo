@@ -405,7 +405,7 @@ let ``MetroProgressBar clamps determinate values and animates without rebuilds``
                 "ind-bar",
                 width = Length.Px 300.0
               )
-              :> Blob
+
             |]
           )
       else

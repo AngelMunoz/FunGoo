@@ -32,7 +32,8 @@ let run() =
   let playlist =
     MediaList.create(player, fun song -> Player.playSong(env, player, song))
 
-  let bottomBar = BottomBar.create(env, player, fun () -> playlist.Rebuild())
+  let bottomBar =
+    BottomBar.create(env, player, fun () -> playlist.RebuildCell())
 
   let musicFilters = [ "*.mp3"; "*.wav" ]
 
@@ -45,7 +46,7 @@ let run() =
 
       env.PostUI.Post(fun () ->
         Player.replaceSongs(player, songs)
-        playlist.Rebuild())
+        playlist.RebuildCell())
     }
     |> Async.Start
 
@@ -55,7 +56,7 @@ let run() =
       entries |> Array.map(fun e -> { Name = e.Name; Path = e.Path })
     )
 
-    playlist.Rebuild()
+    playlist.RebuildCell()
 
   let picker =
     FilePicker.create(
@@ -85,15 +86,15 @@ let run() =
         let length = float32 lengthMs / 1000.0f
         player.Length <- length
         player.Position <- percent / 100.0f * length
-        bottomBar.Rebuild()
+        bottomBar.RebuildCell()
     OnState =
       fun playing ->
         player.Playing <- playing
-        bottomBar.Rebuild()
+        bottomBar.RebuildCell()
     OnEnded =
       fun () ->
         Player.skipNext(env, player)
-        playlist.Rebuild()
+        playlist.RebuildCell()
     OnError = fun message -> eprintfn "playback: %s" message
   }
 
