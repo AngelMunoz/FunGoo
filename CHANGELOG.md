@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-11
+
 ### Changed
 
 - **Core:** **Breaking:** The Goo dependency is now 0.33.1 (was 0.32.13). Removed `FunGoo.Style.percent` and `FunGoo.Style.topEdge` (use native `Length.Percent` and `Edges.Only`), and `.Children(...)` now replaces the element's children array instead of appending. Generated fluent `Setters` now lower nullable setters to struct-optional parameters, add F# function overloads for `Callback` properties, add `seq` overloads for collection properties, and add grouped `Size`, `MinSize`, and `MaxSize` setters on `Element`.
