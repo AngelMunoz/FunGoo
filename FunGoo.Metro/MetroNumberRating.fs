@@ -38,6 +38,14 @@ module NumberRatingInternals =
     | ValueSome v -> Nullable v
     | ValueNone -> Nullable()
 
+  // Adds in decimal so a fractional step such as 0.1 lands on 0.3, not on
+  // 0.30000000000000004. Values past the decimal range add as floats.
+  let addStep(start: float, delta: float) : float =
+    if abs start < 1e27 && abs delta < 1e27 then
+      float(decimal start + decimal delta)
+    else
+      start + delta
+
 [<AbstractClass>]
 type MetroNumberBoxCell() =
   inherit Cell<MetroNumberBoxProps>()
@@ -152,7 +160,7 @@ module MetroNumberBox =
           |> ValueOption.filter(fun n -> Double.IsFinite n)
           |> ValueOption.defaultValue value
 
-        setValue(start + direction * amount)
+        setValue(NumberRatingInternals.addStep(start, direction * amount))
 
     let entryChanged(text: string) : unit =
       draft <- text

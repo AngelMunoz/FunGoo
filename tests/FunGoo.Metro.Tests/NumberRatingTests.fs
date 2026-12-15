@@ -217,6 +217,46 @@ let ``MetroNumberBoxCell change rebuilds its host``() =
   Assert.Equal(buildsBefore + 1, root.Builds)
 
 [<Fact>]
+let ``MetroNumberBox fractional steps land on exact values``() =
+  use host = createHost(800, 600)
+  let mutable current = 0.1
+  let changes = ResizeArray<float>()
+
+  let cell =
+    MetroNumberBox.create(fun value ->
+      current <- value
+      changes.Add value)
+
+  let root =
+    CaptureCell.create(fun () ->
+      Cell.Mount(
+        {
+          MetroNumberBox.defaults current with
+              Step = ValueSome 0.1
+        },
+        Func<_>(fun () -> cell),
+        "number"
+      ))
+
+  let window = Window(Root = root)
+  Metro.attach(window, darkConfig)
+  window.Attach(host) |> ignore
+  pumpFrames(host, 2)
+
+  for _ = 1 to 8 do
+    clickAt(window, 147.0, 9.0)
+    pumpFrames(host, 2)
+
+  // Float addition gives 0.30000000000000004 and 0.7999999999999999 here.
+  Assert.Equal<float>([ 0.2; 0.3; 0.4; 0.5; 0.6; 0.7; 0.8; 0.9 ], changes)
+
+  for _ = 1 to 9 do
+    clickAt(window, 147.0, 27.0)
+    pumpFrames(host, 2)
+
+  Assert.Equal(0.0, current)
+
+[<Fact>]
 let ``MetroRatingCell change rebuilds its host``() =
   use host = createHost(800, 600)
   let mutable current = 0.0
