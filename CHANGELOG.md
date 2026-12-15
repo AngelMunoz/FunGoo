@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Metro:** The number box spin buttons and arrow keys step by a fractional step without float drift. A step of `0.1` now goes from `0.2` to `0.3`, not to `0.30000000000000004`.
+
 ## [0.11.0] - 2026-12-11
 
 ### Changed
