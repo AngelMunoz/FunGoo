@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-19
+
 ### Added
 
 - **Core:** New `FunGoo.VirtualList` helpers accept F# functions for `Goo.Virtual.List`: `list`, `listWithAxis`, `listVariable`, and `listVariableWithAxis`. New generated interop helpers cover `Color`, `Length`, and `VectorPath` parsing, including span inputs and sized vector paths.
