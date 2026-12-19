@@ -96,7 +96,7 @@ type MetroGridViewCell() =
   // Gives an event of this cell to the host cell. The owner rule then
   // rebuilds the host cell.
   member this.Raise(callback: MetroListEvent -> unit, value: MetroListEvent) =
-    callback value
+    this.Dispatch(callback, value)
 
 [<RequireQualifiedAccess>]
 module MetroGridView =
@@ -247,17 +247,18 @@ module MetroGridView =
         BackgroundColor =
           (if not selected then p.BackgroundAlt
            elif theme.HighContrast then p.Highlight
-           else accent.WithAlpha(0.3)),
+           else accent.WithOpacity(0.3)),
         Color = p.Foreground,
         HoverStyle = Style(BackgroundColor = p.Hover),
         ActiveStyle = Style(BackgroundColor = p.Active),
         FocusStyle = focusStyle,
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
         Cursor = Cursor.Pointer,
         Focusable = true,
         TabStop = true,
-        OnClick = Callback(fun () -> request(ctx, item.Id)),
+        OnClick = (fun () -> request(ctx, item.Id)),
         Accessibility =
           Accessibility(
             Role = AccessibilityRole.GridCell,
@@ -304,31 +305,30 @@ module MetroGridView =
     ctx.State.TileSize <- size
 
     let grid =
-      MetroVirtual
-        .tiles(
-          {
-            Items = tilesOf props
-            TileWidth = size
-            TileHeight = size
-            KeyOf = delegates.ItemKey
-            Build = delegates.ItemBuilder
-          }
-        )
-        .FlexDirection(FlexDirection.Row)
-        .FlexWrap(FlexWrap.Wrap)
-        .AlignContent(AlignContent.Start)
-        .Gap(Length.Px gapPx)
-        .Width(Length.Percent 100.0)
-        .Accessibility(
-          Accessibility(
-            Role = AccessibilityRole.Grid,
-            Name =
-              (props.AccessibilityName |> ValueOption.defaultValue "Grid view")
-          )
-        )
+      MetroVirtual.tiles(
+        {
+          Items = tilesOf props
+          TileWidth = size
+          TileHeight = size
+          KeyOf = delegates.ItemKey
+          Build = delegates.ItemBuilder
+        }
+      )
+
+    grid.FlexDirection <- Nullable FlexDirection.Row
+    grid.FlexWrap <- Nullable FlexWrap.Wrap
+    grid.Gap <- Nullable(Length.Px gapPx)
+    grid.Width <- Nullable(Length.Percent 100.0)
+    grid.Style <- Style(AlignContent = AlignContent.Start)
+
+    grid.Accessibility <-
+      Accessibility(
+        Role = AccessibilityRole.Grid,
+        Name = (props.AccessibilityName |> ValueOption.defaultValue "Grid view")
+      )
 
     props.Height
-    |> ValueOption.iter(fun height -> grid.Height(height) |> ignore)
+    |> ValueOption.iter(fun height -> grid.Height <- Nullable height)
 
     grid
 
@@ -352,27 +352,16 @@ module MetroGridView =
 
     let callback = onEvent
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<MetroListEvent> voption = ValueNone
-
     // The cell exists now: each delegate gives its event to the host cell
     // through it, so the owner rule rebuilds the host with the new props.
     let cell = {
       new MetroGridViewCell() with
         override this.View = buildGrid(ctx, this.Props, delegates)
 
-        override _.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback<MetroListEvent>(callback))
-
         override this.Build() : Blob = buildGrid(ctx, this.Props, delegates)
     }
 
-    ctx.Raise <-
-      (fun event ->
-        match hostCallback with
-        | ValueSome host -> host.Invoke(event)
-        | ValueNone -> cell.Raise(callback, event))
+    ctx.Raise <- (fun event -> cell.Raise(callback, event))
 
     cell
 

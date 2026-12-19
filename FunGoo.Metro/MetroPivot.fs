@@ -62,7 +62,8 @@ type MetroPivotCell() =
 
   // Gives a selection of the host to the host cell. The owner rule then
   // rebuilds the host cell.
-  member this.Raise(callback: string -> unit, value: string) = callback value
+  member this.Raise(callback: string -> unit, value: string) =
+    this.Dispatch(callback, value)
 
 module PivotInternals =
 
@@ -123,7 +124,7 @@ module MetroPivot =
   type PivotState = {
     // Optional 3D perspective effect for the turnstile transition. ValueNone
     // keeps the 2D slide.
-    Effect: ShaderEffect voption
+    Effect: Shader voption
     mutable HeaderScrollHandle: ElementHandle
     mutable ActiveTabHandle: ElementHandle
     mutable Subscribed: bool
@@ -171,7 +172,7 @@ module MetroPivot =
     Delegates: PivotDelegates
   }
 
-  let initialState(effect: ShaderEffect voption) : PivotState = {
+  let initialState(effect: Shader voption) : PivotState = {
     Effect = effect
     HeaderScrollHandle = ElementHandle()
     ActiveTabHandle = ElementHandle()
@@ -498,7 +499,6 @@ module MetroPivot =
           if not isSelected then
             ctx.Select(itemId)
 
-
       let tabBtn =
         Button(
           Key = $"pivot-tab-{itemId}",
@@ -520,12 +520,13 @@ module MetroPivot =
           LineHeight = headerSpec.LineHeight,
           HoverStyle = hoverStyle,
           FocusStyle = focusStyle,
-          TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+          TransitionDuration =
+            MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
           TransitionEasing = Easing.EaseOut,
           Cursor = Cursor.Pointer,
           Focusable = true,
           TabStop = true,
-          OnClick = Callback(selectAction),
+          OnClick = (selectAction),
           Accessibility =
             Accessibility(
               Role = AccessibilityRole.Tab,
@@ -586,20 +587,17 @@ module MetroPivot =
           Accessibility(Role = AccessibilityRole.TabPanel, Name = activeHeader),
         Animated =
           AnimatedStyle(Translate = state.Translate, Opacity = state.Opacity),
-        OnPointerDown =
-          Callback<PointerEvent>((fun e -> delegates.PointerDown(e))),
+        OnPointerDown = ((fun e -> delegates.PointerDown(e))),
         OnPointerMove = (fun e -> delegates.PointerMove(e)),
-        OnPointerUp = Callback<PointerEvent>((fun e -> delegates.PointerUp(e))),
-        OnPointerCancel =
-          Callback<PointerEvent>((fun e -> delegates.PointerCancel(e)))
+        OnPointerUp = ((fun e -> delegates.PointerUp(e))),
+        OnPointerCancel = ((fun e -> delegates.PointerCancel(e)))
       )
 
     if selectedIdx >= 0 && selectedIdx < items.Length then
       contentPanel.Add(ctx.RenderContent items[selectedIdx].Id)
 
     if state.ShaderAttached then
-      state.Effect
-      |> ValueOption.iter(fun eff -> contentPanel.ShaderEffect <- eff)
+      state.Effect |> ValueOption.iter(fun eff -> contentPanel.Shader <- eff)
 
     let root =
       Container(
@@ -682,7 +680,7 @@ module MetroPivot =
 
   let createWithEffect
     (
-      effect: ShaderEffect voption,
+      effect: Shader voption,
       onSelect: string -> unit,
       renderContent: string -> Blob
     ) : MetroPivotCell =
@@ -693,17 +691,11 @@ module MetroPivot =
     let mutable self: MetroPivotCell voption = ValueNone
     let onSelectAction = onSelect
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<string> voption = ValueNone
-
     // One delegate for the life of the cell. It gives each selection to the
     // host cell, so the owner rule rebuilds the host.
     let select =
       fun id ->
-        match hostCallback with
-        | ValueSome callback -> callback.Invoke(id)
-        | ValueNone ->
-          self |> ValueOption.iter(fun cell -> cell.Raise(onSelectAction, id))
+        self |> ValueOption.iter(fun cell -> cell.Raise(onSelectAction, id))
 
     let context: PivotContext = {
       State = state
@@ -727,9 +719,6 @@ module MetroPivot =
         override _.View = buildTree(context, state.Input, Metro.read())
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback<string>(onSelectAction))
-
           inputChanged(context, this.Props, reducedMotionOf this.Host)
 
         override this.Build() : Blob =
@@ -784,7 +773,6 @@ module MetroPivot =
       onSelect,
       renderContent
     )
-
 
 [<Sealed; AbstractClass>]
 type MetroPivot =

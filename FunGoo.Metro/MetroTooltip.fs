@@ -42,7 +42,7 @@ type MetroTooltipCell() =
   member internal this.Schedule
     (delayMs: float, action: unit -> unit)
     : WindowTimer =
-    this.After(delayMs, action)
+    this.After(TimeSpan.FromMilliseconds delayMs, action)
 
   member internal this.IsHostOpen: bool =
     not(isNull this.Host) && this.Host.IsOpen
@@ -189,8 +189,8 @@ module MetroTooltip =
         FlexShrink = 0.0,
         OnPointerEnter = delegates.PointerEnter,
         OnPointerLeave = delegates.PointerLeave,
-        OnFocus = Callback<FocusEvent>(delegates.Focus),
-        OnBlur = Callback<FocusEvent>(delegates.Blur)
+        OnFocus = (delegates.Focus),
+        OnBlur = (delegates.Blur)
       )
 
     if not(isNull input.Target) then
@@ -357,8 +357,6 @@ module MetroTooltip =
     state.Opacity <- cell.AnimateFloat(0.0)
     self <- ValueSome cell
     cell
-
-
 
 /// Static form of the Metro tooltip. `mount` takes the data of a common call
 /// as direct arguments and calls `MetroTooltip.create` in the module.

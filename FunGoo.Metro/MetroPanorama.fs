@@ -333,7 +333,6 @@ module MetroPanorama =
     : MetroPanoramaCell =
     createInternal(renderBackground, renderSection)
 
-
 [<Sealed; AbstractClass>]
 type MetroPanorama =
   static member inline mount

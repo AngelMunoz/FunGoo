@@ -28,7 +28,7 @@ type MetroNumberBoxInput = {
   Disabled: bool
   ReadOnly: bool
   Width: Nullable<Length>
-  OnChange: Callback<float>
+  OnChange: float -> unit
 }
 
 module NumberRatingInternals =
@@ -43,6 +43,9 @@ type MetroNumberBoxCell() =
   inherit Cell<MetroNumberBoxProps>()
 
   member this.RebuildCell() = this.Rebuild()
+
+  member this.Raise(callback: float -> unit, value: float) =
+    this.Dispatch(callback, value)
 
 [<RequireQualifiedAccess>]
 module MetroNumberBox =
@@ -73,7 +76,7 @@ module MetroNumberBox =
       (match props.Width with
        | ValueSome width -> Nullable width
        | ValueNone -> Nullable())
-    OnChange = Callback<float>(onChange)
+    OnChange = (onChange)
   }
 
   let create(onChange: float -> unit) : MetroNumberBoxCell =
@@ -87,12 +90,9 @@ module MetroNumberBox =
     let mutable self: MetroNumberBoxCell voption = ValueNone
     let onChangeAction = onChange
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<float> voption = ValueNone
-
     let raiseChange(value: float) : unit =
-      match hostCallback with
-      | ValueSome callback -> callback.Invoke(value)
+      match self with
+      | ValueSome cell -> cell.Raise(onChangeAction, value)
       | ValueNone -> onChangeAction value
 
     let rebuildCell() : unit =
@@ -210,18 +210,18 @@ module MetroNumberBox =
           not invalid
         | _ -> false
 
-    let entryOnChange = Callback<string>(entryChanged)
-    let entryOnSubmit = Callback<string>(fun _ -> commit())
+    let entryOnChange = (entryChanged)
+    let entryOnSubmit = (fun _ -> commit())
 
     let entryOnBlur =
-      Callback<FocusEvent>(fun _ ->
+      (fun _ ->
         if current.Disabled || current.ReadOnly then
           rebuildCell()
         else
           commit())
 
-    let increaseByStep = Callback(fun () -> stepBy(1.0, false))
-    let decreaseByStep = Callback(fun () -> stepBy(-1.0, false))
+    let increaseByStep = (fun () -> stepBy(1.0, false))
+    let decreaseByStep = (fun () -> stepBy(-1.0, false))
 
     let view(props: MetroNumberBoxProps) : Blob =
       let theme = Metro.read()
@@ -364,7 +364,8 @@ module MetroNumberBox =
           OnSubmit = entryOnSubmit,
           OnBlur = entryOnBlur,
           OnKeyDown = (fun ev -> entryKey ev),
-          TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+          TransitionDuration =
+            MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
           TransitionEasing = Easing.EaseOut,
           FocusStyle = Style(OutlineWidth = Length.Px 0.0),
           DisabledStyle =
@@ -375,7 +376,9 @@ module MetroNumberBox =
           Accessibility = entryAccessibility
         )
 
-      let spinButton(name: string, iconName: string, onClick: Callback) : Blob =
+      let spinButton
+        (name: string, iconName: string, onClick: unit -> unit)
+        : Blob =
         let iconColor =
           if props.Disabled || props.ReadOnly then
             disabledTextColor
@@ -400,7 +403,8 @@ module MetroNumberBox =
           TabStop = true,
           Disabled = (props.Disabled || props.ReadOnly),
           DisabledStyle = Style(BackgroundColor = Color.Transparent),
-          TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+          TransitionDuration =
+            MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
           TransitionEasing = Easing.EaseOut,
           OnClick = onClick,
           Accessibility =
@@ -479,19 +483,12 @@ module MetroNumberBox =
 
     {
       new MetroNumberBoxCell() with
-        override _.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback<float>(onChangeAction))
-
         override this.Build() : Blob =
           self <- ValueSome this
           current <- this.Props
           locale <- CultureInfo.CurrentCulture
           view(this.Props)
     }
-
-
-
 
 [<Sealed; AbstractClass>]
 type MetroNumberBox =
@@ -539,7 +536,7 @@ type MetroRatingProps = {
 [<Struct; NoComparison>]
 type MetroRatingInput = {
   Value: float
-  OnChange: Callback<float>
+  OnChange: float -> unit
   Maximum: Nullable<int>
   Step: Nullable<float>
   ReadOnly: bool
@@ -552,6 +549,9 @@ type MetroRatingCell() =
   inherit Cell<MetroRatingProps>()
 
   member this.RebuildCell() = this.Rebuild()
+
+  member this.Raise(callback: float -> unit, value: float) =
+    this.Dispatch(callback, value)
 
 [<RequireQualifiedAccess>]
 module MetroRating =
@@ -569,7 +569,7 @@ module MetroRating =
     (props: MetroRatingProps, onChange: float -> unit)
     : MetroRatingInput = {
     Value = props.Value
-    OnChange = Callback<float>(onChange)
+    OnChange = (onChange)
     Maximum =
       (if props.Maximum > 0 then
          Nullable props.Maximum
@@ -601,12 +601,9 @@ module MetroRating =
     let handle = ElementHandle()
     let onChangeAction = onChange
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<float> voption = ValueNone
-
     let raiseChange(value: float) : unit =
-      match hostCallback with
-      | ValueSome callback -> callback.Invoke(value)
+      match self with
+      | ValueSome cell -> cell.Raise(onChangeAction, value)
       | ValueNone -> onChangeAction value
 
     let rebuildCell() : unit =
@@ -897,14 +894,14 @@ module MetroRating =
           DisabledStyle = Style(BackgroundColor = Color.Transparent),
           Accessibility = Accessibility(Hidden = true),
           OnClick =
-            Callback(fun () ->
+            (fun () ->
               if editable then
                 commit(float(index + 1))),
           OnKeyDown = (fun ev -> onKeyDown ev),
-          OnPointerDown = Callback<PointerEvent>((fun e -> onPointerDown e)),
+          OnPointerDown = ((fun e -> onPointerDown e)),
           OnPointerMove = (fun e -> onPointerMove e),
-          OnPointerUp = Callback<PointerEvent>((fun e -> onPointerUp e)),
-          OnPointerCancel = Callback<PointerEvent>((fun e -> onPointerCancel e)),
+          OnPointerUp = ((fun e -> onPointerUp e)),
+          OnPointerCancel = ((fun e -> onPointerCancel e)),
           OnPointerLeave = (fun e -> onPointerLeave e)
         )
           .Children(parts)
@@ -940,26 +937,20 @@ module MetroRating =
           ),
         Accessibility = accessibility,
         OnKeyDown = (fun ev -> onKeyDown ev),
-        OnPointerDown = Callback<PointerEvent>((fun e -> onPointerDown e)),
+        OnPointerDown = ((fun e -> onPointerDown e)),
         OnPointerMove = (fun e -> onPointerMove e),
-        OnPointerUp = Callback<PointerEvent>((fun e -> onPointerUp e)),
-        OnPointerCancel = Callback<PointerEvent>((fun e -> onPointerCancel e)),
+        OnPointerUp = ((fun e -> onPointerUp e)),
+        OnPointerCancel = ((fun e -> onPointerCancel e)),
         OnPointerLeave = (fun e -> onPointerLeave e)
       )
         .Children([| for index in 0 .. maximum - 1 -> cell index |])
 
     {
       new MetroRatingCell() with
-        override _.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback<float>(onChangeAction))
-
         override this.Build() : Blob =
           self <- ValueSome this
           view(this.Props)
     }
-
-
 
 [<Sealed; AbstractClass>]
 type MetroRating =

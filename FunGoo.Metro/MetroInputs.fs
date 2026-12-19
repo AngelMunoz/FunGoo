@@ -24,10 +24,10 @@ type MetroTextBoxCell() =
 [<Struct; NoComparison>]
 type MetroTextBoxView = {
   Props: MetroTextBoxProps
-  OnChange: Callback<string>
-  OnSubmit: Callback<string> voption
+  OnChange: string -> unit
+  OnSubmit: (string -> unit) voption
   Revealed: bool
-  ToggleReveal: Callback voption
+  ToggleReveal: (unit -> unit) voption
 }
 
 [<RequireQualifiedAccess>]
@@ -165,7 +165,7 @@ module MetroTextBox =
         Padding = Edges(Length.Px 0.0, Length.Px MetroSpacing.md),
         BackgroundColor = (if framed then Color.Transparent else p.Background),
         Color = p.Foreground,
-        SelectionColor = a.Base.WithAlpha(0.35),
+        SelectionColor = a.Base.WithOpacity(0.35),
         PlaceholderColor = p.ForegroundSecondary,
         Cursor = Cursor.Text,
         BorderColor = Edges<Color>(borderColor),
@@ -187,8 +187,10 @@ module MetroTextBox =
         OnChange = args.OnChange,
         OnSubmit =
           (args.OnSubmit
-           |> ValueOption.defaultValue(Unchecked.defaultof<Callback<string>>)),
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+           |> ValueOption.map(fun submit -> Action<string>(submit))
+           |> ValueOption.toObj),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
         FocusStyle =
           (if framed then
@@ -245,7 +247,8 @@ module MetroTextBox =
           TabStop = false,
           Disabled = props.Disabled,
           DisabledStyle = Style(BackgroundColor = Color.Transparent),
-          TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+          TransitionDuration =
+            MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
           TransitionEasing = Easing.EaseOut,
           OnClick = toggle,
           Accessibility =
@@ -350,10 +353,9 @@ module MetroTextBox =
       onChange: string -> unit,
       onSubmit: (string -> unit) voption
     ) : Blob =
-    let onChangeCallback = Callback<string>(onChange)
+    let onChangeCallback = onChange
 
-    let onSubmitCallback =
-      onSubmit |> ValueOption.map(fun f -> Callback<string>(f))
+    let onSubmitCallback = onSubmit
 
     if props.Password && props.RevealButton then
       let mutable revealed = false
@@ -367,8 +369,7 @@ module MetroTextBox =
                 OnChange = onChangeCallback
                 OnSubmit = onSubmitCallback
                 Revealed = revealed
-                ToggleReveal =
-                  ValueSome(Callback(fun () -> revealed <- not revealed))
+                ToggleReveal = ValueSome((fun () -> revealed <- not revealed))
               }
             )
       }
@@ -397,7 +398,6 @@ module MetroTextBox =
     ([<InlineIfLambda>] onChange: string -> unit, value: string)
     : Blob =
     create({ defaults value with Password = true }, onChange, ValueNone)
-
 
 [<Sealed; AbstractClass>]
 type MetroTextBox =
@@ -505,7 +505,8 @@ module MetroToggleSwitch =
         BorderWidth = metroBorder,
         BorderColor = Edges<Color>(trackBorder),
         BackgroundColor = trackBg,
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut
       )
         .Children([| thumb :> Blob |])
@@ -547,7 +548,8 @@ module MetroToggleSwitch =
             OutlineColor = p.Foreground,
             OutlineOffset = Length.Px 2.0
           ),
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
         Accessibility =
           Accessibility(
@@ -564,8 +566,7 @@ module MetroToggleSwitch =
     if not props.Disabled then
       let nextValue = not props.Checked
 
-
-      switchBtn.OnClick <- Callback(fun () -> onChange nextValue)
+      switchBtn.OnClick <- (fun () -> onChange nextValue)
 
       switchBtn.OnKeyDown <-
         fun keyEvent ->
@@ -597,8 +598,6 @@ module MetroToggleSwitch =
         .Children(headerText, interactiveRow)
       :> Blob)
     |> ValueOption.defaultValue(interactiveRow)
-
-
 
 [<Sealed; AbstractClass>]
 type MetroToggleSwitch =
@@ -721,10 +720,11 @@ module MetroCheckBox =
           OutlineColor = p.Foreground,
           OutlineOffset = Length.Px 2.0
         ),
-      TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+      TransitionDuration =
+        MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
       TransitionEasing = Easing.EaseOut,
       OnClick =
-        Callback(fun () ->
+        (fun () ->
           if not props.Disabled then
             onChange(not props.Checked)),
       Accessibility =
@@ -739,8 +739,6 @@ module MetroCheckBox =
         )
     )
       .Children(markBox, labelText)
-
-
 
 [<Sealed; AbstractClass>]
 type MetroCheckBox =
@@ -862,10 +860,11 @@ module MetroRadioButton =
           OutlineColor = p.Foreground,
           OutlineOffset = Length.Px 2.0
         ),
-      TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+      TransitionDuration =
+        MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
       TransitionEasing = Easing.EaseOut,
       OnClick =
-        Callback(fun () ->
+        (fun () ->
           if not props.Disabled && not props.Selected then
             onSelect()),
       Accessibility =
@@ -880,8 +879,6 @@ module MetroRadioButton =
         )
     )
       .Children(indicator, labelText)
-
-
 
 [<Sealed; AbstractClass>]
 type MetroRadioButton =
@@ -1185,7 +1182,8 @@ module MetroSlider =
           Focusable = not props.Disabled,
           TabStop = not props.Disabled,
           HitTestSelf = not props.Disabled,
-          TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+          TransitionDuration =
+            MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
           TransitionEasing = Easing.EaseOut,
           FocusStyle =
             Style(
@@ -1234,8 +1232,6 @@ module MetroSlider =
       new MetroSliderCell() with
         override cell.Build() : Blob = view(cell.Props)
     }
-
-
 
 [<Sealed; AbstractClass>]
 type MetroSlider =

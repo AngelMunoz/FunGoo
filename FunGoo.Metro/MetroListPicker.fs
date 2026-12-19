@@ -76,7 +76,7 @@ type MetroListPickerCell() =
   member this.Raise
     (callback: MetroListPickerEvent -> unit, value: MetroListPickerEvent)
     =
-    callback(value)
+    this.Dispatch(callback, value)
 
   member this.AnimateFloat(initial: float) : Anim<float> =
     this.Animate(initial, (ignore), PickerConverters.floatConverter)
@@ -210,7 +210,8 @@ module ListPickerInternals =
           ),
         ActiveStyle = Style(BackgroundColor = a.Dark),
         FocusStyle = focusStyle,
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
         Cursor = (if item.Disabled then Cursor.Default else Cursor.Pointer),
         Focusable = not item.Disabled,
@@ -227,7 +228,7 @@ module ListPickerInternals =
     if not item.Disabled then
       let itemId = item.Id
       let pick = (fun () -> onPick itemId)
-      btn.OnClick <- Callback(pick)
+      btn.OnClick <- (pick)
 
       btn.OnKeyDown <-
         fun e ->
@@ -392,7 +393,7 @@ module ListPickerInternals =
             Cursor = Cursor.Pointer,
             Focusable = true,
             TabStop = true,
-            OnClick = Callback(dismissAction),
+            OnClick = (dismissAction),
             Accessibility =
               Accessibility(Role = AccessibilityRole.Button, Name = "Close")
           )
@@ -402,25 +403,28 @@ module ListPickerInternals =
     // The Overlay mode serves long lists, so its options render through a
     // virtual list. One option row is exactly 40 px tall.
     let list =
-      MetroVirtual
-        .element(
-          {
-            Items = rows.Rows
-            RowHeight = overlayRowPx
-            KeyOf = rows.Key
-            Build = rows.Builder
-          }
-        )
-        .Width(Length.Percent 100.0)
-        .Height(Length.Px(min 360.0 (float rows.Rows.Length * overlayRowPx)))
-        .FlexShrink(1.0)
-        .MinHeight(Length.Px 0.0)
-        .FlexDirection(FlexDirection.Column)
-        .FlexWrap(FlexWrap.NoWrap)
-        .OverflowX(Overflow.Hidden)
-        .Accessibility(
-          Accessibility(Role = AccessibilityRole.List, Name = accName)
-        )
+      MetroVirtual.element(
+        {
+          Items = rows.Rows
+          RowHeight = overlayRowPx
+          KeyOf = rows.Key
+          Build = rows.Builder
+        }
+      )
+
+    list.Width <- Nullable(Length.Percent 100.0)
+
+    list.Height <-
+      Nullable(Length.Px(min 360.0 (float rows.Rows.Length * overlayRowPx)))
+
+    list.FlexShrink <- Nullable 1.0
+    list.MinHeight <- Nullable(Length.Px 0.0)
+    list.FlexDirection <- Nullable FlexDirection.Column
+    list.FlexWrap <- Nullable FlexWrap.NoWrap
+    list.OverflowX <- Nullable Overflow.Hidden
+
+    list.Accessibility <-
+      Accessibility(Role = AccessibilityRole.List, Name = accName)
 
     let sheet =
       Container(
@@ -453,7 +457,7 @@ module ListPickerInternals =
         Height = Length.Percent 100.0,
         AlignItems = AlignItems.Center,
         JustifyContent = JustifyContent.End,
-        BackgroundColor = Color.Black.WithAlpha(0.7),
+        BackgroundColor = Color.Black.WithOpacity(0.7),
         Animated = AnimatedStyle(Opacity = args.Opacity)
       )
         .Children([| sheet :> Blob |])
@@ -529,7 +533,8 @@ module ListPickerInternals =
         FocusStyle = focusStyle,
         DisabledStyle =
           Style(Opacity = (if theme.HighContrast then 1.0 else 0.4)),
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
         Cursor = (if input.Disabled then Cursor.Default else Cursor.Pointer),
         Focusable = not input.Disabled,
@@ -547,7 +552,7 @@ module ListPickerInternals =
       let toggle =
         (fun () -> onEvent(MetroListPickerEvent.OpenChanged(not isOpen)))
 
-      trigger.OnClick <- Callback(toggle)
+      trigger.OnClick <- (toggle)
 
       // The inline panel is a sibling of the focused trigger, and Goo tests a
       // key binding on the focused node and its ancestors only.
@@ -700,9 +705,7 @@ module ListPickerInternals =
             ZIndex = 50,
             FocusScope = FocusScopeOptions(Modal = true, RestoreFocus = true),
             OnDismiss =
-              Callback<PopupDismissReason>(
-                (fun _ -> onEvent(MetroListPickerEvent.OpenChanged false))
-              )
+              ((fun _ -> onEvent(MetroListPickerEvent.OpenChanged false)))
           )
 
         portal.Add(buildOverlay(args, onEvent, rows))
@@ -907,16 +910,9 @@ module MetroListPicker =
     let mutable self: MetroListPickerCell voption = ValueNone
     let onEventAction = onEvent
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<MetroListPickerEvent> voption = ValueNone
-
     let raise =
       (fun event ->
-        match hostCallback with
-        | ValueSome callback -> callback.Invoke(event)
-        | ValueNone ->
-          self
-          |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, event)))
+        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, event)))
 
     let pickItem(id: string) =
       raise(MetroListPickerEvent.Selected id)
@@ -944,10 +940,6 @@ module MetroListPicker =
         override _.Handle(event) = handle(context, event)
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <-
-              ValueSome(Callback<MetroListPickerEvent>(onEventAction))
-
           let input = this.Props
           inputChanged(context, input, reducedMotionOf this.Host)
 

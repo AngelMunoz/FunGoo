@@ -30,7 +30,7 @@ let private attachWindow
   : Window * SemanticTree =
   let window = Window(Root = root)
   let sem = SemanticTree()
-  window.AccessibilityAdapter <- sem.Adapter
+  AccessibilityHost.SetAdapter(window, sem.Adapter)
   Metro.attach(window, darkConfig)
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
@@ -75,7 +75,8 @@ let private activate
   : bool =
   match findNode (role, name) sem.Root with
   | ValueSome node ->
-    window.PerformAccessibilityAction(
+    AccessibilityHost.PerformAction(
+      window,
       node.Id,
       AccessibilityActionRequest(AccessibilityAction.Activate)
     )

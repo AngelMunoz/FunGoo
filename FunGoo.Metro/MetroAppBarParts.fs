@@ -92,7 +92,6 @@ module AppBarPartInternals =
     if not(String.IsNullOrWhiteSpace args.IconName) then
       circle.Add(MetroIcons.Create(args.IconName, iconSize, iconColor))
 
-
     let activate =
       fun () ->
         if not args.Disabled then
@@ -152,13 +151,14 @@ module AppBarPartInternals =
             OutlineColor = p.Foreground,
             OutlineOffset = Length.Px 2.0
           ),
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
         Cursor = (if args.Disabled then Cursor.Default else Cursor.Pointer),
         Disabled = args.Disabled,
         Focusable = not args.Disabled,
         TabStop = not args.Disabled,
-        OnClick = Callback(activate),
+        OnClick = (activate),
         Accessibility = a11y
       )
         .Children([| circle :> Blob |])
@@ -197,7 +197,6 @@ module AppBarPartInternals =
 
     btn
 
-
 [<RequireQualifiedAccess>]
 module MetroAppBarButton =
 
@@ -228,7 +227,6 @@ module MetroAppBarButton =
       },
       onClick
     )
-
 
 [<Sealed; AbstractClass>]
 type MetroAppBarButton =
@@ -283,7 +281,6 @@ module MetroAppBarToggleButton =
       },
       fun () -> onChange nextState
     )
-
 
 [<Sealed; AbstractClass>]
 type MetroAppBarToggleButton =

@@ -116,7 +116,7 @@ module MetroExpander =
 [<Struct; NoComparison>]
 type MetroImageProps = {
   /// Optional bitmap image source provider.
-  Source: ImageSourceProvider voption
+  Source: ImageSource voption
   /// Aspect-ratio fit mode inside the image box.
   Fit: ContentFit
   /// Optional explicit width.
@@ -144,7 +144,7 @@ type MetroImageProps = {
 module MetroImage =
 
   /// Returns default image properties with <see cref="ContentFit.Cover"/>.
-  val defaults: source: ImageSourceProvider voption -> MetroImageProps
+  val defaults: source: ImageSource voption -> MetroImageProps
 
   /// Builds the Metro image frame from <paramref name="props"/>.
   /// <paramref name="placeholder"/> and <paramref name="fallback"/> win over
@@ -184,7 +184,7 @@ type MetroPersonPictureProps = {
   /// Optional explicit initials overriding automatic extraction.
   InitialsOverride: string voption
   /// Optional profile bitmap source.
-  Source: ImageSourceProvider voption
+  Source: ImageSource voption
   /// Avatar edge size preset.
   AvatarSize: MetroAvatarSize
   /// Optional corner presence badge.
@@ -321,7 +321,7 @@ type MetroImage =
   /// argument sets one property of the frame. An argument that the host does
   /// not supply keeps the value of <c>MetroImage.defaults</c>.
   static member inline build:
-    ?source: ImageSourceProvider *
+    ?source: ImageSource *
     [<Struct>] ?fit: ContentFit *
     [<Struct>] ?width: Length *
     [<Struct>] ?height: Length *
@@ -342,7 +342,7 @@ type MetroPersonPicture =
   static member inline build:
     displayName: string *
     ?initialsOverride: string *
-    ?source: ImageSourceProvider *
+    ?source: ImageSource *
     [<Struct>] ?avatarSize: MetroAvatarSize *
     [<Struct>] ?presence: MetroPresence *
     [<Struct>] ?accentOverride: Color ->

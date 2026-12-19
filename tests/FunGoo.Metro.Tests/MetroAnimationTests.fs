@@ -224,8 +224,8 @@ let ``resolveSpec Instant snaps without the built-in spec``() =
   Assert.Equal(0, !builtInCalls)
 
   let sim = resolved.Invoke(0.0, 5.0, 0.0)
-  Assert.True(sim.Done(0.0))
-  Assert.Equal(5.0, sim.Position(1.0), 3)
+  Assert.True(sim.Done TimeSpan.Zero)
+  Assert.Equal(5.0, sim.Position(TimeSpan.FromSeconds 1.0), 3)
 
 [<Fact>]
 let ``resolveSpec Custom uses the user factory``() =
@@ -259,8 +259,8 @@ let ``resolveSpec ReducedMotion wins over Custom``() =
 
   let sim = resolved.Invoke(0.0, 5.0, 0.0)
   Assert.Equal(0, !calls)
-  Assert.True(sim.Done(0.0))
-  Assert.Equal(5.0, sim.Position(1.0), 3)
+  Assert.True(sim.Done TimeSpan.Zero)
+  Assert.Equal(5.0, sim.Position(TimeSpan.FromSeconds 1.0), 3)
 
 let private treeNodes() : MetroTreeNode array = [|
   MetroTreeView.branch(

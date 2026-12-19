@@ -195,7 +195,7 @@ let ``A tile of a zoom view belongs to the zoom cell so the host rebuilds itself
       Button(
         Key = "pick",
         OnClick =
-          Callback(fun () ->
+          (fun () ->
             hostZoomedOut <- false
 
             if hostRebuildsItself then

@@ -83,11 +83,15 @@ module MetroTheme =
   let effectiveMs(theme: MetroTheme, durationMs: float) : float =
     if theme.ReducedMotion then 0.0 else durationMs
 
-  let tryWindowTheme() : MetroTheme voption =
-    let mutable value = Unchecked.defaultof<MetroTheme>
+  let effectiveDuration(theme: MetroTheme, durationMs: float) : TimeSpan =
+    if theme.ReducedMotion then
+      TimeSpan.Zero
+    else
+      TimeSpan.FromMilliseconds durationMs
 
-    if MetroThemeContext.metroContext.TryRead(Window.Current, &value) then
-      ValueSome value
+  let tryWindowTheme() : MetroTheme voption =
+    if MetroThemeContext.metroContext.HasValue() then
+      ValueSome(MetroThemeContext.metroContext.Read())
     else
       ValueNone
 
@@ -154,7 +158,6 @@ module MetroTheme =
             Accent = MetroAccent.resolve(kind, systemAccent)
       })
     |> ValueOption.defaultValue withPalette
-
 
 [<RequireQualifiedAccess>]
 module Metro =
@@ -304,23 +307,13 @@ module Metro =
     state.Config <- { state.Config with Accent = accent }
     state.Apply(window.Preferences)
 
-  let read() : MetroTheme =
-    let window = Window.Current
-    let mutable state = Unchecked.defaultof<IMetroAttachment>
-
-    if not(attachments.TryGetValue(window, &state)) then
-      attachDefault window
-
-    MetroThemeContext.metroContext.Read()
+  let read() : MetroTheme = MetroThemeContext.metroContext.Read()
 
   let readWindow(window: Window) : MetroTheme =
-    let mutable value = Unchecked.defaultof<MetroTheme>
-
-    if not(MetroThemeContext.metroContext.TryRead(window, &value)) then
+    if not(MetroThemeContext.metroContext.HasValue(window)) then
       attachDefault window
-      MetroThemeContext.metroContext.Read(window)
-    else
-      value
+
+    MetroThemeContext.metroContext.Read(window)
 
   let scope(theme: MetroTheme, build: unit -> Blob) : Blob =
     let inherited = read()

@@ -58,7 +58,7 @@ type MetroFlyoutCell() =
   abstract Dismiss: unit -> unit
 
   // Gives one dismiss request to the host cell.
-  member this.Raise(callback: unit -> unit) = callback()
+  member this.Raise(callback: unit -> unit) = this.Dispatch(callback)
 
   member this.AnimateFloat(initial: float) : Anim<float> =
     this.Animate(initial, (ignore), FlyoutConverters.floatConverter)
@@ -167,7 +167,7 @@ module FlyoutInternals =
       )
 
     if props.LightDismiss then
-      portal.OnDismiss <- Callback<PopupDismissReason>((fun _ -> onDismiss()))
+      portal.OnDismiss <- ((fun _ -> onDismiss()))
 
     portal.Add(panel)
     portal
@@ -357,17 +357,11 @@ module MetroFlyout =
     let mutable self: MetroFlyoutCell voption = ValueNone
     let onDismissAction = onDismiss
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback voption = ValueNone
-
     let requestDismiss() =
       if not state.Closing && not state.Requested then
         state.Requested <- true
 
-        match hostCallback with
-        | ValueSome callback -> callback.Invoke()
-        | ValueNone ->
-          self |> ValueOption.iter(fun cell -> cell.Raise onDismissAction)
+        self |> ValueOption.iter(fun cell -> cell.Raise onDismissAction)
 
     let raiseDismiss = requestDismiss
 
@@ -382,14 +376,10 @@ module MetroFlyout =
         override _.IsOpen = state.Props.Open
         override _.IsVisible = isVisible state
 
-
         override _.View = view context
         override _.Dismiss() = requestDismiss()
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback(onDismissAction))
-
           let input = this.Props
           inputChanged(context, input, reducedMotionOf this.Host)
 
@@ -412,8 +402,6 @@ module MetroFlyout =
 
     self <- ValueSome cell
     cell
-
-
 
 [<Sealed; AbstractClass>]
 type MetroFlyout =

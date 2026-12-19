@@ -22,8 +22,7 @@ type MetroPerspectiveParams = {
 module MetroPerspective =
 
   let degToRad = float32(Math.PI / 180.0)
-  let resourceAssetName = "FunGoo.Metro.Shaders.metro_perspective"
-  let resourceName = resourceAssetName + ".goo-effect"
+  let shaderName = "Shaders/metro_perspective.slang"
 
   let clamp01(value: float) : float =
     if not(Double.IsFinite value) || value <= 0.0 then 0.0
@@ -170,43 +169,32 @@ module MetroPerspective =
     struct (Vector4(angleXRad, angleYRad, depth, pivotX),
             Vector4(pivotY, opacity, backfaceDim, edgeFeather))
 
-  let tryLoadProgramFromAssembly
-    (assembly: Assembly)
-    : ShaderEffectProgram voption =
+  let tryCreateFromAssembly(assembly: Assembly) : Shader voption =
     if isNull assembly then
       ValueNone
     else
-      use stream = assembly.GetManifestResourceStream(resourceName)
-
-      if isNull stream then
+      try
+        ValueSome(Shader(shaderName, assembly))
+      with :? FileNotFoundException ->
         ValueNone
-      else
-        try
-          ValueSome(ShaderEffectProgram.Load(assembly, resourceAssetName))
-        with :? FileNotFoundException ->
-          ValueNone
 
-  let tryLoadProgramFromFile(path: string) : ShaderEffectProgram voption =
+  let tryCreateFromFile(path: string) : Shader voption =
     if String.IsNullOrWhiteSpace path || not(File.Exists path) then
       ValueNone
     else
       try
-        ValueSome(ShaderEffectProgram.Load path)
+        ValueSome(Shader.FromFile path)
       with
       | :? FileNotFoundException
       | :? DirectoryNotFoundException -> ValueNone
 
-  let tryCreate(program: ShaderEffectProgram voption) : ShaderEffect voption =
-    program |> ValueOption.map(fun p -> ShaderEffect(p))
+  let isEmbeddedShaderAvailable: bool =
+    (tryCreateFromAssembly typeof<MetroPerspectiveParams>.Assembly).IsSome
 
-  let embeddedProgram: ShaderEffectProgram voption =
-    tryLoadProgramFromAssembly typeof<MetroPerspectiveParams>.Assembly
+  let tryCreateDefault() : Shader voption =
+    tryCreateFromAssembly typeof<MetroPerspectiveParams>.Assembly
 
-  let isEmbeddedShaderAvailable: bool = embeddedProgram.IsSome
-
-  let tryCreateDefault() : ShaderEffect voption = tryCreate embeddedProgram
-
-  let applyParams(effect: ShaderEffect, p: MetroPerspectiveParams) : unit =
+  let applyParams(effect: Shader, p: MetroPerspectiveParams) : unit =
     if isNull effect then
       raise(ArgumentNullException(nameof effect))
 

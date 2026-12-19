@@ -17,7 +17,7 @@ let pumpWallClock(host: EmbeddedWindowHost, seconds: float) : TimeSpan =
   let clock = Stopwatch.StartNew()
 
   while clock.Elapsed.TotalSeconds < seconds do
-    host.RenderFrame(0.016)
+    host.RenderFrame(TimeSpan.FromSeconds 0.016)
     Thread.Sleep(16)
 
   clock.Elapsed

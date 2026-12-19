@@ -41,7 +41,7 @@ type MetroComboBoxCell() =
   member this.Raise
     (callback: MetroComboBoxEvent -> unit, value: MetroComboBoxEvent)
     =
-    callback(value)
+    this.Dispatch(callback, value)
 
   member this.RebuildCell() = this.Rebuild()
 
@@ -360,13 +360,14 @@ module ComboInternals =
         FocusStyle = focusStyle,
         DisabledStyle =
           Style(BackgroundColor = p.BackgroundAlt, Color = p.ForegroundDisabled),
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
         Cursor = (if props.Disabled then Cursor.Default else Cursor.Pointer),
         Focusable = not props.Disabled,
         TabStop = not props.Disabled,
         Disabled = props.Disabled,
-        OnClick = Callback(fun () -> setOpen(not isOpen)),
+        OnClick = (fun () -> setOpen(not isOpen)),
         OnKeyDown = (fun ev -> triggerKey ev),
         Accessibility =
           Accessibility(
@@ -433,9 +434,10 @@ module ComboInternals =
         Cursor = (if option.Disabled then Cursor.Default else Cursor.Pointer),
         Focusable = false,
         Disabled = option.Disabled,
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
-        OnClick = Callback(fun () -> commit id),
+        OnClick = (fun () -> commit id),
         OnPointerEnter =
           (fun (_: PointerEvent) ->
             if not option.Disabled then
@@ -474,7 +476,7 @@ module ComboInternals =
             Padding = Edges(Length.Px 0.0, Length.Px MetroSpacing.md),
             BackgroundColor = Color.Transparent,
             Color = p.Foreground,
-            SelectionColor = a.Base.WithAlpha(0.35),
+            SelectionColor = a.Base.WithOpacity(0.35),
             PlaceholderColor = p.ForegroundSecondary,
             Cursor = Cursor.Text,
             FontFamily = theme.FontFamily,
@@ -483,9 +485,10 @@ module ComboInternals =
             Value = query,
             Placeholder = searchPlaceholderText,
             Focusable = true,
-            OnChange = Callback<string>(queryChanged),
+            OnChange = (queryChanged),
             OnKeyDown = (fun ev -> listKey ev),
-            TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+            TransitionDuration =
+              MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
             TransitionEasing = Easing.EaseOut,
             FocusStyle = Style(OutlineWidth = Length.Px 0.0),
             Accessibility =
@@ -536,7 +539,7 @@ module ComboInternals =
           Focusable = not props.Searchable,
           FocusTarget = activeHandle,
           OnKeyDown = (fun ev -> listKey ev),
-          OnFocus = Callback<FocusEvent>(fun (_: FocusEvent) -> revealActive()),
+          OnFocus = (fun (_: FocusEvent) -> revealActive()),
           Accessibility =
             Accessibility(
               Role = AccessibilityRole.List,
@@ -594,9 +597,7 @@ module ComboInternals =
               RestoreFocus = true,
               InitialFocus = initialFocus
             ),
-          OnDismiss =
-            Callback<PopupDismissReason>(fun (_: PopupDismissReason) ->
-              setOpen false)
+          OnDismiss = (fun (_: PopupDismissReason) -> setOpen false)
         )
 
       portal.Add(panel)
@@ -653,26 +654,15 @@ module MetroComboBox =
     let mutable lastView: Blob = Unchecked.defaultof<Blob>
     let onEventAction = onEvent
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<MetroComboBoxEvent> voption = ValueNone
-
     let rebuild() : unit =
       self |> ValueOption.iter(fun cell -> cell.RebuildCell())
 
     let raiseEvent(value: MetroComboBoxEvent) : unit =
-      match hostCallback with
-      | ValueSome callback -> callback.Invoke(value)
-      | ValueNone ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, value))
+      self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, value))
 
     {
       new MetroComboBoxCell() with
         override _.View = lastView
-
-        override _.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <-
-              ValueSome(Callback<MetroComboBoxEvent>(onEventAction))
 
         override this.Build() : Blob =
           self <- ValueSome this
@@ -683,8 +673,6 @@ module MetroComboBox =
           lastView <- view
           view
     }
-
-
 
 [<Sealed; AbstractClass>]
 type MetroComboBox =

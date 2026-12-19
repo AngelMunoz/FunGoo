@@ -64,7 +64,7 @@ type MetroSplitViewCell() =
   member this.RebuildCell() = this.Rebuild()
 
   member internal this.Raise(callback: bool -> unit, isOpen: bool) : unit =
-    callback(isOpen)
+    this.Dispatch(callback, isOpen)
 
 module SplitViewInternals =
 
@@ -214,7 +214,8 @@ module MetroSplitView =
           BorderRadius = SplitViewInternals.zeroRadius,
           BoxShadows = SplitViewInternals.emptyShadows,
           BackgroundColor = p.BackgroundAlt,
-          TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.slowMs),
+          TransitionDuration =
+            MetroTheme.effectiveDuration(theme, MetroTiming.slowMs),
           TransitionEasing = Easing.EaseOut,
           Accessibility =
             Accessibility(Role = AccessibilityRole.Group, Name = a11yName)
@@ -292,9 +293,7 @@ module MetroSplitView =
         backdrop.Animated <- AnimatedStyle(Opacity = state.BackdropOpacity)
 
         if canDismiss then
-          backdrop.OnPointerDown <-
-            Callback<PointerEvent>(fun e -> ctx.BackdropPress e)
-
+          backdrop.OnPointerDown <- (fun e -> ctx.BackdropPress e)
 
         let pane =
           Container(
@@ -424,16 +423,9 @@ module MetroSplitView =
     let mutable self: MetroSplitViewCell voption = ValueNone
     let onChangeAction = onOpenChange
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<bool> voption = ValueNone
-
     let requestClose() =
       if state.Input.Open then
-        match hostCallback with
-        | ValueSome callback -> callback.Invoke(false)
-        | ValueNone ->
-          self
-          |> ValueOption.iter(fun cell -> cell.Raise(onChangeAction, false))
+        self |> ValueOption.iter(fun cell -> cell.Raise(onChangeAction, false))
 
     let escapeAction = fun () -> requestClose()
 
@@ -458,9 +450,6 @@ module MetroSplitView =
         override _.DismissOverlay() = requestClose()
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback<bool>(onChangeAction))
-
           let input = this.Props
           state.Input <- input
 
@@ -514,8 +503,6 @@ module MetroSplitView =
 
     self <- ValueSome cell
     cell
-
-
 
 [<Sealed; AbstractClass>]
 type MetroSplitView =

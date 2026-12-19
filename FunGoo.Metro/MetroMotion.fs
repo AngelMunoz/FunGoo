@@ -191,13 +191,14 @@ module CubicBezierSimulation =
 
     {
       new Simulation() with
-        override _.Position(elapsed: float) : float =
-          position(curve, args, elapsed)
+        override _.Position(elapsed: TimeSpan) : float =
+          position(curve, args, elapsed.TotalSeconds)
 
-        override _.Velocity(elapsed: float) : float =
-          velocity(curve, args, elapsed)
+        override _.Velocity(elapsed: TimeSpan) : float =
+          velocity(curve, args, elapsed.TotalSeconds)
 
-        override _.Done(elapsed: float) : bool = elapsed >= args.DurationSeconds
+        override _.Done(elapsed: TimeSpan) : bool =
+          elapsed.TotalSeconds >= args.DurationSeconds
     }
 
 [<RequireQualifiedAccess>]
@@ -294,13 +295,14 @@ module ExponentialEaseSimulation =
 
     {
       new Simulation() with
-        override _.Position(elapsed: float) : float =
-          position(curve, args, elapsed)
+        override _.Position(elapsed: TimeSpan) : float =
+          position(curve, args, elapsed.TotalSeconds)
 
-        override _.Velocity(elapsed: float) : float =
-          velocity(curve, args, elapsed)
+        override _.Velocity(elapsed: TimeSpan) : float =
+          velocity(curve, args, elapsed.TotalSeconds)
 
-        override _.Done(elapsed: float) : bool = elapsed >= args.DurationSeconds
+        override _.Done(elapsed: TimeSpan) : bool =
+          elapsed.TotalSeconds >= args.DurationSeconds
     }
 
 [<RequireQualifiedAccess>]
@@ -333,9 +335,12 @@ module PeriodicSimulation =
     {
       new Simulation() with
         override _.IsInfinite = true
-        override _.Position(elapsed: float) : float = phase(invPeriod, elapsed)
-        override _.Velocity(_elapsed: float) : float = invPeriod
-        override _.Done(_elapsed: float) : bool = false
+
+        override _.Position(elapsed: TimeSpan) : float =
+          phase(invPeriod, elapsed.TotalSeconds)
+
+        override _.Velocity(_elapsed: TimeSpan) : float = invPeriod
+        override _.Done(_elapsed: TimeSpan) : bool = false
     }
 
 [<Struct; NoComparison>]
@@ -356,7 +361,7 @@ type MetroAnimation =
 [<RequireQualifiedAccess>]
 module MetroMotion =
 
-  let instant = Motion.Tween(0.0)
+  let instant = Motion.Tween(TimeSpan.Zero)
 
   let cubicBezier
     (args: MetroCubicBezierArgs)
@@ -451,7 +456,7 @@ module MetroMotion =
   let staggered
     (index: int, spec: Func<float, float, float, Simulation>)
     : Func<float, float, float, Simulation> =
-    Motion.Delay(staggerDelayMs index, spec)
+    Motion.Delay(TimeSpan.FromMilliseconds(staggerDelayMs index), spec)
 
   let forTheme
     (theme: MetroTheme, spec: Func<float, float, float, Simulation>)

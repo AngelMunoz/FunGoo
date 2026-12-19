@@ -56,7 +56,7 @@ type MetroTiltCell =
 /// <see cref="MetroTiltCell"/> and <see cref="MetroLiveTileCell"/>.
 type internal TiltEngine = {
   mutable Handle: ElementHandle
-  Effect: ShaderEffect voption
+  Effect: Shader voption
   mutable Config: MetroTiltConfig
   mutable IsPressed: bool
   mutable ShaderAttached: bool
@@ -80,7 +80,7 @@ module internal TiltEngine =
 
   /// Creates an unattached <see cref="TiltEngine"/> using
   /// <paramref name="effect"/>.
-  val create: effect: ShaderEffect voption -> TiltEngine
+  val create: effect: Shader voption -> TiltEngine
 
   /// Attaches the animations of <paramref name="engine"/> after the cell
   /// object expression exists. The animate delegates create them on the

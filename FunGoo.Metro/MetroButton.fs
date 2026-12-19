@@ -195,7 +195,8 @@ module MetroButton =
         ActiveStyle = visuals.ActiveStyle,
         DisabledStyle = disabledStyle,
         FocusStyle = focusStyle,
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
         Cursor = (if props.Disabled then Cursor.Default else Cursor.Pointer),
         Focusable = not props.Disabled,
@@ -213,8 +214,7 @@ module MetroButton =
 
     if not props.Disabled then
 
-
-      btn.OnClick <- Callback(onClick)
+      btn.OnClick <- (onClick)
 
       btn.OnKeyDown <-
         fun keyEvent ->
@@ -230,7 +230,6 @@ module MetroButton =
     btn.Children(
       [| Text(Content = content, TextWrap = TextWrap.NoWrap) :> Blob |]
     )
-
 
   let inline standard
     (content: string, [<InlineIfLambda>] onClick: unit -> unit)
@@ -269,8 +268,6 @@ module MetroButton =
       },
       onClick
     )
-
-
 
 [<Sealed; AbstractClass>]
 type MetroButton =

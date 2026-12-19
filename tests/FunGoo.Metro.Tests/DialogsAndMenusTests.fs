@@ -3,6 +3,7 @@ module FunGoo.Metro.Tests.DialogsAndMenusTests
 open System
 open Xunit
 open Goo
+open Goo.Embedding
 open FunGoo.Children
 open FunGoo.Metro
 open FunGoo.Metro.Tests.TestHost
@@ -205,36 +206,42 @@ let ``MetroContextMenu closes on an outside press and on Escape``() =
   pumpFrames(host, 2)
 
   let press(x: float, y: float) =
-    window.PlatformInput.PointerPress(
-      1L,
-      PointerDevice.Mouse,
-      x,
-      y,
-      PointerButton.Primary,
-      KeyModifiers.None,
-      1.0f
-    )
+    PlatformInput
+      .For(window)
+      .PointerPress(
+        1L,
+        PointerDevice.Mouse,
+        x,
+        y,
+        PointerButton.Primary,
+        KeyModifiers.None,
+        1.0f
+      )
 
-    window.PlatformInput.PointerRelease(
-      1L,
-      PointerDevice.Mouse,
-      x,
-      y,
-      PointerButton.Primary,
-      KeyModifiers.None,
-      1.0f
-    )
+    PlatformInput
+      .For(window)
+      .PointerRelease(
+        1L,
+        PointerDevice.Mouse,
+        x,
+        y,
+        PointerButton.Primary,
+        KeyModifiers.None,
+        1.0f
+      )
 
   // A press inside the menu (no release, so no row activation) keeps it open.
-  window.PlatformInput.PointerPress(
-    1L,
-    PointerDevice.Mouse,
-    30.0,
-    30.0,
-    PointerButton.Primary,
-    KeyModifiers.None,
-    1.0f
-  )
+  PlatformInput
+    .For(window)
+    .PointerPress(
+      1L,
+      PointerDevice.Mouse,
+      30.0,
+      30.0,
+      PointerButton.Primary,
+      KeyModifiers.None,
+      1.0f
+    )
 
   pumpFrames(host, 2)
   Assert.True(isOpen)
@@ -254,7 +261,7 @@ let ``MetroContextMenu closes on an outside press and on Escape``() =
   Assert.True(isOpen)
 
   let buildsBeforeEscape = root.Builds
-  window.PlatformInput.KeyPress(Key.Escape, KeyModifiers.None)
+  PlatformInput.For(window).KeyPress(Key.Escape, KeyModifiers.None)
   pumpFrames(host, 2)
   Assert.False(isOpen)
   Assert.Equal(2, closeRequests)

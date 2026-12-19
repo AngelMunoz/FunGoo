@@ -234,7 +234,7 @@ module MetroInfoBar =
             Cursor = Cursor.Pointer,
             Focusable = true,
             TabStop = true,
-            OnClick = Callback(closeAction),
+            OnClick = (closeAction),
             Accessibility =
               Accessibility(Role = AccessibilityRole.Button, Name = "Close")
           )

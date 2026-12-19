@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Core:** New `FunGoo.VirtualList` helpers accept F# functions for `Goo.Virtual.List`: `list`, `listWithAxis`, `listVariable`, and `listVariableWithAxis`. New generated interop helpers cover `Color`, `Length`, and `VectorPath` parsing, including span inputs and sized vector paths.
+
+### Changed
+
+- **Core:** **Breaking:** The Goo dependency is now 0.34.0 (was 0.33.1). Plain F# functions bind to Goo's `Action` and `Func` properties. Generated setters follow the new element property ownership, use `Shader` instead of `ShaderEffect`, and drop obsolete `Try*` and callback wrappers.
+- **Core:** **Breaking:** `FunGoo.Widgets` and `samples/RaznorGoo` are temporarily outside the solution until Goo.Widgets supports Goo 0.34.0.
+- **Metro:** **Breaking:** The Goo dependency is now 0.34.0. Metro callbacks use F# functions and `Cell.Dispatch` for host rebuilds, durations use `TimeSpan`, and the perspective shader uses Goo's `Shader` API with automatic Slang embedding. `MetroPerspective` returns `Shader`, not `ShaderEffect`, and renames its shader constructors. `MetroImage` and `MetroPersonPicture` accept `ImageSource`.
+- **Mvu:** The Goo dependency is now 0.34.0. `MvuSpike` posts through `Application.Post`.
+- **Samples:** MetroGallery uses Goo 0.34.0 APIs and the new shader and headless APIs.
+
 ## [0.11.0] - 2026-12-11
 
 ### Changed

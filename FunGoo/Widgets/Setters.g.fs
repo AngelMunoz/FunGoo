@@ -544,6 +544,55 @@ module Setters =
   [<Extension; Sealed>]
   type ButtonExtensions =
     [<Extension>]
+    static member inline AlignContent
+      (this: Goo.Button, [<Struct>] ?alignContent: Goo.AlignContent)
+      : Goo.Button =
+      this.AlignContent <- ValueOption.toNullable alignContent
+      this
+
+    [<Extension>]
+    static member inline AlignItems
+      (this: Goo.Button, [<Struct>] ?alignItems: Goo.AlignItems)
+      : Goo.Button =
+      this.AlignItems <- ValueOption.toNullable alignItems
+      this
+
+    [<Extension>]
+    static member inline ColumnGap
+      (this: Goo.Button, [<Struct>] ?columnGap: Goo.Length)
+      : Goo.Button =
+      this.ColumnGap <- ValueOption.toNullable columnGap
+      this
+
+    [<Extension>]
+    static member inline FlexDirection
+      (this: Goo.Button, [<Struct>] ?flexDirection: Goo.FlexDirection)
+      : Goo.Button =
+      this.FlexDirection <- ValueOption.toNullable flexDirection
+      this
+
+    [<Extension>]
+    static member inline FlexWrap
+      (this: Goo.Button, [<Struct>] ?flexWrap: Goo.FlexWrap)
+      : Goo.Button =
+      this.FlexWrap <- ValueOption.toNullable flexWrap
+      this
+
+    [<Extension>]
+    static member inline Gap
+      (this: Goo.Button, [<Struct>] ?gap: Goo.Length)
+      : Goo.Button =
+      this.Gap <- ValueOption.toNullable gap
+      this
+
+    [<Extension>]
+    static member inline JustifyContent
+      (this: Goo.Button, [<Struct>] ?justifyContent: Goo.JustifyContent)
+      : Goo.Button =
+      this.JustifyContent <- ValueOption.toNullable justifyContent
+      this
+
+    [<Extension>]
     static member inline Layout
       (this: Goo.Button, layout: Goo.LayoutAlgorithm)
       : Goo.Button =
@@ -557,13 +606,69 @@ module Setters =
       this.MaximizesWindow <- maximizesWindow
       this
 
+    [<Extension>]
+    static member inline RowGap
+      (this: Goo.Button, [<Struct>] ?rowGap: Goo.Length)
+      : Goo.Button =
+      this.RowGap <- ValueOption.toNullable rowGap
+      this
+
+    [<Extension>]
+    static member inline Scrollbar
+      (this: Goo.Button, scrollbar: Goo.Scrollbar)
+      : Goo.Button =
+      this.Scrollbar <- scrollbar
+      this
+
+    [<Extension>]
+    static member inline ScrollbarX
+      (this: Goo.Button, scrollbarX: Goo.Scrollbar)
+      : Goo.Button =
+      this.ScrollbarX <- scrollbarX
+      this
+
+    [<Extension>]
+    static member inline ScrollbarY
+      (this: Goo.Button, scrollbarY: Goo.Scrollbar)
+      : Goo.Button =
+      this.ScrollbarY <- scrollbarY
+      this
+
   [<Extension; Sealed>]
   type ColumnExtensions =
+    [<Extension>]
+    static member inline AlignContent
+      (this: Goo.Column, [<Struct>] ?alignContent: Goo.AlignContent)
+      : Goo.Column =
+      this.AlignContent <- ValueOption.toNullable alignContent
+      this
+
+    [<Extension>]
+    static member inline AlignItems
+      (this: Goo.Column, [<Struct>] ?alignItems: Goo.AlignItems)
+      : Goo.Column =
+      this.AlignItems <- ValueOption.toNullable alignItems
+      this
+
+    [<Extension>]
+    static member inline ColumnGap
+      (this: Goo.Column, [<Struct>] ?columnGap: Goo.Length)
+      : Goo.Column =
+      this.ColumnGap <- ValueOption.toNullable columnGap
+      this
+
     [<Extension>]
     static member inline DragsWindow
       (this: Goo.Column, dragsWindow: bool)
       : Goo.Column =
       this.DragsWindow <- dragsWindow
+      this
+
+    [<Extension>]
+    static member inline FlexWrap
+      (this: Goo.Column, [<Struct>] ?flexWrap: Goo.FlexWrap)
+      : Goo.Column =
+      this.FlexWrap <- ValueOption.toNullable flexWrap
       this
 
     [<Extension>]
@@ -574,10 +679,24 @@ module Setters =
       this
 
     [<Extension>]
+    static member inline Gap
+      (this: Goo.Column, [<Struct>] ?gap: Goo.Length)
+      : Goo.Column =
+      this.Gap <- ValueOption.toNullable gap
+      this
+
+    [<Extension>]
     static member inline HitTestSelf
       (this: Goo.Column, hitTestSelf: bool)
       : Goo.Column =
       this.HitTestSelf <- hitTestSelf
+      this
+
+    [<Extension>]
+    static member inline JustifyContent
+      (this: Goo.Column, [<Struct>] ?justifyContent: Goo.JustifyContent)
+      : Goo.Column =
+      this.JustifyContent <- ValueOption.toNullable justifyContent
       this
 
     [<Extension>]
@@ -587,13 +706,76 @@ module Setters =
       this.Layout <- layout
       this
 
+    [<Extension>]
+    static member inline RowGap
+      (this: Goo.Column, [<Struct>] ?rowGap: Goo.Length)
+      : Goo.Column =
+      this.RowGap <- ValueOption.toNullable rowGap
+      this
+
+    [<Extension>]
+    static member inline Scrollbar
+      (this: Goo.Column, scrollbar: Goo.Scrollbar)
+      : Goo.Column =
+      this.Scrollbar <- scrollbar
+      this
+
+    [<Extension>]
+    static member inline ScrollbarX
+      (this: Goo.Column, scrollbarX: Goo.Scrollbar)
+      : Goo.Column =
+      this.ScrollbarX <- scrollbarX
+      this
+
+    [<Extension>]
+    static member inline ScrollbarY
+      (this: Goo.Column, scrollbarY: Goo.Scrollbar)
+      : Goo.Column =
+      this.ScrollbarY <- scrollbarY
+      this
+
   [<Extension; Sealed>]
   type ContainerExtensions =
+    [<Extension>]
+    static member inline AlignContent
+      (this: Goo.Container, [<Struct>] ?alignContent: Goo.AlignContent)
+      : Goo.Container =
+      this.AlignContent <- ValueOption.toNullable alignContent
+      this
+
+    [<Extension>]
+    static member inline AlignItems
+      (this: Goo.Container, [<Struct>] ?alignItems: Goo.AlignItems)
+      : Goo.Container =
+      this.AlignItems <- ValueOption.toNullable alignItems
+      this
+
+    [<Extension>]
+    static member inline ColumnGap
+      (this: Goo.Container, [<Struct>] ?columnGap: Goo.Length)
+      : Goo.Container =
+      this.ColumnGap <- ValueOption.toNullable columnGap
+      this
+
     [<Extension>]
     static member inline DragsWindow
       (this: Goo.Container, dragsWindow: bool)
       : Goo.Container =
       this.DragsWindow <- dragsWindow
+      this
+
+    [<Extension>]
+    static member inline FlexDirection
+      (this: Goo.Container, [<Struct>] ?flexDirection: Goo.FlexDirection)
+      : Goo.Container =
+      this.FlexDirection <- ValueOption.toNullable flexDirection
+      this
+
+    [<Extension>]
+    static member inline FlexWrap
+      (this: Goo.Container, [<Struct>] ?flexWrap: Goo.FlexWrap)
+      : Goo.Container =
+      this.FlexWrap <- ValueOption.toNullable flexWrap
       this
 
     [<Extension>]
@@ -604,6 +786,13 @@ module Setters =
       this
 
     [<Extension>]
+    static member inline Gap
+      (this: Goo.Container, [<Struct>] ?gap: Goo.Length)
+      : Goo.Container =
+      this.Gap <- ValueOption.toNullable gap
+      this
+
+    [<Extension>]
     static member inline HitTestSelf
       (this: Goo.Container, hitTestSelf: bool)
       : Goo.Container =
@@ -611,10 +800,45 @@ module Setters =
       this
 
     [<Extension>]
+    static member inline JustifyContent
+      (this: Goo.Container, [<Struct>] ?justifyContent: Goo.JustifyContent)
+      : Goo.Container =
+      this.JustifyContent <- ValueOption.toNullable justifyContent
+      this
+
+    [<Extension>]
     static member inline Layout
       (this: Goo.Container, layout: Goo.LayoutAlgorithm)
       : Goo.Container =
       this.Layout <- layout
+      this
+
+    [<Extension>]
+    static member inline RowGap
+      (this: Goo.Container, [<Struct>] ?rowGap: Goo.Length)
+      : Goo.Container =
+      this.RowGap <- ValueOption.toNullable rowGap
+      this
+
+    [<Extension>]
+    static member inline Scrollbar
+      (this: Goo.Container, scrollbar: Goo.Scrollbar)
+      : Goo.Container =
+      this.Scrollbar <- scrollbar
+      this
+
+    [<Extension>]
+    static member inline ScrollbarX
+      (this: Goo.Container, scrollbarX: Goo.Scrollbar)
+      : Goo.Container =
+      this.ScrollbarX <- scrollbarX
+      this
+
+    [<Extension>]
+    static member inline ScrollbarY
+      (this: Goo.Container, scrollbarY: Goo.Scrollbar)
+      : Goo.Container =
+      this.ScrollbarY <- scrollbarY
       this
 
   [<Extension; Sealed>]
@@ -645,20 +869,6 @@ module Setters =
       (this: Goo.Element, activeStyle: Goo.Style)
       : Goo.Element =
       this.ActiveStyle <- activeStyle
-      this
-
-    [<Extension>]
-    static member inline AlignContent
-      (this: Goo.Element, [<Struct>] ?alignContent: Goo.AlignContent)
-      : Goo.Element =
-      this.AlignContent <- ValueOption.toNullable alignContent
-      this
-
-    [<Extension>]
-    static member inline AlignItems
-      (this: Goo.Element, [<Struct>] ?alignItems: Goo.AlignItems)
-      : Goo.Element =
-      this.AlignItems <- ValueOption.toNullable alignItems
       this
 
     [<Extension>]
@@ -719,16 +929,9 @@ module Setters =
 
     [<Extension>]
     static member inline BackgroundImageSource
-      (this: Goo.Element, backgroundImageSource: Goo.ImageSourceProvider)
+      (this: Goo.Element, backgroundImageSource: Goo.ImageSource)
       : Goo.Element =
       this.BackgroundImageSource <- backgroundImageSource
-      this
-
-    [<Extension>]
-    static member inline BasedOn
-      (this: Goo.Element, basedOn: Goo.Style)
-      : Goo.Element =
-      this.BasedOn <- basedOn
       this
 
     [<Extension>]
@@ -857,13 +1060,6 @@ module Setters =
       this
 
     [<Extension>]
-    static member inline CaretColor
-      (this: Goo.Element, [<Struct>] ?caretColor: Goo.Color)
-      : Goo.Element =
-      this.CaretColor <- ValueOption.toNullable caretColor
-      this
-
-    [<Extension>]
     static member inline Class
       (this: Goo.Element, ``class``: string)
       : Goo.Element =
@@ -896,20 +1092,6 @@ module Setters =
       (this: Goo.Element, [<Struct>] ?color: Goo.Color)
       : Goo.Element =
       this.Color <- ValueOption.toNullable color
-      this
-
-    [<Extension>]
-    static member inline ColumnGap
-      (this: Goo.Element, [<Struct>] ?columnGap: Goo.Length)
-      : Goo.Element =
-      this.ColumnGap <- ValueOption.toNullable columnGap
-      this
-
-    [<Extension>]
-    static member inline CurrentLineColor
-      (this: Goo.Element, [<Struct>] ?currentLineColor: Goo.Color)
-      : Goo.Element =
-      this.CurrentLineColor <- ValueOption.toNullable currentLineColor
       this
 
     [<Extension>]
@@ -990,13 +1172,6 @@ module Setters =
       this
 
     [<Extension>]
-    static member inline FlexDirection
-      (this: Goo.Element, [<Struct>] ?flexDirection: Goo.FlexDirection)
-      : Goo.Element =
-      this.FlexDirection <- ValueOption.toNullable flexDirection
-      this
-
-    [<Extension>]
     static member inline FlexGrow
       (this: Goo.Element, [<Struct>] ?flexGrow: float)
       : Goo.Element =
@@ -1008,13 +1183,6 @@ module Setters =
       (this: Goo.Element, [<Struct>] ?flexShrink: float)
       : Goo.Element =
       this.FlexShrink <- ValueOption.toNullable flexShrink
-      this
-
-    [<Extension>]
-    static member inline FlexWrap
-      (this: Goo.Element, [<Struct>] ?flexWrap: Goo.FlexWrap)
-      : Goo.Element =
-      this.FlexWrap <- ValueOption.toNullable flexWrap
       this
 
     [<Extension>]
@@ -1067,13 +1235,6 @@ module Setters =
       this
 
     [<Extension>]
-    static member inline Gap
-      (this: Goo.Element, [<Struct>] ?gap: Goo.Length)
-      : Goo.Element =
-      this.Gap <- ValueOption.toNullable gap
-      this
-
-    [<Extension>]
     static member inline Gestures
       (
         this: Goo.Element,
@@ -1112,17 +1273,17 @@ module Setters =
       this
 
     [<Extension>]
+    static member inline Ime
+      (this: Goo.Element, ime: Goo.TextIme)
+      : Goo.Element =
+      this.Ime <- ime
+      this
+
+    [<Extension>]
     static member inline Inset
       (this: Goo.Element, [<Struct>] ?inset: Goo.Edges)
       : Goo.Element =
       this.Inset <- ValueOption.toNullable inset
-      this
-
-    [<Extension>]
-    static member inline JustifyContent
-      (this: Goo.Element, [<Struct>] ?justifyContent: Goo.JustifyContent)
-      : Goo.Element =
-      this.JustifyContent <- ValueOption.toNullable justifyContent
       this
 
     [<Extension>]
@@ -1158,13 +1319,6 @@ module Setters =
       (this: Goo.Element, [<Struct>] ?lineHeight: float)
       : Goo.Element =
       this.LineHeight <- ValueOption.toNullable lineHeight
-      this
-
-    [<Extension>]
-    static member inline LineNumberColor
-      (this: Goo.Element, [<Struct>] ?lineNumberColor: Goo.Color)
-      : Goo.Element =
-      this.LineNumberColor <- ValueOption.toNullable lineNumberColor
       this
 
     [<Extension>]
@@ -1218,63 +1372,30 @@ module Setters =
 
     [<Extension>]
     static member inline OnBlur
-      (this: Goo.Element, onBlur: Goo.Callback<Goo.FocusEvent>)
+      (this: Goo.Element, onBlur: Action<Goo.FocusEvent>)
       : Goo.Element =
       this.OnBlur <- onBlur
       this
 
     [<Extension>]
-    static member inline OnBlur
-      (this: Goo.Element, handler: Goo.FocusEvent -> unit)
-      : Goo.Element =
-      this.OnBlur <- Goo.Callback<Goo.FocusEvent>(fun x -> handler x)
-      this
-
-    [<Extension>]
-    static member inline OnBlur
-      (this: Goo.Element, handler: Goo.FocusEvent -> System.Threading.Tasks.Task) : Goo.Element =
-      this.OnBlur <- Goo.Callback<Goo.FocusEvent>(fun x -> handler x)
-      this
-
-    [<Extension>]
     static member inline OnClick
-      (this: Goo.Element, onClick: Goo.Callback)
+      (this: Goo.Element, onClick: System.Action)
       : Goo.Element =
       this.OnClick <- onClick
       this
 
     [<Extension>]
-    static member inline OnClick
-      (this: Goo.Element, handler: unit -> unit)
+    static member inline OnClickAsync
+      (this: Goo.Element, onClickAsync: Func<System.Threading.Tasks.Task>)
       : Goo.Element =
-      this.OnClick <- Goo.Callback(fun () -> handler())
-      this
-
-    [<Extension>]
-    static member inline OnClick
-      (this: Goo.Element, handler: unit -> System.Threading.Tasks.Task)
-      : Goo.Element =
-      this.OnClick <- Goo.Callback(fun () -> handler())
+      this.OnClickAsync <- onClickAsync
       this
 
     [<Extension>]
     static member inline OnFocus
-      (this: Goo.Element, onFocus: Goo.Callback<Goo.FocusEvent>)
+      (this: Goo.Element, onFocus: Action<Goo.FocusEvent>)
       : Goo.Element =
       this.OnFocus <- onFocus
-      this
-
-    [<Extension>]
-    static member inline OnFocus
-      (this: Goo.Element, handler: Goo.FocusEvent -> unit)
-      : Goo.Element =
-      this.OnFocus <- Goo.Callback<Goo.FocusEvent>(fun x -> handler x)
-      this
-
-    [<Extension>]
-    static member inline OnFocus
-      (this: Goo.Element, handler: Goo.FocusEvent -> System.Threading.Tasks.Task) : Goo.Element =
-      this.OnFocus <- Goo.Callback<Goo.FocusEvent>(fun x -> handler x)
       this
 
     [<Extension>]
@@ -1293,48 +1414,16 @@ module Setters =
 
     [<Extension>]
     static member inline OnPointerCancel
-      (this: Goo.Element, onPointerCancel: Goo.Callback<Goo.PointerEvent>)
+      (this: Goo.Element, onPointerCancel: Action<Goo.PointerEvent>)
       : Goo.Element =
       this.OnPointerCancel <- onPointerCancel
       this
 
     [<Extension>]
-    static member inline OnPointerCancel
-      (this: Goo.Element, handler: Goo.PointerEvent -> unit)
-      : Goo.Element =
-      this.OnPointerCancel <- Goo.Callback<Goo.PointerEvent>(fun x -> handler x)
-      this
-
-    [<Extension>]
-    static member inline OnPointerCancel
-      (
-        this: Goo.Element,
-        handler: Goo.PointerEvent -> System.Threading.Tasks.Task
-      ) : Goo.Element =
-      this.OnPointerCancel <- Goo.Callback<Goo.PointerEvent>(fun x -> handler x)
-      this
-
-    [<Extension>]
     static member inline OnPointerDown
-      (this: Goo.Element, onPointerDown: Goo.Callback<Goo.PointerEvent>)
+      (this: Goo.Element, onPointerDown: Action<Goo.PointerEvent>)
       : Goo.Element =
       this.OnPointerDown <- onPointerDown
-      this
-
-    [<Extension>]
-    static member inline OnPointerDown
-      (this: Goo.Element, handler: Goo.PointerEvent -> unit)
-      : Goo.Element =
-      this.OnPointerDown <- Goo.Callback<Goo.PointerEvent>(fun x -> handler x)
-      this
-
-    [<Extension>]
-    static member inline OnPointerDown
-      (
-        this: Goo.Element,
-        handler: Goo.PointerEvent -> System.Threading.Tasks.Task
-      ) : Goo.Element =
-      this.OnPointerDown <- Goo.Callback<Goo.PointerEvent>(fun x -> handler x)
       this
 
     [<Extension>]
@@ -1367,122 +1456,9 @@ module Setters =
 
     [<Extension>]
     static member inline OnPointerUp
-      (this: Goo.Element, onPointerUp: Goo.Callback<Goo.PointerEvent>)
+      (this: Goo.Element, onPointerUp: Action<Goo.PointerEvent>)
       : Goo.Element =
       this.OnPointerUp <- onPointerUp
-      this
-
-    [<Extension>]
-    static member inline OnPointerUp
-      (this: Goo.Element, handler: Goo.PointerEvent -> unit)
-      : Goo.Element =
-      this.OnPointerUp <- Goo.Callback<Goo.PointerEvent>(fun x -> handler x)
-      this
-
-    [<Extension>]
-    static member inline OnPointerUp
-      (
-        this: Goo.Element,
-        handler: Goo.PointerEvent -> System.Threading.Tasks.Task
-      ) : Goo.Element =
-      this.OnPointerUp <- Goo.Callback<Goo.PointerEvent>(fun x -> handler x)
-      this
-
-    [<Extension>]
-    static member inline OnTextCandidates
-      (this: Goo.Element, onTextCandidates: Goo.Callback<Goo.TextCandidateEvent>) : Goo.Element =
-      this.OnTextCandidates <- onTextCandidates
-      this
-
-    [<Extension>]
-    static member inline OnTextCandidates
-      (this: Goo.Element, handler: Goo.TextCandidateEvent -> unit)
-      : Goo.Element =
-      this.OnTextCandidates <-
-        Goo.Callback<Goo.TextCandidateEvent>(fun x -> handler x)
-
-      this
-
-    [<Extension>]
-    static member inline OnTextCandidates
-      (
-        this: Goo.Element,
-        handler: Goo.TextCandidateEvent -> System.Threading.Tasks.Task
-      ) : Goo.Element =
-      this.OnTextCandidates <-
-        Goo.Callback<Goo.TextCandidateEvent>(fun x -> handler x)
-
-      this
-
-    [<Extension>]
-    static member inline OnTextComposition
-      (
-        this: Goo.Element,
-        onTextComposition: Goo.Callback<Goo.TextCompositionEvent>
-      ) : Goo.Element =
-      this.OnTextComposition <- onTextComposition
-      this
-
-    [<Extension>]
-    static member inline OnTextComposition
-      (this: Goo.Element, handler: Goo.TextCompositionEvent -> unit)
-      : Goo.Element =
-      this.OnTextComposition <-
-        Goo.Callback<Goo.TextCompositionEvent>(fun x -> handler x)
-
-      this
-
-    [<Extension>]
-    static member inline OnTextComposition
-      (
-        this: Goo.Element,
-        handler: Goo.TextCompositionEvent -> System.Threading.Tasks.Task
-      ) : Goo.Element =
-      this.OnTextComposition <-
-        Goo.Callback<Goo.TextCompositionEvent>(fun x -> handler x)
-
-      this
-
-    [<Extension>]
-    static member inline OnTextCompositionCancel
-      (this: Goo.Element, onTextCompositionCancel: Goo.Callback)
-      : Goo.Element =
-      this.OnTextCompositionCancel <- onTextCompositionCancel
-      this
-
-    [<Extension>]
-    static member inline OnTextCompositionCancel
-      (this: Goo.Element, handler: unit -> unit)
-      : Goo.Element =
-      this.OnTextCompositionCancel <- Goo.Callback(fun () -> handler())
-      this
-
-    [<Extension>]
-    static member inline OnTextCompositionCancel
-      (this: Goo.Element, handler: unit -> System.Threading.Tasks.Task)
-      : Goo.Element =
-      this.OnTextCompositionCancel <- Goo.Callback(fun () -> handler())
-      this
-
-    [<Extension>]
-    static member inline OnTextInput
-      (this: Goo.Element, onTextInput: Goo.Callback<string>)
-      : Goo.Element =
-      this.OnTextInput <- onTextInput
-      this
-
-    [<Extension>]
-    static member inline OnTextInput
-      (this: Goo.Element, handler: string -> unit)
-      : Goo.Element =
-      this.OnTextInput <- Goo.Callback<string>(fun x -> handler x)
-      this
-
-    [<Extension>]
-    static member inline OnTextInput
-      (this: Goo.Element, handler: string -> System.Threading.Tasks.Task)
-      : Goo.Element =
-      this.OnTextInput <- Goo.Callback<string>(fun x -> handler x)
       this
 
     [<Extension>]
@@ -1570,13 +1546,6 @@ module Setters =
       this
 
     [<Extension>]
-    static member inline PlaceholderColor
-      (this: Goo.Element, [<Struct>] ?placeholderColor: Goo.Color)
-      : Goo.Element =
-      this.PlaceholderColor <- ValueOption.toNullable placeholderColor
-      this
-
-    [<Extension>]
     static member inline PointerDragAxis
       (this: Goo.Element, [<Struct>] ?pointerDragAxis: Goo.LayoutAxis)
       : Goo.Element =
@@ -1605,52 +1574,10 @@ module Setters =
       this
 
     [<Extension>]
-    static member inline RowGap
-      (this: Goo.Element, [<Struct>] ?rowGap: Goo.Length)
+    static member inline Shader
+      (this: Goo.Element, shader: Goo.Shader)
       : Goo.Element =
-      this.RowGap <- ValueOption.toNullable rowGap
-      this
-
-    [<Extension>]
-    static member inline Scrim
-      (this: Goo.Element, [<Struct>] ?scrim: Goo.Color)
-      : Goo.Element =
-      this.Scrim <- ValueOption.toNullable scrim
-      this
-
-    [<Extension>]
-    static member inline Scrollbar
-      (this: Goo.Element, scrollbar: Goo.Scrollbar)
-      : Goo.Element =
-      this.Scrollbar <- scrollbar
-      this
-
-    [<Extension>]
-    static member inline ScrollbarX
-      (this: Goo.Element, scrollbarX: Goo.Scrollbar)
-      : Goo.Element =
-      this.ScrollbarX <- scrollbarX
-      this
-
-    [<Extension>]
-    static member inline ScrollbarY
-      (this: Goo.Element, scrollbarY: Goo.Scrollbar)
-      : Goo.Element =
-      this.ScrollbarY <- scrollbarY
-      this
-
-    [<Extension>]
-    static member inline SelectionColor
-      (this: Goo.Element, [<Struct>] ?selectionColor: Goo.Color)
-      : Goo.Element =
-      this.SelectionColor <- ValueOption.toNullable selectionColor
-      this
-
-    [<Extension>]
-    static member inline ShaderEffect
-      (this: Goo.Element, shaderEffect: Goo.ShaderEffect)
-      : Goo.Element =
-      this.ShaderEffect <- shaderEffect
+      this.Shader <- shader
       this
 
     [<Extension>]
@@ -1658,6 +1585,13 @@ module Setters =
       (this: Goo.Element, [<Struct>] ?start: Goo.Length)
       : Goo.Element =
       this.Start <- ValueOption.toNullable start
+      this
+
+    [<Extension>]
+    static member inline Style
+      (this: Goo.Element, style: Goo.Style)
+      : Goo.Element =
+      this.Style <- style
       this
 
     [<Extension>]
@@ -1679,13 +1613,6 @@ module Setters =
       (this: Goo.Element, [<Struct>] ?textDecoration: Goo.TextDecoration)
       : Goo.Element =
       this.TextDecoration <- ValueOption.toNullable textDecoration
-      this
-
-    [<Extension>]
-    static member inline TextMaxLines
-      (this: Goo.Element, [<Struct>] ?textMaxLines: int)
-      : Goo.Element =
-      this.TextMaxLines <- ValueOption.toNullable textMaxLines
       this
 
     [<Extension>]
@@ -1733,13 +1660,6 @@ module Setters =
       this
 
     [<Extension>]
-    static member inline TextTrimming
-      (this: Goo.Element, [<Struct>] ?textTrimming: Goo.TextTrimming)
-      : Goo.Element =
-      this.TextTrimming <- ValueOption.toNullable textTrimming
-      this
-
-    [<Extension>]
     static member inline TextWrap
       (this: Goo.Element, [<Struct>] ?textWrap: Goo.TextWrap)
       : Goo.Element =
@@ -1775,10 +1695,17 @@ module Setters =
       this
 
     [<Extension>]
-    static member inline TransitionDelayMs
-      (this: Goo.Element, [<Struct>] ?transitionDelayMs: float)
+    static member inline TransitionDelay
+      (this: Goo.Element, [<Struct>] ?transitionDelay: System.TimeSpan)
       : Goo.Element =
-      this.TransitionDelayMs <- ValueOption.toNullable transitionDelayMs
+      this.TransitionDelay <- ValueOption.toNullable transitionDelay
+      this
+
+    [<Extension>]
+    static member inline TransitionDuration
+      (this: Goo.Element, [<Struct>] ?transitionDuration: System.TimeSpan)
+      : Goo.Element =
+      this.TransitionDuration <- ValueOption.toNullable transitionDuration
       this
 
     [<Extension>]
@@ -1786,13 +1713,6 @@ module Setters =
       (this: Goo.Element, [<Struct>] ?transitionEasing: Goo.Easing)
       : Goo.Element =
       this.TransitionEasing <- ValueOption.toNullable transitionEasing
-      this
-
-    [<Extension>]
-    static member inline TransitionMs
-      (this: Goo.Element, [<Struct>] ?transitionMs: float)
-      : Goo.Element =
-      this.TransitionMs <- ValueOption.toNullable transitionMs
       this
 
     [<Extension>]
@@ -1867,6 +1787,17 @@ module Setters =
       this
 
   [<Extension; Sealed>]
+  type EmbeddedWindowHostExtensions =
+    [<Extension>]
+    static member inline AccessibilityAdapter
+      (
+        this: Goo.Embedding.EmbeddedWindowHost,
+        accessibilityAdapter: Goo.Embedding.AccessibilityAdapter
+      ) : Goo.Embedding.EmbeddedWindowHost =
+      this.AccessibilityAdapter <- accessibilityAdapter
+      this
+
+  [<Extension; Sealed>]
   type GpuSurfaceExtensions =
     [<Extension>]
     static member inline Fallback
@@ -1898,7 +1829,7 @@ module Setters =
 
     [<Extension>]
     static member inline Session
-      (this: Goo.GpuSurface, session: Goo.GpuSurfaceSession)
+      (this: Goo.GpuSurface, session: Goo.Embedding.GpuSurfaceSession)
       : Goo.GpuSurface =
       this.Session <- session
       this
@@ -1940,7 +1871,7 @@ module Setters =
 
     [<Extension>]
     static member inline Source
-      (this: Goo.Image, source: Goo.ImageSourceProvider)
+      (this: Goo.Image, source: Goo.ImageSource)
       : Goo.Image =
       this.Source <- source
       this
@@ -1978,6 +1909,20 @@ module Setters =
   [<Extension; Sealed>]
   type PortalExtensions =
     [<Extension>]
+    static member inline AlignContent
+      (this: Goo.Portal, [<Struct>] ?alignContent: Goo.AlignContent)
+      : Goo.Portal =
+      this.AlignContent <- ValueOption.toNullable alignContent
+      this
+
+    [<Extension>]
+    static member inline AlignItems
+      (this: Goo.Portal, [<Struct>] ?alignItems: Goo.AlignItems)
+      : Goo.Portal =
+      this.AlignItems <- ValueOption.toNullable alignItems
+      this
+
+    [<Extension>]
     static member inline Anchor
       (this: Goo.Portal, anchor: Goo.ElementHandle)
       : Goo.Portal =
@@ -1999,10 +1944,38 @@ module Setters =
       this
 
     [<Extension>]
+    static member inline ColumnGap
+      (this: Goo.Portal, [<Struct>] ?columnGap: Goo.Length)
+      : Goo.Portal =
+      this.ColumnGap <- ValueOption.toNullable columnGap
+      this
+
+    [<Extension>]
+    static member inline FlexDirection
+      (this: Goo.Portal, [<Struct>] ?flexDirection: Goo.FlexDirection)
+      : Goo.Portal =
+      this.FlexDirection <- ValueOption.toNullable flexDirection
+      this
+
+    [<Extension>]
+    static member inline FlexWrap
+      (this: Goo.Portal, [<Struct>] ?flexWrap: Goo.FlexWrap)
+      : Goo.Portal =
+      this.FlexWrap <- ValueOption.toNullable flexWrap
+      this
+
+    [<Extension>]
     static member inline FocusScope
       (this: Goo.Portal, [<Struct>] ?focusScope: Goo.FocusScopeOptions)
       : Goo.Portal =
       this.FocusScope <- ValueOption.toNullable focusScope
+      this
+
+    [<Extension>]
+    static member inline Gap
+      (this: Goo.Portal, [<Struct>] ?gap: Goo.Length)
+      : Goo.Portal =
+      this.Gap <- ValueOption.toNullable gap
       this
 
     [<Extension>]
@@ -2020,6 +1993,13 @@ module Setters =
       this
 
     [<Extension>]
+    static member inline JustifyContent
+      (this: Goo.Portal, [<Struct>] ?justifyContent: Goo.JustifyContent)
+      : Goo.Portal =
+      this.JustifyContent <- ValueOption.toNullable justifyContent
+      this
+
+    [<Extension>]
     static member inline Layout
       (this: Goo.Portal, layout: Goo.LayoutAlgorithm)
       : Goo.Portal =
@@ -2028,25 +2008,9 @@ module Setters =
 
     [<Extension>]
     static member inline OnDismiss
-      (this: Goo.Portal, onDismiss: Goo.Callback<Goo.PopupDismissReason>)
+      (this: Goo.Portal, onDismiss: Action<Goo.PopupDismissReason>)
       : Goo.Portal =
       this.OnDismiss <- onDismiss
-      this
-
-    [<Extension>]
-    static member inline OnDismiss
-      (this: Goo.Portal, handler: Goo.PopupDismissReason -> unit)
-      : Goo.Portal =
-      this.OnDismiss <- Goo.Callback<Goo.PopupDismissReason>(fun x -> handler x)
-      this
-
-    [<Extension>]
-    static member inline OnDismiss
-      (
-        this: Goo.Portal,
-        handler: Goo.PopupDismissReason -> System.Threading.Tasks.Task
-      ) : Goo.Portal =
-      this.OnDismiss <- Goo.Callback<Goo.PopupDismissReason>(fun x -> handler x)
       this
 
     [<Extension>]
@@ -2056,22 +2020,76 @@ module Setters =
       this.Placement <- placement
       this
 
-  [<Extension; Sealed>]
-  type RichTextClipboardExtensions =
     [<Extension>]
-    static member inline ReadOnly
-      (this: Goo.RichTextClipboard, readOnly: bool)
-      : Goo.RichTextClipboard =
-      this.ReadOnly <- readOnly
+    static member inline RowGap
+      (this: Goo.Portal, [<Struct>] ?rowGap: Goo.Length)
+      : Goo.Portal =
+      this.RowGap <- ValueOption.toNullable rowGap
+      this
+
+    [<Extension>]
+    static member inline Scrim
+      (this: Goo.Portal, [<Struct>] ?scrim: Goo.Color)
+      : Goo.Portal =
+      this.Scrim <- ValueOption.toNullable scrim
+      this
+
+    [<Extension>]
+    static member inline Scrollbar
+      (this: Goo.Portal, scrollbar: Goo.Scrollbar)
+      : Goo.Portal =
+      this.Scrollbar <- scrollbar
+      this
+
+    [<Extension>]
+    static member inline ScrollbarX
+      (this: Goo.Portal, scrollbarX: Goo.Scrollbar)
+      : Goo.Portal =
+      this.ScrollbarX <- scrollbarX
+      this
+
+    [<Extension>]
+    static member inline ScrollbarY
+      (this: Goo.Portal, scrollbarY: Goo.Scrollbar)
+      : Goo.Portal =
+      this.ScrollbarY <- scrollbarY
       this
 
   [<Extension; Sealed>]
   type RowExtensions =
     [<Extension>]
+    static member inline AlignContent
+      (this: Goo.Row, [<Struct>] ?alignContent: Goo.AlignContent)
+      : Goo.Row =
+      this.AlignContent <- ValueOption.toNullable alignContent
+      this
+
+    [<Extension>]
+    static member inline AlignItems
+      (this: Goo.Row, [<Struct>] ?alignItems: Goo.AlignItems)
+      : Goo.Row =
+      this.AlignItems <- ValueOption.toNullable alignItems
+      this
+
+    [<Extension>]
+    static member inline ColumnGap
+      (this: Goo.Row, [<Struct>] ?columnGap: Goo.Length)
+      : Goo.Row =
+      this.ColumnGap <- ValueOption.toNullable columnGap
+      this
+
+    [<Extension>]
     static member inline DragsWindow
       (this: Goo.Row, dragsWindow: bool)
       : Goo.Row =
       this.DragsWindow <- dragsWindow
+      this
+
+    [<Extension>]
+    static member inline FlexWrap
+      (this: Goo.Row, [<Struct>] ?flexWrap: Goo.FlexWrap)
+      : Goo.Row =
+      this.FlexWrap <- ValueOption.toNullable flexWrap
       this
 
     [<Extension>]
@@ -2082,10 +2100,24 @@ module Setters =
       this
 
     [<Extension>]
+    static member inline Gap
+      (this: Goo.Row, [<Struct>] ?gap: Goo.Length)
+      : Goo.Row =
+      this.Gap <- ValueOption.toNullable gap
+      this
+
+    [<Extension>]
     static member inline HitTestSelf
       (this: Goo.Row, hitTestSelf: bool)
       : Goo.Row =
       this.HitTestSelf <- hitTestSelf
+      this
+
+    [<Extension>]
+    static member inline JustifyContent
+      (this: Goo.Row, [<Struct>] ?justifyContent: Goo.JustifyContent)
+      : Goo.Row =
+      this.JustifyContent <- ValueOption.toNullable justifyContent
       this
 
     [<Extension>]
@@ -2095,20 +2127,48 @@ module Setters =
       this.Layout <- layout
       this
 
-  [<Extension; Sealed>]
-  type ScrollbarExtensions =
     [<Extension>]
-    static member inline FadeMs
-      (this: Goo.Scrollbar, fadeMs: float)
-      : Goo.Scrollbar =
-      this.FadeMs <- fadeMs
+    static member inline RowGap
+      (this: Goo.Row, [<Struct>] ?rowGap: Goo.Length)
+      : Goo.Row =
+      this.RowGap <- ValueOption.toNullable rowGap
       this
 
     [<Extension>]
-    static member inline HideDelayMs
-      (this: Goo.Scrollbar, hideDelayMs: float)
+    static member inline Scrollbar
+      (this: Goo.Row, scrollbar: Goo.Scrollbar)
+      : Goo.Row =
+      this.Scrollbar <- scrollbar
+      this
+
+    [<Extension>]
+    static member inline ScrollbarX
+      (this: Goo.Row, scrollbarX: Goo.Scrollbar)
+      : Goo.Row =
+      this.ScrollbarX <- scrollbarX
+      this
+
+    [<Extension>]
+    static member inline ScrollbarY
+      (this: Goo.Row, scrollbarY: Goo.Scrollbar)
+      : Goo.Row =
+      this.ScrollbarY <- scrollbarY
+      this
+
+  [<Extension; Sealed>]
+  type ScrollbarExtensions =
+    [<Extension>]
+    static member inline FadeDuration
+      (this: Goo.Scrollbar, fadeDuration: System.TimeSpan)
       : Goo.Scrollbar =
-      this.HideDelayMs <- hideDelayMs
+      this.FadeDuration <- fadeDuration
+      this
+
+    [<Extension>]
+    static member inline HideDelay
+      (this: Goo.Scrollbar, hideDelay: System.TimeSpan)
+      : Goo.Scrollbar =
+      this.HideDelay <- hideDelay
       this
 
     [<Extension>]
@@ -2203,19 +2263,38 @@ module Setters =
       this
 
   [<Extension; Sealed>]
-  type ShaderEffectExtensions =
+  type ShaderExtensions =
     [<Extension>]
-    static member inline ElapsedSeconds
-      (this: Goo.ShaderEffect, elapsedSeconds: float)
-      : Goo.ShaderEffect =
-      this.ElapsedSeconds <- elapsedSeconds
+    static member inline BackdropBlur
+      (this: Goo.Shader, backdropBlur: float)
+      : Goo.Shader =
+      this.BackdropBlur <- backdropBlur
       this
 
     [<Extension>]
-    static member inline Playing
-      (this: Goo.ShaderEffect, playing: bool)
-      : Goo.ShaderEffect =
+    static member inline BackdropOutset
+      (this: Goo.Shader, backdropOutset: float)
+      : Goo.Shader =
+      this.BackdropOutset <- backdropOutset
+      this
+
+    [<Extension>]
+    static member inline Elapsed
+      (this: Goo.Shader, elapsed: System.TimeSpan)
+      : Goo.Shader =
+      this.Elapsed <- elapsed
+      this
+
+    [<Extension>]
+    static member inline Playing(this: Goo.Shader, playing: bool) : Goo.Shader =
       this.Playing <- playing
+      this
+
+    [<Extension>]
+    static member inline SamplesBackdrop
+      (this: Goo.Shader, samplesBackdrop: bool)
+      : Goo.Shader =
+      this.SamplesBackdrop <- samplesBackdrop
       this
 
   [<Extension; Sealed>]
@@ -2243,7 +2322,7 @@ module Setters =
 
     [<Extension>]
     static member inline BackgroundImageSource
-      (this: Goo.Shape, backgroundImageSource: Goo.ImageSourceProvider)
+      (this: Goo.Shape, backgroundImageSource: Goo.ImageSource)
       : Goo.Shape =
       this.BackgroundImageSource <- backgroundImageSource
       this
@@ -2471,7 +2550,7 @@ module Setters =
 
     [<Extension>]
     static member inline BackgroundImageSource
-      (this: Goo.Style, backgroundImageSource: Goo.ImageSourceProvider)
+      (this: Goo.Style, backgroundImageSource: Goo.ImageSource)
       : Goo.Style =
       this.BackgroundImageSource <- backgroundImageSource
       this
@@ -3050,10 +3129,10 @@ module Setters =
       this
 
     [<Extension>]
-    static member inline ShaderEffect
-      (this: Goo.Style, shaderEffect: Goo.ShaderEffect)
+    static member inline Shader
+      (this: Goo.Style, shader: Goo.Shader)
       : Goo.Style =
-      this.ShaderEffect <- shaderEffect
+      this.Shader <- shader
       this
 
     [<Extension>]
@@ -3220,10 +3299,17 @@ module Setters =
       this
 
     [<Extension>]
-    static member inline TransitionDelayMs
-      (this: Goo.Style, [<Struct>] ?transitionDelayMs: float)
+    static member inline TransitionDelay
+      (this: Goo.Style, [<Struct>] ?transitionDelay: System.TimeSpan)
       : Goo.Style =
-      this.TransitionDelayMs <- ValueOption.toNullable transitionDelayMs
+      this.TransitionDelay <- ValueOption.toNullable transitionDelay
+      this
+
+    [<Extension>]
+    static member inline TransitionDuration
+      (this: Goo.Style, [<Struct>] ?transitionDuration: System.TimeSpan)
+      : Goo.Style =
+      this.TransitionDuration <- ValueOption.toNullable transitionDuration
       this
 
     [<Extension>]
@@ -3231,13 +3317,6 @@ module Setters =
       (this: Goo.Style, [<Struct>] ?transitionEasing: Goo.Easing)
       : Goo.Style =
       this.TransitionEasing <- ValueOption.toNullable transitionEasing
-      this
-
-    [<Extension>]
-    static member inline TransitionMs
-      (this: Goo.Style, [<Struct>] ?transitionMs: float)
-      : Goo.Style =
-      this.TransitionMs <- ValueOption.toNullable transitionMs
       this
 
     [<Extension>]
@@ -3312,6 +3391,13 @@ module Setters =
       this
 
     [<Extension>]
+    static member inline SelectionColor
+      (this: Goo.Text, [<Struct>] ?selectionColor: Goo.Color)
+      : Goo.Text =
+      this.SelectionColor <- ValueOption.toNullable selectionColor
+      this
+
+    [<Extension>]
     static member inline StyleRanges
       (
         this: Goo.Text,
@@ -3328,6 +3414,20 @@ module Setters =
       this.StyleRanges <- Seq.toArray styleRanges
       this
 
+    [<Extension>]
+    static member inline TextMaxLines
+      (this: Goo.Text, [<Struct>] ?textMaxLines: int)
+      : Goo.Text =
+      this.TextMaxLines <- ValueOption.toNullable textMaxLines
+      this
+
+    [<Extension>]
+    static member inline TextTrimming
+      (this: Goo.Text, [<Struct>] ?textTrimming: Goo.TextTrimming)
+      : Goo.Text =
+      this.TextTrimming <- ValueOption.toNullable textTrimming
+      this
+
   [<Extension; Sealed>]
   type TextEditorExtensions =
     [<Extension>]
@@ -3338,10 +3438,24 @@ module Setters =
       this
 
     [<Extension>]
+    static member inline CaretColor
+      (this: Goo.TextEditor, [<Struct>] ?caretColor: Goo.Color)
+      : Goo.TextEditor =
+      this.CaretColor <- ValueOption.toNullable caretColor
+      this
+
+    [<Extension>]
     static member inline Controller
       (this: Goo.TextEditor, controller: Goo.TextEditorController)
       : Goo.TextEditor =
       this.Controller <- controller
+      this
+
+    [<Extension>]
+    static member inline CurrentLineColor
+      (this: Goo.TextEditor, [<Struct>] ?currentLineColor: Goo.Color)
+      : Goo.TextEditor =
+      this.CurrentLineColor <- ValueOption.toNullable currentLineColor
       this
 
     [<Extension>]
@@ -3369,47 +3483,24 @@ module Setters =
       this
 
     [<Extension>]
+    static member inline LineNumberColor
+      (this: Goo.TextEditor, [<Struct>] ?lineNumberColor: Goo.Color)
+      : Goo.TextEditor =
+      this.LineNumberColor <- ValueOption.toNullable lineNumberColor
+      this
+
+    [<Extension>]
     static member inline OnChange
-      (this: Goo.TextEditor, onChange: Goo.Callback<Goo.TextDocumentChange>)
+      (this: Goo.TextEditor, onChange: Action<Goo.TextDocumentChange>)
       : Goo.TextEditor =
       this.OnChange <- onChange
       this
 
     [<Extension>]
-    static member inline OnChange
-      (this: Goo.TextEditor, handler: Goo.TextDocumentChange -> unit)
-      : Goo.TextEditor =
-      this.OnChange <- Goo.Callback<Goo.TextDocumentChange>(fun x -> handler x)
-      this
-
-    [<Extension>]
-    static member inline OnChange
-      (
-        this: Goo.TextEditor,
-        handler: Goo.TextDocumentChange -> System.Threading.Tasks.Task
-      ) : Goo.TextEditor =
-      this.OnChange <- Goo.Callback<Goo.TextDocumentChange>(fun x -> handler x)
-      this
-
-    [<Extension>]
     static member inline OnSubmit
-      (this: Goo.TextEditor, onSubmit: Goo.Callback)
+      (this: Goo.TextEditor, onSubmit: System.Action)
       : Goo.TextEditor =
       this.OnSubmit <- onSubmit
-      this
-
-    [<Extension>]
-    static member inline OnSubmit
-      (this: Goo.TextEditor, handler: unit -> unit)
-      : Goo.TextEditor =
-      this.OnSubmit <- Goo.Callback(fun () -> handler())
-      this
-
-    [<Extension>]
-    static member inline OnSubmit
-      (this: Goo.TextEditor, handler: unit -> System.Threading.Tasks.Task)
-      : Goo.TextEditor =
-      this.OnSubmit <- Goo.Callback(fun () -> handler())
       this
 
     [<Extension>]
@@ -3427,10 +3518,52 @@ module Setters =
       this
 
     [<Extension>]
+    static member inline PlaceholderColor
+      (this: Goo.TextEditor, [<Struct>] ?placeholderColor: Goo.Color)
+      : Goo.TextEditor =
+      this.PlaceholderColor <- ValueOption.toNullable placeholderColor
+      this
+
+    [<Extension>]
     static member inline ReadOnly
       (this: Goo.TextEditor, readOnly: bool)
       : Goo.TextEditor =
       this.ReadOnly <- readOnly
+      this
+
+    [<Extension>]
+    static member inline RichTextLayer
+      (this: Goo.TextEditor, richTextLayer: Goo.TextPresentationLayer)
+      : Goo.TextEditor =
+      this.RichTextLayer <- richTextLayer
+      this
+
+    [<Extension>]
+    static member inline Scrollbar
+      (this: Goo.TextEditor, scrollbar: Goo.Scrollbar)
+      : Goo.TextEditor =
+      this.Scrollbar <- scrollbar
+      this
+
+    [<Extension>]
+    static member inline ScrollbarX
+      (this: Goo.TextEditor, scrollbarX: Goo.Scrollbar)
+      : Goo.TextEditor =
+      this.ScrollbarX <- scrollbarX
+      this
+
+    [<Extension>]
+    static member inline ScrollbarY
+      (this: Goo.TextEditor, scrollbarY: Goo.Scrollbar)
+      : Goo.TextEditor =
+      this.ScrollbarY <- scrollbarY
+      this
+
+    [<Extension>]
+    static member inline SelectionColor
+      (this: Goo.TextEditor, [<Struct>] ?selectionColor: Goo.Color)
+      : Goo.TextEditor =
+      this.SelectionColor <- ValueOption.toNullable selectionColor
       this
 
     [<Extension>]
@@ -3487,6 +3620,13 @@ module Setters =
   [<Extension; Sealed>]
   type TextEntryExtensions =
     [<Extension>]
+    static member inline CaretColor
+      (this: Goo.TextEntry, [<Struct>] ?caretColor: Goo.Color)
+      : Goo.TextEntry =
+      this.CaretColor <- ValueOption.toNullable caretColor
+      this
+
+    [<Extension>]
     static member inline DefaultValue
       (this: Goo.TextEntry, defaultValue: string)
       : Goo.TextEntry =
@@ -3502,44 +3642,16 @@ module Setters =
 
     [<Extension>]
     static member inline OnChange
-      (this: Goo.TextEntry, onChange: Goo.Callback<string>)
+      (this: Goo.TextEntry, onChange: Action<string>)
       : Goo.TextEntry =
       this.OnChange <- onChange
       this
 
     [<Extension>]
-    static member inline OnChange
-      (this: Goo.TextEntry, handler: string -> unit)
-      : Goo.TextEntry =
-      this.OnChange <- Goo.Callback<string>(fun x -> handler x)
-      this
-
-    [<Extension>]
-    static member inline OnChange
-      (this: Goo.TextEntry, handler: string -> System.Threading.Tasks.Task)
-      : Goo.TextEntry =
-      this.OnChange <- Goo.Callback<string>(fun x -> handler x)
-      this
-
-    [<Extension>]
     static member inline OnSubmit
-      (this: Goo.TextEntry, onSubmit: Goo.Callback<string>)
+      (this: Goo.TextEntry, onSubmit: Action<string>)
       : Goo.TextEntry =
       this.OnSubmit <- onSubmit
-      this
-
-    [<Extension>]
-    static member inline OnSubmit
-      (this: Goo.TextEntry, handler: string -> unit)
-      : Goo.TextEntry =
-      this.OnSubmit <- Goo.Callback<string>(fun x -> handler x)
-      this
-
-    [<Extension>]
-    static member inline OnSubmit
-      (this: Goo.TextEntry, handler: string -> System.Threading.Tasks.Task)
-      : Goo.TextEntry =
-      this.OnSubmit <- Goo.Callback<string>(fun x -> handler x)
       this
 
     [<Extension>]
@@ -3557,10 +3669,24 @@ module Setters =
       this
 
     [<Extension>]
+    static member inline PlaceholderColor
+      (this: Goo.TextEntry, [<Struct>] ?placeholderColor: Goo.Color)
+      : Goo.TextEntry =
+      this.PlaceholderColor <- ValueOption.toNullable placeholderColor
+      this
+
+    [<Extension>]
     static member inline ReadOnly
       (this: Goo.TextEntry, readOnly: bool)
       : Goo.TextEntry =
       this.ReadOnly <- readOnly
+      this
+
+    [<Extension>]
+    static member inline SelectionColor
+      (this: Goo.TextEntry, [<Struct>] ?selectionColor: Goo.Color)
+      : Goo.TextEntry =
+      this.SelectionColor <- ValueOption.toNullable selectionColor
       this
 
     [<Extension>]
@@ -3621,8 +3747,10 @@ module Setters =
 
     [<Extension>]
     static member inline Fonts
-      (this: Goo.Theme, fonts: Goo.FontSource[])
-      : Goo.Theme =
+      (
+        this: Goo.Theme,
+        fonts: System.Collections.Generic.IReadOnlyList<Goo.FontSource>
+      ) : Goo.Theme =
       this.Fonts <- fonts
       this
 
@@ -3631,13 +3759,6 @@ module Setters =
       (this: Goo.Theme, fonts: seq<Goo.FontSource>)
       : Goo.Theme =
       this.Fonts <- Seq.toArray fonts
-      this
-
-    [<Extension>]
-    static member inline FrameTheme
-      (this: Goo.Theme, [<Struct>] ?frameTheme: Goo.SystemTheme)
-      : Goo.Theme =
-      this.FrameTheme <- ValueOption.toNullable frameTheme
       this
 
     [<Extension>]
@@ -3657,13 +3778,6 @@ module Setters =
     [<Extension>]
     static member inline Image(this: Goo.Theme, image: Goo.Style) : Goo.Theme =
       this.Image <- image
-      this
-
-    [<Extension>]
-    static member inline MacOSBackdrop
-      (this: Goo.Theme, [<Struct>] ?macOSBackdrop: Goo.MacOSBackdropOptions)
-      : Goo.Theme =
-      this.MacOSBackdrop <- ValueOption.toNullable macOSBackdrop
       this
 
     [<Extension>]
@@ -3703,35 +3817,70 @@ module Setters =
       this
 
     [<Extension>]
-    static member inline Transparent
-      (this: Goo.Theme, [<Struct>] ?transparent: bool)
-      : Goo.Theme =
-      this.Transparent <- ValueOption.toNullable transparent
-      this
-
-    [<Extension>]
     static member inline Virtual
       (this: Goo.Theme, ``virtual``: Goo.Style)
       : Goo.Theme =
       this.Virtual <- ``virtual``
       this
 
-    [<Extension>]
-    static member inline WaylandBackdrop
-      (this: Goo.Theme, [<Struct>] ?waylandBackdrop: Goo.WaylandBackdropOptions)
-      : Goo.Theme =
-      this.WaylandBackdrop <- ValueOption.toNullable waylandBackdrop
-      this
-
-    [<Extension>]
-    static member inline WindowsBackdrop
-      (this: Goo.Theme, [<Struct>] ?windowsBackdrop: Goo.WindowsBackdropOptions)
-      : Goo.Theme =
-      this.WindowsBackdrop <- ValueOption.toNullable windowsBackdrop
-      this
-
   [<Extension; Sealed>]
   type VirtualExtensions =
+    [<Extension>]
+    static member inline ColumnGap
+      (this: Goo.Virtual, [<Struct>] ?columnGap: Goo.Length)
+      : Goo.Virtual =
+      this.ColumnGap <- ValueOption.toNullable columnGap
+      this
+
+    [<Extension>]
+    static member inline FlexDirection
+      (this: Goo.Virtual, [<Struct>] ?flexDirection: Goo.FlexDirection)
+      : Goo.Virtual =
+      this.FlexDirection <- ValueOption.toNullable flexDirection
+      this
+
+    [<Extension>]
+    static member inline FlexWrap
+      (this: Goo.Virtual, [<Struct>] ?flexWrap: Goo.FlexWrap)
+      : Goo.Virtual =
+      this.FlexWrap <- ValueOption.toNullable flexWrap
+      this
+
+    [<Extension>]
+    static member inline Gap
+      (this: Goo.Virtual, [<Struct>] ?gap: Goo.Length)
+      : Goo.Virtual =
+      this.Gap <- ValueOption.toNullable gap
+      this
+
+    [<Extension>]
+    static member inline RowGap
+      (this: Goo.Virtual, [<Struct>] ?rowGap: Goo.Length)
+      : Goo.Virtual =
+      this.RowGap <- ValueOption.toNullable rowGap
+      this
+
+    [<Extension>]
+    static member inline Scrollbar
+      (this: Goo.Virtual, scrollbar: Goo.Scrollbar)
+      : Goo.Virtual =
+      this.Scrollbar <- scrollbar
+      this
+
+    [<Extension>]
+    static member inline ScrollbarX
+      (this: Goo.Virtual, scrollbarX: Goo.Scrollbar)
+      : Goo.Virtual =
+      this.ScrollbarX <- scrollbarX
+      this
+
+    [<Extension>]
+    static member inline ScrollbarY
+      (this: Goo.Virtual, scrollbarY: Goo.Scrollbar)
+      : Goo.Virtual =
+      this.ScrollbarY <- scrollbarY
+      this
+
     [<Extension>]
     static member inline Source
       (this: Goo.Virtual, source: Goo.VirtualSource)
@@ -3772,15 +3921,6 @@ module Setters =
   [<Extension; Sealed>]
   type WindowExtensions =
     [<Extension>]
-    static member inline AccessibilityAdapter
-      (
-        this: Goo.Window,
-        accessibilityAdapter: Goo.Embedding.AccessibilityAdapter
-      ) : Goo.Window =
-      this.AccessibilityAdapter <- accessibilityAdapter
-      this
-
-    [<Extension>]
     static member inline Backdrop
       (this: Goo.Window, backdrop: Goo.WindowBackdrop)
       : Goo.Window =
@@ -3802,13 +3942,6 @@ module Setters =
       this
 
     [<Extension>]
-    static member inline CloseDrainMs
-      (this: Goo.Window, closeDrainMs: float)
-      : Goo.Window =
-      this.CloseDrainMs <- closeDrainMs
-      this
-
-    [<Extension>]
     static member inline ContentUnderTitlebar
       (this: Goo.Window, contentUnderTitlebar: bool)
       : Goo.Window =
@@ -3820,13 +3953,6 @@ module Setters =
       (this: Goo.Window, decorated: bool)
       : Goo.Window =
       this.Decorated <- decorated
-      this
-
-    [<Extension>]
-    static member inline DragStartDistance
-      (this: Goo.Window, dragStartDistance: float)
-      : Goo.Window =
-      this.DragStartDistance <- dragStartDistance
       this
 
     [<Extension>]
@@ -3844,34 +3970,6 @@ module Setters =
       this
 
     [<Extension>]
-    static member inline FramePacing
-      (this: Goo.Window, framePacing: Goo.WindowFramePacing)
-      : Goo.Window =
-      this.FramePacing <- framePacing
-      this
-
-    [<Extension>]
-    static member inline FrameTheme
-      (this: Goo.Window, frameTheme: Goo.SystemTheme)
-      : Goo.Window =
-      this.FrameTheme <- frameTheme
-      this
-
-    [<Extension>]
-    static member inline LayerImage
-      (this: Goo.Window, layerImage: Goo.LayerWindowImage)
-      : Goo.Window =
-      this.LayerImage <- layerImage
-      this
-
-    [<Extension>]
-    static member inline MacOSBackdrop
-      (this: Goo.Window, macOSBackdrop: Goo.MacOSBackdropOptions)
-      : Goo.Window =
-      this.MacOSBackdrop <- macOSBackdrop
-      this
-
-    [<Extension>]
     static member inline MaxSize
       (this: Goo.Window, maxSize: Goo.LayoutSize)
       : Goo.Window =
@@ -3879,17 +3977,26 @@ module Setters =
       this
 
     [<Extension>]
+    static member inline MenuBar
+      (
+        this: Goo.Window,
+        menuBar: System.Collections.Generic.IReadOnlyList<Goo.MenuItem>
+      ) : Goo.Window =
+      this.MenuBar <- menuBar
+      this
+
+    [<Extension>]
+    static member inline MenuBar
+      (this: Goo.Window, menuBar: seq<Goo.MenuItem>)
+      : Goo.Window =
+      this.MenuBar <- Seq.toArray menuBar
+      this
+
+    [<Extension>]
     static member inline MinSize
       (this: Goo.Window, minSize: Goo.LayoutSize)
       : Goo.Window =
       this.MinSize <- minSize
-      this
-
-    [<Extension>]
-    static member inline NativeFileDropEnabled
-      (this: Goo.Window, nativeFileDropEnabled: bool)
-      : Goo.Window =
-      this.NativeFileDropEnabled <- nativeFileDropEnabled
       this
 
     [<Extension>]
@@ -3918,13 +4025,6 @@ module Setters =
       (this: Goo.Window, size: Goo.LayoutSize)
       : Goo.Window =
       this.Size <- size
-      this
-
-    [<Extension>]
-    static member inline SmoothScrolling
-      (this: Goo.Window, smoothScrolling: bool)
-      : Goo.Window =
-      this.SmoothScrolling <- smoothScrolling
       this
 
     [<Extension>]
@@ -3972,10 +4072,8 @@ module Setters =
       this
 
     [<Extension>]
-    static member inline Transparent
-      (this: Goo.Window, transparent: bool)
-      : Goo.Window =
-      this.Transparent <- transparent
+    static member inline Topmost(this: Goo.Window, topmost: bool) : Goo.Window =
+      this.Topmost <- topmost
       this
 
     [<Extension>]
@@ -3991,27 +4089,6 @@ module Setters =
       this
 
     [<Extension>]
-    static member inline WaylandBackdrop
-      (this: Goo.Window, waylandBackdrop: Goo.WaylandBackdropOptions)
-      : Goo.Window =
-      this.WaylandBackdrop <- waylandBackdrop
-      this
-
-    [<Extension>]
-    static member inline WheelScrollScale
-      (this: Goo.Window, wheelScrollScale: float)
-      : Goo.Window =
-      this.WheelScrollScale <- wheelScrollScale
-      this
-
-    [<Extension>]
-    static member inline WindowsBackdrop
-      (this: Goo.Window, windowsBackdrop: Goo.WindowsBackdropOptions)
-      : Goo.Window =
-      this.WindowsBackdrop <- windowsBackdrop
-      this
-
-    [<Extension>]
     static member inline X(this: Goo.Window, x: int) : Goo.Window =
       this.X <- x
       this
@@ -4019,4 +4096,27 @@ module Setters =
     [<Extension>]
     static member inline Y(this: Goo.Window, y: int) : Goo.Window =
       this.Y <- y
+      this
+
+  [<Extension; Sealed>]
+  type WindowInputExtensions =
+    [<Extension>]
+    static member inline DragStartDistance
+      (this: Goo.WindowInput, dragStartDistance: float)
+      : Goo.WindowInput =
+      this.DragStartDistance <- dragStartDistance
+      this
+
+    [<Extension>]
+    static member inline SmoothScrolling
+      (this: Goo.WindowInput, smoothScrolling: bool)
+      : Goo.WindowInput =
+      this.SmoothScrolling <- smoothScrolling
+      this
+
+    [<Extension>]
+    static member inline WheelScrollScale
+      (this: Goo.WindowInput, wheelScrollScale: float)
+      : Goo.WindowInput =
+      this.WheelScrollScale <- wheelScrollScale
       this

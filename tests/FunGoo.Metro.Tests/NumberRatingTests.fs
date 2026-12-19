@@ -44,7 +44,7 @@ let ``MetroNumberBox maps props with spin buttons and mounts``() =
   Assert.False(input.Disabled)
   Assert.False(input.ReadOnly)
 
-  input.OnChange.Invoke(13.0)
+  input.OnChange 13.0
   assertListEqual([ 13.0 ], List.ofSeq changes)
 
   // Defaults leave the bounds and the step open, and always show the spin
@@ -111,7 +111,7 @@ let ``MetroRating maps props and mounts``() =
   Assert.False(input.ReadOnly)
   Assert.False(input.Disabled)
 
-  input.OnChange.Invoke(4.0)
+  input.OnChange 4.0
   assertListEqual([ 4.0 ], List.ofSeq changes)
 
   // Defaults: five stars and a step of one.
@@ -167,25 +167,29 @@ let ``MetroRating maps props and mounts``() =
 
 /// A real pointer click at a laid-out window position.
 let private clickAt(window: Window, x: float, y: float) : unit =
-  window.PlatformInput.PointerPress(
-    1L,
-    PointerDevice.Mouse,
-    x,
-    y,
-    PointerButton.Primary,
-    KeyModifiers.None,
-    1.0f
-  )
+  PlatformInput
+    .For(window)
+    .PointerPress(
+      1L,
+      PointerDevice.Mouse,
+      x,
+      y,
+      PointerButton.Primary,
+      KeyModifiers.None,
+      1.0f
+    )
 
-  window.PlatformInput.PointerRelease(
-    1L,
-    PointerDevice.Mouse,
-    x,
-    y,
-    PointerButton.Primary,
-    KeyModifiers.None,
-    1.0f
-  )
+  PlatformInput
+    .For(window)
+    .PointerRelease(
+      1L,
+      PointerDevice.Mouse,
+      x,
+      y,
+      PointerButton.Primary,
+      KeyModifiers.None,
+      1.0f
+    )
 
 [<Fact>]
 let ``MetroNumberBoxCell change rebuilds its host``() =

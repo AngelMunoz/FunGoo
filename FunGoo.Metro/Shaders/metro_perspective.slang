@@ -1,9 +1,9 @@
-#include "goo_effect.slang"
+#include "goo.slang"
 
-float4 gooEffect(float2 uv, float4 source, float4 backdrop)
+float4 gooShader(float2 uv, float4 source, float4 backdrop)
 {
-    float4 p0 = gooParameter(0);
-    float4 p1 = gooParameter(1);
+    float4 p0 = gooParam(0);
+    float4 p1 = gooParam(1);
 
     float angleX = p0.x;
     float angleY = p0.y;
@@ -37,8 +37,7 @@ float4 gooEffect(float2 uv, float4 source, float4 backdrop)
         * step(0.0, sampleUv.y) * step(sampleUv.y, 1.0);
 
     float2 clampedUv = clamp(sampleUv, float2(0.0, 0.0), float2(1.0, 1.0));
-    float4 mapping = gooPrimitive().params;
-    float4 sampled = gooSourceTexture.Sample(mapping.xy + clampedUv * mapping.zw);
+    float4 sampled = gooSampleSource(clampedUv);
 
     float featherWidth = max(edgeFeather, 1e-6);
     float2 edgeDist = min(clampedUv, float2(1.0, 1.0) - clampedUv);

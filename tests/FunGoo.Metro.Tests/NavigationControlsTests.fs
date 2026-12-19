@@ -398,7 +398,7 @@ let ``MetroPanorama wheel pans mid-strip, not at either end, and not under Shift
   )
 
   let wheel(dy: float, modifiers: KeyModifiers) =
-    window.PlatformInput.PointerWheel(300.0, 150.0, 0.0, dy, modifiers)
+    PlatformInput.For(window).PointerWheel(300.0, 150.0, 0.0, dy, modifiers)
     pumpFrames(host, 2)
 
   // Mid-strip: the wheel pans the panorama and must not scroll the parent.

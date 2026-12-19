@@ -115,7 +115,7 @@ module CaptureCell =
     : unit =
     state.DuringBuild <- ValueSome request.Action
     cell.RebuildCell()
-    request.Host.RenderFrame(0.016)
+    request.Host.RenderFrame(TimeSpan.FromSeconds 0.016)
 
   let create(buildFn: unit -> Blob) : CaptureCell =
     let state = initial()
@@ -184,7 +184,7 @@ module TimerProbeCell =
           // `Every` is a protected member of the cell, and F# does not permit
           // a call to it from a lambda of an object expression (FS0491).
           this.Every(
-            intervalMs,
+            TimeSpan.FromMilliseconds intervalMs,
             Action(fun () -> state.Actions <- state.Actions + 1)
           )
           |> ignore

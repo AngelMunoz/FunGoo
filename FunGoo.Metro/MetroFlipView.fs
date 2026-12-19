@@ -55,7 +55,8 @@ type MetroFlipViewCell() =
 
   // Gives a navigation request of the host to the host cell. The owner
   // rule then rebuilds the host cell.
-  member this.Raise(callback: string -> unit, value: string) = callback value
+  member this.Raise(callback: string -> unit, value: string) =
+    this.Dispatch(callback, value)
 
   member this.AnimatePoint(initial: Point) : Anim<Point> =
     this.Animate(initial, (ignore), FlipConverters.pointConverter)
@@ -66,7 +67,7 @@ type MetroFlipViewCell() =
   member internal this.Schedule
     (delayMs: float, action: unit -> unit)
     : WindowTimer =
-    this.After(delayMs, action)
+    this.After(TimeSpan.FromMilliseconds delayMs, action)
 
 module FlipInternals =
 
@@ -157,7 +158,9 @@ module FlipInternals =
     let activeIndex = state.ActiveIndex
     let hasActive = activeIndex >= 0 && activeIndex < count
     let showChrome = count > 1
-    let transitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs)
+
+    let transitionDuration =
+      MetroTheme.effectiveDuration(theme, MetroTiming.fastMs)
 
     let focusStyle =
       Style(
@@ -186,8 +189,6 @@ module FlipInternals =
         onEvent(MetroFlipViewEvent.Navigate targetIdx)
 
     let stepBy(delta: int) = navigate(activeIndex + delta)
-
-
 
     let keyHandler =
       fun (e: KeyEvent) ->
@@ -250,19 +251,11 @@ module FlipInternals =
             Name =
               (input.AccessibilityName |> ValueOption.defaultValue "Flip view")
           ),
-        OnPointerDown =
-          Callback<PointerEvent>(
-            (fun e -> onEvent(MetroFlipViewEvent.PointerDown e))
-          ),
+        OnPointerDown = ((fun e -> onEvent(MetroFlipViewEvent.PointerDown e))),
         OnPointerMove = (fun e -> onEvent(MetroFlipViewEvent.PointerMoved e)),
-        OnPointerUp =
-          Callback<PointerEvent>(
-            (fun e -> onEvent(MetroFlipViewEvent.PointerUp e))
-          ),
+        OnPointerUp = ((fun e -> onEvent(MetroFlipViewEvent.PointerUp e))),
         OnPointerCancel =
-          Callback<PointerEvent>(
-            (fun e -> onEvent(MetroFlipViewEvent.PointerCanceled e))
-          )
+          ((fun e -> onEvent(MetroFlipViewEvent.PointerCanceled e)))
       )
 
     viewport.Handle <- state.ViewportHandle
@@ -326,7 +319,7 @@ module FlipInternals =
             ActiveStyle = Style(BackgroundColor = theme.Accent.Base),
             DisabledStyle = Style(Opacity = disabledOpacity),
             FocusStyle = focusStyle,
-            TransitionMs = transitionMs,
+            TransitionDuration = transitionDuration,
             TransitionEasing = Easing.EaseOut,
             Cursor = (if enabled then Cursor.Pointer else Cursor.Default),
             Focusable = enabled,
@@ -343,7 +336,7 @@ module FlipInternals =
           button.End <- Length.Px 0.0
 
         if enabled then
-          button.OnClick <- Callback(fun () -> navigate targetIdx)
+          button.OnClick <- (fun () -> navigate targetIdx)
 
         button
 
@@ -414,12 +407,12 @@ module FlipInternals =
             BackgroundColor = Color.Transparent,
             HoverStyle = hoverStyle,
             FocusStyle = focusStyle,
-            TransitionMs = transitionMs,
+            TransitionDuration = transitionDuration,
             TransitionEasing = Easing.EaseOut,
             Cursor = Cursor.Pointer,
             Focusable = true,
             TabStop = true,
-            OnClick = Callback(fun () -> navigate i),
+            OnClick = (fun () -> navigate i),
             Accessibility =
               Accessibility(
                 Role = AccessibilityRole.Tab,
@@ -779,17 +772,11 @@ module MetroFlipView =
     let mutable self: MetroFlipViewCell voption = ValueNone
     let onSelectAction = onSelect
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<string> voption = ValueNone
-
     // One delegate for the life of the cell. It gives each navigation request
     // to the host cell, so the owner rule rebuilds the host.
     let select =
       (fun id ->
-        match hostCallback with
-        | ValueSome callback -> callback.Invoke(id)
-        | ValueNone ->
-          self |> ValueOption.iter(fun cell -> cell.Raise(onSelectAction, id)))
+        self |> ValueOption.iter(fun cell -> cell.Raise(onSelectAction, id)))
 
     let context: FlipContext = {
       State = state
@@ -807,9 +794,6 @@ module MetroFlipView =
         override this.Handle(event) = handle(context, event)
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback<string>(onSelectAction))
-
           let input = this.Props
 
           inputChanged(

@@ -3,6 +3,7 @@ module FunGoo.Metro.Tests.NavigationAndOverlaysTests
 open System
 open Xunit
 open Goo
+open Goo.Embedding
 open FunGoo.Metro
 open FunGoo.Children
 open FunGoo.Metro.Tests.TestHost
@@ -348,7 +349,9 @@ let ``MetroHub pans its sections on a vertical wheel``() =
   Assert.Equal(0.0, hubCell.ScrollHandle.ScrollOffset.X, 3)
 
   // One wheel step over the hub pans the section strip sideways.
-  window.PlatformInput.PointerWheel(300.0, 240.0, 0.0, -2.0, KeyModifiers.None)
+  PlatformInput
+    .For(window)
+    .PointerWheel(300.0, 240.0, 0.0, -2.0, KeyModifiers.None)
 
   pumpFrames(host, 2)
 
@@ -518,7 +521,10 @@ let ``MetroHub scrolls vertically when a section exceeds the viewport height``
   Assert.True(hubCell.ScrollHandle.ScrollRange.Y > 0.0)
   Assert.Equal(0.0, hubCell.ScrollHandle.ScrollOffset.X, 3)
 
-  window.PlatformInput.PointerWheel(200.0, 240.0, 0.0, -2.0, KeyModifiers.None)
+  PlatformInput
+    .For(window)
+    .PointerWheel(200.0, 240.0, 0.0, -2.0, KeyModifiers.None)
+
   pumpFrames(host, 2)
 
   Assert.Equal(0.0, hubCell.ScrollHandle.ScrollOffset.X, 3)
@@ -1104,7 +1110,7 @@ let ``MetroAppBar MetroSettingsFlyout and MetroContentDialog wire commands porta
   capture.RebuildCell()
   pumpFrames(host, 1)
   let nonDismissPortal = childAt(capture.Captured :?> Container, 2) :?> Portal
-  Assert.True(nonDismissPortal.OnDismiss.IsEmpty)
+  Assert.Null(nonDismissPortal.OnDismiss)
 
   // HighContrast keeps the three overlays open.
   host.UpdatePreferences(
@@ -1254,7 +1260,7 @@ let ``MetroAppBar disabled commands have no input handlers``() =
 
   let assertDisabled(button: Button) : unit =
     Assert.True(button.Disabled)
-    Assert.True(button.OnClick.IsEmpty)
+    Assert.Null(button.OnClick)
     Assert.Null(button.OnKeyDown)
 
   let bar = capture.Captured :?> Container
@@ -1508,25 +1514,29 @@ let ``MetroLiveTileCell click rebuilds its host``() =
   // handler. A View read inside a build would give the button to the host.
   let buildsBefore = root.Builds
 
-  window.PlatformInput.PointerPress(
-    1L,
-    PointerDevice.Mouse,
-    36.0,
-    36.0,
-    PointerButton.Primary,
-    KeyModifiers.None,
-    1.0f
-  )
+  PlatformInput
+    .For(window)
+    .PointerPress(
+      1L,
+      PointerDevice.Mouse,
+      36.0,
+      36.0,
+      PointerButton.Primary,
+      KeyModifiers.None,
+      1.0f
+    )
 
-  window.PlatformInput.PointerRelease(
-    1L,
-    PointerDevice.Mouse,
-    36.0,
-    36.0,
-    PointerButton.Primary,
-    KeyModifiers.None,
-    1.0f
-  )
+  PlatformInput
+    .For(window)
+    .PointerRelease(
+      1L,
+      PointerDevice.Mouse,
+      36.0,
+      36.0,
+      PointerButton.Primary,
+      KeyModifiers.None,
+      1.0f
+    )
 
   pumpFrames(host, 2)
 
@@ -1572,25 +1582,29 @@ let ``MetroCycleTileCell click rebuilds its host``() =
   // handler. A View read inside a build would give the button to the host.
   let buildsBefore = root.Builds
 
-  window.PlatformInput.PointerPress(
-    1L,
-    PointerDevice.Mouse,
-    36.0,
-    36.0,
-    PointerButton.Primary,
-    KeyModifiers.None,
-    1.0f
-  )
+  PlatformInput
+    .For(window)
+    .PointerPress(
+      1L,
+      PointerDevice.Mouse,
+      36.0,
+      36.0,
+      PointerButton.Primary,
+      KeyModifiers.None,
+      1.0f
+    )
 
-  window.PlatformInput.PointerRelease(
-    1L,
-    PointerDevice.Mouse,
-    36.0,
-    36.0,
-    PointerButton.Primary,
-    KeyModifiers.None,
-    1.0f
-  )
+  PlatformInput
+    .For(window)
+    .PointerRelease(
+      1L,
+      PointerDevice.Mouse,
+      36.0,
+      36.0,
+      PointerButton.Primary,
+      KeyModifiers.None,
+      1.0f
+    )
 
   pumpFrames(host, 2)
 
@@ -1635,25 +1649,29 @@ let ``MetroFlipTileCell click rebuilds its host``() =
   // handler. A View read inside a build would give the button to the host.
   let buildsBefore = root.Builds
 
-  window.PlatformInput.PointerPress(
-    1L,
-    PointerDevice.Mouse,
-    36.0,
-    36.0,
-    PointerButton.Primary,
-    KeyModifiers.None,
-    1.0f
-  )
+  PlatformInput
+    .For(window)
+    .PointerPress(
+      1L,
+      PointerDevice.Mouse,
+      36.0,
+      36.0,
+      PointerButton.Primary,
+      KeyModifiers.None,
+      1.0f
+    )
 
-  window.PlatformInput.PointerRelease(
-    1L,
-    PointerDevice.Mouse,
-    36.0,
-    36.0,
-    PointerButton.Primary,
-    KeyModifiers.None,
-    1.0f
-  )
+  PlatformInput
+    .For(window)
+    .PointerRelease(
+      1L,
+      PointerDevice.Mouse,
+      36.0,
+      36.0,
+      PointerButton.Primary,
+      KeyModifiers.None,
+      1.0f
+    )
 
   pumpFrames(host, 2)
 

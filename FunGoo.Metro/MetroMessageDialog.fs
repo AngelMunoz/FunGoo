@@ -59,7 +59,7 @@ type MetroMessageDialogCell() =
       callback: MetroMessageDialogResult -> unit,
       result: MetroMessageDialogResult
     ) =
-    callback(result)
+    this.Dispatch(callback, result)
 
   member this.AnimateFloat(initial: float) : Anim<float> =
     this.Animate(initial, (ignore), MsgDialogConverters.floatConverter)
@@ -207,9 +207,9 @@ module MessageDialogInternals =
 
     let scrim =
       if theme.IsDark then
-        Color.Black.WithAlpha(0.65)
+        Color.Black.WithOpacity(0.65)
       else
-        Color.Black.WithAlpha(0.45)
+        Color.Black.WithOpacity(0.45)
 
     let backdrop =
       Container(
@@ -223,9 +223,7 @@ module MessageDialogInternals =
 
     if props.Dismissible then
       backdrop.OnPointerDown <-
-        Callback<PointerEvent>(
-          (fun _ -> onResult MetroMessageDialogResult.Dismissed)
-        )
+        ((fun _ -> onResult MetroMessageDialogResult.Dismissed))
 
     args.Backdrop
     |> ValueOption.iter(fun b ->
@@ -254,9 +252,7 @@ module MessageDialogInternals =
 
     if props.Dismissible then
       portal.OnDismiss <-
-        Callback<PopupDismissReason>(
-          (fun _ -> onResult MetroMessageDialogResult.Dismissed)
-        )
+        ((fun _ -> onResult MetroMessageDialogResult.Dismissed))
 
     portal.Add(backdrop)
     portal.Add(band)
@@ -449,19 +445,11 @@ module MetroMessageDialog =
     let mutable self: MetroMessageDialogCell voption = ValueNone
     let onResultAction = onResult
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<MetroMessageDialogResult> voption =
-      ValueNone
-
     let raiseResult(result: MetroMessageDialogResult) =
       if not state.Closing && not state.Requested then
         state.Requested <- true
 
-        match hostCallback with
-        | ValueSome callback -> callback.Invoke(result)
-        | ValueNone ->
-          self
-          |> ValueOption.iter(fun cell -> cell.Raise(onResultAction, result))
+        self |> ValueOption.iter(fun cell -> cell.Raise(onResultAction, result))
 
     let raise = raiseResult
 
@@ -475,10 +463,6 @@ module MetroMessageDialog =
         override _.Handle(result) = raiseResult result
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <-
-              ValueSome(Callback<MetroMessageDialogResult>(onResultAction))
-
           let input = this.Props
           inputChanged(context, input, reducedMotionOf this.Host)
 
@@ -499,7 +483,6 @@ module MetroMessageDialog =
 
     self <- ValueSome cell
     cell
-
 
 [<Sealed; AbstractClass>]
 type MetroMessageDialog =

@@ -48,13 +48,13 @@ type MetroPivotCell =
   /// <see cref="MetroTiltMode.Fallback2D"/>).
   abstract Mode: MetroTiltMode
 
-  /// <c>true</c> while a 3D <see cref="ShaderEffect"/> is currently attached
+  /// <c>true</c> while a 3D <see cref="Shader"/> is currently attached
   /// to the content panel.
   abstract IsShaderAttached: bool
 
   /// The tree of the current input: the title, the horizontal header strip,
   /// and the active content panel under key <c>"pivot-content"</c>. While a
-  /// 3D turnstile runs, the content panel carries the <see cref="ShaderEffect"/>.
+  /// 3D turnstile runs, the content panel carries the <see cref="Shader"/>.
   /// Read it only inside a build, where the Metro theme is readable.
   abstract View: Blob
 

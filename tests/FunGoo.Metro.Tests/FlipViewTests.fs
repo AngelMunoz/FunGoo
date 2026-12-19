@@ -77,7 +77,7 @@ let ``MetroFlipView builds one panel edge buttons and indicator dots``() =
 
     while cell.IsSliding && watch.ElapsedMilliseconds < 2000L do
       Thread.Sleep 10
-      host.RenderFrame(0.016)
+      host.RenderFrame(TimeSpan.FromSeconds 0.016)
 
     Assert.False(cell.IsSliding)
 
@@ -102,7 +102,7 @@ let ``MetroFlipView builds one panel edge buttons and indicator dots``() =
   Assert.Equal(AccessibilityRole.Button, previous.Accessibility.Role)
   Assert.True(previous.Disabled)
   Assert.False(previous.Focusable)
-  Assert.True(previous.OnClick.IsEmpty)
+  Assert.Null(previous.OnClick)
   Assert.False(next.Disabled)
   next.OnClick.Invoke()
   assertListEqual([ "beta" ], List.ofSeq selected)
@@ -238,7 +238,7 @@ let ``MetroFlipViewCell slides on navigation and honors reduced motion``() =
 
     while cell.IsSliding && stopwatch.ElapsedMilliseconds - started < 2000L do
       Thread.Sleep 10
-      host.RenderFrame(0.016)
+      host.RenderFrame(TimeSpan.FromSeconds 0.016)
 
     if cell.IsSliding then
       failwith "The slide did not end within two seconds."
@@ -261,7 +261,7 @@ let ``MetroFlipViewCell slides on navigation and honors reduced motion``() =
   let buildsDuringSlide = rendered.Count
 
   for _ = 1 to 6 do
-    host.RenderFrame(0.016)
+    host.RenderFrame(TimeSpan.FromSeconds 0.016)
 
   Assert.Equal(buildsDuringSlide, rendered.Count)
   Assert.True(cell.IsSliding)

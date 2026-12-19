@@ -81,7 +81,7 @@ type MetroLongListSelectorCell() =
   member this.Raise
     (callback: MetroLongListEvent -> unit, value: MetroLongListEvent)
     =
-    callback(value)
+    this.Dispatch(callback, value)
 
   member this.AnimateFloat(initial: float) : Anim<float> =
     this.Animate(initial, (ignore), LongListConverters.floatConverter)
@@ -262,12 +262,13 @@ module LongListInternals =
           HoverStyle = Style(BackgroundColor = p.Hover),
           ActiveStyle = Style(BackgroundColor = p.Active),
           FocusStyle = focusStyle,
-          TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+          TransitionDuration =
+            MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
           TransitionEasing = Easing.EaseOut,
           Cursor = Cursor.Pointer,
           Focusable = true,
           TabStop = true,
-          OnClick = Callback(activate),
+          OnClick = (activate),
           Accessibility =
             Accessibility(
               Role = AccessibilityRole.Button,
@@ -349,12 +350,13 @@ module LongListInternals =
         BackgroundColor =
           (if not selected then Color.Transparent
            elif theme.HighContrast then p.Highlight
-           else accent.WithAlpha(0.3)),
+           else accent.WithOpacity(0.3)),
         HoverStyle = Style(BackgroundColor = p.Hover),
         ActiveStyle = Style(BackgroundColor = p.Active),
         DisabledStyle = disabledStyle,
         FocusStyle = focusStyle,
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
         Cursor = (if item.Disabled then Cursor.Default else Cursor.Pointer),
         Focusable = not item.Disabled,
@@ -370,7 +372,7 @@ module LongListInternals =
 
     if not item.Disabled then
       let activate = (fun () -> onActivate item.Id)
-      row.OnClick <- Callback(activate)
+      row.OnClick <- (activate)
 
       row.OnKeyDown <-
         fun e ->
@@ -517,7 +519,8 @@ module LongListInternals =
             Style(BackgroundColor = (if theme.IsDark then a.Light else a.Dark)),
           ActiveStyle = Style(BackgroundColor = a.Dark),
           FocusStyle = focusStyle,
-          TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+          TransitionDuration =
+            MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
           TransitionEasing = Easing.EaseOut,
           Cursor = (if hasItems then Cursor.Pointer else Cursor.Default),
           Focusable = hasItems,
@@ -531,7 +534,7 @@ module LongListInternals =
       if hasItems then
         let groupKey = group.Key
         let select = (fun () -> onSelectGroup groupKey)
-        tile.OnClick <- Callback(select)
+        tile.OnClick <- (select)
 
         tile.OnKeyDown <-
           fun e ->
@@ -1024,16 +1027,9 @@ module MetroLongListSelector =
     let mutable self: MetroLongListSelectorCell voption = ValueNone
     let onEventAction = onEvent
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<MetroLongListEvent> voption = ValueNone
-
     let raise =
       (fun event ->
-        match hostCallback with
-        | ValueSome callback -> callback.Invoke(event)
-        | ValueNone ->
-          self
-          |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, event)))
+        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, event)))
 
     let context: SelectorContext = {
       State = state
@@ -1054,10 +1050,6 @@ module MetroLongListSelector =
         override _.Handle(event) = handle(context, event)
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <-
-              ValueSome(Callback<MetroLongListEvent>(onEventAction))
-
           let input = this.Props
           inputChanged(context, input, reducedMotionOf this.Host)
 

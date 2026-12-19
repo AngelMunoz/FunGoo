@@ -119,7 +119,6 @@ module MetroText =
       Accessibility = accessibility
     )
 
-
   let inline hero(content: string) : Text =
     create(defaults(content, MetroTextRole.Hero))
 
@@ -149,8 +148,6 @@ module MetroText =
 
   let inline badge(content: string) : Text =
     create(defaults(content, MetroTextRole.Badge))
-
-
 
 [<Sealed; AbstractClass>]
 type MetroText =

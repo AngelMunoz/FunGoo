@@ -49,7 +49,7 @@ type MetroNumberBoxInput = {
   /// Width of the box, when the props give one.
   Width: Nullable<Length>
   /// Receives each committed value change.
-  OnChange: Callback<float>
+  OnChange: float -> unit
 }
 
 /// Stateful Metro number box cell. <c>MetroNumberBox.create</c> makes the
@@ -61,6 +61,9 @@ type MetroNumberBoxCell =
 
   /// Runs one rebuild of this cell.
   member RebuildCell: unit -> unit
+
+  /// Reports a value change to the mounting host through its callback scope.
+  member Raise: callback: (float -> unit) * value: float -> unit
 
 /// Metro number box on core Goo elements: a sharp entry with spin buttons,
 /// in the Metro theme.
@@ -106,7 +109,7 @@ type MetroRatingInput = {
   /// Current rating value.
   Value: float
   /// Receives each committed rating value.
-  OnChange: Callback<float>
+  OnChange: float -> unit
   /// Highest rating, when the props give one.
   Maximum: Nullable<int>
   /// Smallest value change, when the props give one.
@@ -128,6 +131,9 @@ type MetroRatingCell =
 
   /// Runs one rebuild of this cell.
   member RebuildCell: unit -> unit
+
+  /// Reports a value change to the mounting host through its callback scope.
+  member Raise: callback: (float -> unit) * value: float -> unit
 
 /// Metro rating control on core Goo elements, with the accent color of
 /// the active Metro theme.

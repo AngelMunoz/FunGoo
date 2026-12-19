@@ -69,7 +69,7 @@ type MetroToastHostCell() =
   member internal this.Raise
     (callback: MetroToastEvent -> unit, ev: MetroToastEvent)
     : unit =
-    callback(ev)
+    this.Dispatch(callback, ev)
 
   member this.AnimateFloat(initial: float) : Anim<float> =
     this.Animate(initial, (ignore), ToastConverters.floatConverter)
@@ -82,7 +82,7 @@ type MetroToastHostCell() =
   member internal this.Schedule
     (delayMs: float, action: unit -> unit)
     : WindowTimer =
-    this.After(delayMs, action)
+    this.After(TimeSpan.FromMilliseconds delayMs, action)
 
   member internal this.IsHostOpen: bool =
     not(isNull this.Host) && this.Host.IsOpen
@@ -262,7 +262,7 @@ module MetroToast =
           Cursor = Cursor.Pointer,
           Focusable = true,
           TabStop = true,
-          OnClick = Callback(dismissAction),
+          OnClick = (dismissAction),
           Accessibility =
             Accessibility(Role = AccessibilityRole.Button, Name = "Close")
         )
@@ -469,14 +469,8 @@ module MetroToast =
     let mutable self: MetroToastHostCell voption = ValueNone
     let onEventAction = onEvent
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<MetroToastEvent> voption = ValueNone
-
     let emit(ev: MetroToastEvent) =
-      match hostCallback with
-      | ValueSome callback -> callback.Invoke(ev)
-      | ValueNone ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev))
+      self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev))
 
     let cell = {
       new MetroToastHostCell() with
@@ -487,9 +481,6 @@ module MetroToast =
         override _.TriggerAction(id) = emit(MetroToastEvent.ActionInvoked id)
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback<MetroToastEvent>(onEventAction))
-
           let input = this.Props
           state.Input <- input
           let items = ToastInternals.itemsOf input

@@ -150,7 +150,6 @@ module MetroBorder =
 
     box
 
-
 [<Sealed; AbstractClass>]
 type MetroBorder =
 
@@ -282,10 +281,11 @@ module MetroExpander =
             OutlineColor = p.Foreground,
             OutlineOffset = Length.Px 2.0
           ),
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
         OnClick =
-          Callback(fun () ->
+          (fun () ->
             if not props.Disabled then
               onExpandedChange(not props.Expanded)),
         Accessibility =
@@ -326,8 +326,6 @@ module MetroExpander =
     )
       .Children([| header :> Blob; body :> Blob |])
 
-
-
 [<Sealed; AbstractClass>]
 type MetroExpander =
 
@@ -354,7 +352,7 @@ type MetroExpander =
 
 [<Struct; NoComparison>]
 type MetroImageProps = {
-  Source: ImageSourceProvider voption
+  Source: ImageSource voption
   Fit: ContentFit
   Width: Length voption
   Height: Length voption
@@ -367,7 +365,7 @@ type MetroImageProps = {
 [<RequireQualifiedAccess>]
 module MetroImage =
 
-  let defaults(source: ImageSourceProvider voption) : MetroImageProps = {
+  let defaults(source: ImageSource voption) : MetroImageProps = {
     Source = source
     Fit = ContentFit.Cover
     Width = ValueNone
@@ -443,7 +441,7 @@ type MetroImage =
 
   static member inline build
     (
-      ?source: ImageSourceProvider,
+      ?source: ImageSource,
       [<Struct>] ?fit: ContentFit,
       [<Struct>] ?width: Length,
       [<Struct>] ?height: Length,
@@ -486,7 +484,7 @@ type MetroAvatarSize =
 type MetroPersonPictureProps = {
   DisplayName: string
   InitialsOverride: string voption
-  Source: ImageSourceProvider voption
+  Source: ImageSource voption
   AvatarSize: MetroAvatarSize
   Presence: MetroPresence
   AccentOverride: Color voption
@@ -656,7 +654,7 @@ type MetroPersonPicture =
     (
       displayName: string,
       ?initialsOverride: string,
-      ?source: ImageSourceProvider,
+      ?source: ImageSource,
       [<Struct>] ?avatarSize: MetroAvatarSize,
       [<Struct>] ?presence: MetroPresence,
       [<Struct>] ?accentOverride: Color
@@ -816,7 +814,6 @@ module MetroRichTextBlock =
         node.TextMaxLines <- maxL)
 
     node
-
 
 [<Sealed; AbstractClass>]
 type MetroRichTextBlock =

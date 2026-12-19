@@ -34,7 +34,7 @@ type MetroDatePickerRollerCell() =
 
   // Gives one date change to the host cell.
   member this.Raise(callback: DateOnly -> unit, value: DateOnly) =
-    callback value
+    this.Dispatch(callback, value)
 
 [<Struct; NoComparison>]
 type MetroTimePickerRollerInput = {
@@ -60,7 +60,7 @@ type MetroTimePickerRollerCell() =
 
   // Gives one time change to the host cell.
   member this.Raise(callback: TimeOnly -> unit, value: TimeOnly) =
-    callback value
+    this.Dispatch(callback, value)
 
 [<Struct; NoComparison>]
 type MetroDatePickerInput = {
@@ -97,7 +97,7 @@ type MetroDatePickerCell() =
   member this.Raise
     (callback: MetroDatePickerEvent -> unit, value: MetroDatePickerEvent)
     =
-    callback(value)
+    this.Dispatch(callback, value)
 
 [<Struct; NoComparison>]
 type MetroTimePickerInput = {
@@ -134,7 +134,7 @@ type MetroTimePickerCell() =
   member this.Raise
     (callback: MetroTimePickerEvent -> unit, value: MetroTimePickerEvent)
     =
-    callback(value)
+    this.Dispatch(callback, value)
 
 // Arguments of the modal sheet of the date and time pickers.
 [<Struct; NoComparison>]
@@ -326,7 +326,8 @@ module DateTimeInternals =
         FocusStyle = focusStyle,
         DisabledStyle =
           Style(Opacity = (if theme.HighContrast then 1.0 else 0.4)),
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
         Cursor = (if args.Disabled then Cursor.Default else Cursor.Pointer),
         Focusable = not args.Disabled,
@@ -342,7 +343,7 @@ module DateTimeInternals =
 
     if not args.Disabled then
       let toggle = onToggle
-      btn.OnClick <- Callback(toggle)
+      btn.OnClick <- (toggle)
 
       btn.OnKeyDown <-
         fun e ->
@@ -428,13 +429,13 @@ module DateTimeInternals =
         Inset = Length.Px 0.0,
         Width = Length.Percent 100.0,
         Height = Length.Percent 100.0,
-        BackgroundColor = Color.Black.WithAlpha(0.7)
+        BackgroundColor = Color.Black.WithOpacity(0.7)
       )
 
     // Press dispatch walks the pressed node and its parents. The sheet is a
     // sibling of the backdrop, so a press inside the sheet never reaches this
     // cancel handler; a press on the dimmed area lands on the backdrop itself.
-    backdrop.OnPointerDown <- Callback<PointerEvent>((fun _ -> onCancel()))
+    backdrop.OnPointerDown <- ((fun _ -> onCancel()))
 
     struct (backdrop, sheet)
 
@@ -447,7 +448,7 @@ module DateTimeInternals =
       Portal(
         Key = args.PortalKey,
         FocusScope = FocusScopeOptions(Modal = true, RestoreFocus = true),
-        OnDismiss = Callback<PopupDismissReason>((fun _ -> onCancel())),
+        OnDismiss = ((fun _ -> onCancel())),
         Width = Length.Percent 100.0,
         Height = Length.Percent 100.0,
         FlexDirection = FlexDirection.Column,
@@ -644,16 +645,9 @@ module MetroDatePickerRoller =
     let mutable self: MetroDatePickerRollerCell voption = ValueNone
     let onChangeAction = onChange
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<DateOnly> voption = ValueNone
-
     let raise =
       (fun date ->
-        match hostCallback with
-        | ValueSome callback -> callback.Invoke(date)
-        | ValueNone ->
-          self
-          |> ValueOption.iter(fun cell -> cell.Raise(onChangeAction, date)))
+        self |> ValueOption.iter(fun cell -> cell.Raise(onChangeAction, date)))
 
     let factories: DateRollerFactories = {
       Month =
@@ -708,9 +702,6 @@ module MetroDatePickerRoller =
         override _.YearRoller = state.YearRef
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback<DateOnly>(onChangeAction))
-
           let input = this.Props
           state.Input <- input
 
@@ -920,16 +911,9 @@ module MetroTimePickerRoller =
     let mutable self: MetroTimePickerRollerCell voption = ValueNone
     let onChangeAction = onChange
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<TimeOnly> voption = ValueNone
-
     let raise =
       (fun time ->
-        match hostCallback with
-        | ValueSome callback -> callback.Invoke(time)
-        | ValueNone ->
-          self
-          |> ValueOption.iter(fun cell -> cell.Raise(onChangeAction, time)))
+        self |> ValueOption.iter(fun cell -> cell.Raise(onChangeAction, time)))
 
     let factories: TimeRollerFactories = {
       Hour =
@@ -1021,9 +1005,6 @@ module MetroTimePickerRoller =
         override _.PeriodRoller = state.PeriodRef
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback<TimeOnly>(onChangeAction))
-
           let input = this.Props
           state.Input <- input
 
@@ -1218,15 +1199,9 @@ module MetroDatePicker =
     let mutable self: MetroDatePickerCell voption = ValueNone
     let onEventAction = onEvent
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<MetroDatePickerEvent> voption = ValueNone
-
     let raise =
       (fun ev ->
-        match hostCallback with
-        | ValueSome callback -> callback.Invoke(ev)
-        | ValueNone ->
-          self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev)))
+        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev)))
 
     // MetroDatePickerRollerCell delivers draft changes through its Raise
     // member, so the owner rule rebuilds this cell automatically.
@@ -1255,10 +1230,6 @@ module MetroDatePicker =
           | other -> raise(other)
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <-
-              ValueSome(Callback<MetroDatePickerEvent>(onEventAction))
-
           let input = this.Props
           syncDraft(state, input)
 
@@ -1477,15 +1448,9 @@ module MetroTimePicker =
     let mutable self: MetroTimePickerCell voption = ValueNone
     let onEventAction = onEvent
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<MetroTimePickerEvent> voption = ValueNone
-
     let raise =
       (fun ev ->
-        match hostCallback with
-        | ValueSome callback -> callback.Invoke(ev)
-        | ValueNone ->
-          self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev)))
+        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev)))
 
     let rollerFactory =
       fun () -> MetroTimePickerRoller.create(fun next -> state.Draft <- next)
@@ -1508,17 +1473,12 @@ module MetroTimePicker =
                 )
               )
 
-
             state.Draft <- snapped
             raise(MetroTimePickerEvent.TimeCommitted snapped)
             raise(MetroTimePickerEvent.OpenChanged false)
           | other -> raise(other)
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <-
-              ValueSome(Callback<MetroTimePickerEvent>(onEventAction))
-
           let input = this.Props
           syncDraft(state, input)
 

@@ -378,7 +378,8 @@ module MetroIconicTile =
         ActiveStyle = activeStyle,
         DisabledStyle = disabledStyle,
         FocusStyle = focusStyle,
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
         Cursor = (if props.Disabled then Cursor.Default else Cursor.Pointer),
         Focusable = not props.Disabled,
@@ -391,7 +392,7 @@ module MetroIconicTile =
 
     if not props.Disabled then
       let clickAction = onClick
-      tileBtn.OnClick <- Callback(clickAction)
+      tileBtn.OnClick <- (clickAction)
 
       tileBtn.OnKeyDown <-
         fun e ->
@@ -420,7 +421,6 @@ module MetroIconicTile =
       )
 
     tileBtn
-
 
 [<Sealed; AbstractClass>]
 type MetroIconicTile =
@@ -501,7 +501,7 @@ type MetroLiveTileCell() =
 
   // Gives a click of the host to the host cell. The owner rule then
   // rebuilds the host cell.
-  member this.Raise(callback: unit -> unit) = callback()
+  member this.Raise(callback: unit -> unit) = this.Dispatch(callback)
 
   member this.AnimateFloat(initial: float) : Anim<float> =
     this.Animate(initial, (ignore), TileConverters.floatConverter)
@@ -526,7 +526,7 @@ type MetroLiveTileCell() =
   member internal this.ScheduleEvery
     (intervalMs: float, action: unit -> unit)
     : WindowTimer =
-    this.Every(intervalMs, action)
+    this.Every(TimeSpan.FromMilliseconds intervalMs, action)
 
 [<RequireQualifiedAccess>]
 module MetroLiveTile =
@@ -877,7 +877,8 @@ module MetroLiveTile =
         ActiveStyle = activeStyle,
         DisabledStyle = disabledStyle,
         FocusStyle = focusStyle,
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
         Cursor = (if input.Disabled then Cursor.Default else Cursor.Pointer),
         Focusable = not input.Disabled,
@@ -889,7 +890,7 @@ module MetroLiveTile =
       )
 
     if not input.Disabled then
-      tileBtn.OnClick <- Callback(ctx.Click)
+      tileBtn.OnClick <- (ctx.Click)
       tileBtn.OnKeyDown <- ctx.Keys
 
     TiltEngine.applyToBlob(ctx.Tilt, tileBtn)
@@ -942,7 +943,7 @@ module MetroLiveTile =
   }
 
   let createWithEffect
-    (effect: ShaderEffect voption, onClick: unit -> unit)
+    (effect: Shader voption, onClick: unit -> unit)
     : MetroLiveTileCell =
     let state = initialState()
     let tilt = TiltEngine.create effect
@@ -951,17 +952,10 @@ module MetroLiveTile =
     let mutable self: MetroLiveTileCell voption = ValueNone
     let onClickAction = onClick
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback voption = ValueNone
-
     // One delegate for the life of the cell. It gives each click to the host
     // cell, so the owner rule rebuilds the host.
     let click =
-      fun () ->
-        match hostCallback with
-        | ValueSome callback -> callback.Invoke()
-        | ValueNone ->
-          self |> ValueOption.iter(fun cell -> cell.Raise(onClickAction))
+      fun () -> self |> ValueOption.iter(fun cell -> cell.Raise(onClickAction))
 
     let keys: KeyEvent -> bool =
       fun e ->
@@ -994,9 +988,6 @@ module MetroLiveTile =
         override _.Builds = state.Builds
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback(onClickAction))
-
           if not state.IsMounted then
             mounted(
               this,
@@ -1165,7 +1156,7 @@ type MetroCycleTileCell() =
 
   // Gives a click of the host to the host cell. The owner rule then
   // rebuilds the host cell.
-  member this.Raise(callback: unit -> unit) = callback()
+  member this.Raise(callback: unit -> unit) = this.Dispatch(callback)
 
   member this.AnimateFloat(initial: float) : Anim<float> =
     this.Animate(initial, (ignore), TileConverters.floatConverter)
@@ -1190,7 +1181,7 @@ type MetroCycleTileCell() =
   member internal this.ScheduleEvery
     (intervalMs: float, action: unit -> unit)
     : WindowTimer =
-    this.Every(intervalMs, action)
+    this.Every(TimeSpan.FromMilliseconds intervalMs, action)
 
 [<RequireQualifiedAccess>]
 module MetroCycleTile =
@@ -1491,7 +1482,8 @@ module MetroCycleTile =
         ActiveStyle = activeStyle,
         DisabledStyle = disabledStyle,
         FocusStyle = focusStyle,
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
         Cursor = (if input.Disabled then Cursor.Default else Cursor.Pointer),
         Focusable = not input.Disabled,
@@ -1503,7 +1495,7 @@ module MetroCycleTile =
       )
 
     if not input.Disabled then
-      tileBtn.OnClick <- Callback(ctx.Click)
+      tileBtn.OnClick <- (ctx.Click)
       tileBtn.OnKeyDown <- ctx.Keys
 
     TiltEngine.applyToBlob(ctx.Tilt, tileBtn)
@@ -1559,7 +1551,7 @@ module MetroCycleTile =
   }
 
   let createWithEffect
-    (effect: ShaderEffect voption, onClick: unit -> unit)
+    (effect: Shader voption, onClick: unit -> unit)
     : MetroCycleTileCell =
     let state = initialState()
     let tilt = TiltEngine.create effect
@@ -1568,17 +1560,10 @@ module MetroCycleTile =
     let mutable self: MetroCycleTileCell voption = ValueNone
     let onClickAction = onClick
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback voption = ValueNone
-
     // One delegate for the life of the cell. It gives each click to the host
     // cell, so the owner rule rebuilds the host.
     let click =
-      fun () ->
-        match hostCallback with
-        | ValueSome callback -> callback.Invoke()
-        | ValueNone ->
-          self |> ValueOption.iter(fun cell -> cell.Raise(onClickAction))
+      fun () -> self |> ValueOption.iter(fun cell -> cell.Raise(onClickAction))
 
     let keys: KeyEvent -> bool =
       fun e ->
@@ -1611,9 +1596,6 @@ module MetroCycleTile =
         override _.Builds = state.Builds
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback(onClickAction))
-
           if not state.IsMounted then
             mounted(
               this,
@@ -1648,7 +1630,6 @@ module MetroCycleTile =
 
     self <- ValueSome cell
     cell
-
 
   let create(onClick: unit -> unit) : MetroCycleTileCell =
     createWithEffect(MetroPerspective.tryCreateDefault(), onClick)
@@ -1711,7 +1692,7 @@ type MetroFlipTileCell() =
 
   // Gives a click of the host to the host cell. The owner rule then
   // rebuilds the host cell.
-  member this.Raise(callback: unit -> unit) = callback()
+  member this.Raise(callback: unit -> unit) = this.Dispatch(callback)
 
   member this.AnimateFloat(initial: float) : Anim<float> =
     this.Animate(initial, (ignore), TileConverters.floatConverter)
@@ -1729,8 +1710,6 @@ type MetroFlipTileCell() =
   member this.RebuildCell() = this.Rebuild()
 
   member internal this.CellLifetime: Threading.CancellationToken = this.Lifetime
-
-
 
 [<RequireQualifiedAccess>]
 module MetroFlipTile =
@@ -2013,7 +1992,8 @@ module MetroFlipTile =
         ActiveStyle = activeStyle,
         DisabledStyle = disabledStyle,
         FocusStyle = focusStyle,
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
         Cursor = (if input.Disabled then Cursor.Default else Cursor.Pointer),
         Focusable = not input.Disabled,
@@ -2025,7 +2005,7 @@ module MetroFlipTile =
       )
 
     if not input.Disabled then
-      tileBtn.OnClick <- Callback(ctx.Click)
+      tileBtn.OnClick <- (ctx.Click)
       tileBtn.OnKeyDown <- ctx.Keys
 
     TiltEngine.applyToBlob(ctx.Tilt, tileBtn)
@@ -2083,7 +2063,7 @@ module MetroFlipTile =
   }
 
   let createWithEffect
-    (effect: ShaderEffect voption, onClick: unit -> unit)
+    (effect: Shader voption, onClick: unit -> unit)
     : MetroFlipTileCell =
     let state = initialState()
     let tilt = TiltEngine.create effect
@@ -2096,8 +2076,6 @@ module MetroFlipTile =
     // each click to the host cell, so the owner rule rebuilds the host. The
     // tile owns the click callback, so Goo rebuilds the tile as well. A
     // click during the shrink reverses the pending target and restarts.
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback voption = ValueNone
 
     let click =
       fun () ->
@@ -2111,9 +2089,7 @@ module MetroFlipTile =
 
           requestFlip(state, target)
 
-          match hostCallback with
-          | ValueSome callback -> callback.Invoke()
-          | ValueNone -> cell.Raise(onClickAction))
+          cell.Raise(onClickAction))
 
     let keys: KeyEvent -> bool =
       fun e ->
@@ -2151,9 +2127,6 @@ module MetroFlipTile =
         override _.Builds = state.Builds
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback(onClickAction))
-
           if not state.IsMounted then
             mounted(context, attachmentOf(this.Host, onPreferencesChanged))
 

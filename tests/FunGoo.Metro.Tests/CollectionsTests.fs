@@ -135,25 +135,29 @@ let ``MetroGridViewCell tile click rebuilds its host``() =
   // The tiles are realized items, so a real pointer click at the laid-out
   // position of the second tile drives its click handler.
   let clickAt(x: float, y: float) : unit =
-    window.PlatformInput.PointerPress(
-      1L,
-      PointerDevice.Mouse,
-      x,
-      y,
-      PointerButton.Primary,
-      KeyModifiers.None,
-      1.0f
-    )
+    PlatformInput
+      .For(window)
+      .PointerPress(
+        1L,
+        PointerDevice.Mouse,
+        x,
+        y,
+        PointerButton.Primary,
+        KeyModifiers.None,
+        1.0f
+      )
 
-    window.PlatformInput.PointerRelease(
-      1L,
-      PointerDevice.Mouse,
-      x,
-      y,
-      PointerButton.Primary,
-      KeyModifiers.None,
-      1.0f
-    )
+    PlatformInput
+      .For(window)
+      .PointerRelease(
+        1L,
+        PointerDevice.Mouse,
+        x,
+        y,
+        PointerButton.Primary,
+        KeyModifiers.None,
+        1.0f
+      )
 
   let buildsBefore = root.Builds
   clickAt(188.0, 60.0)

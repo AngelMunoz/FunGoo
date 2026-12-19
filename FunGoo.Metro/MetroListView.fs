@@ -94,7 +94,7 @@ type MetroListViewCell() =
   abstract View: Blob
 
   member this.Raise(callback: MetroListEvent -> unit, value: MetroListEvent) =
-    callback value
+    this.Dispatch(callback, value)
 
 module ListViewInternals =
 
@@ -613,7 +613,7 @@ module MetroListView =
     let background =
       if not selected then Color.Transparent
       elif theme.HighContrast then p.Highlight
-      else accent.WithAlpha(0.3)
+      else accent.WithOpacity(0.3)
 
     let hoverBackground = if selected then background else p.Hover
 
@@ -715,11 +715,11 @@ module MetroListView =
       Focusable = false,
       TabStop = false,
       Disabled = item.Disabled,
-      TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+      TransitionDuration =
+        MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
       TransitionEasing = Easing.EaseOut,
-      OnPointerDown =
-        Callback<PointerEvent>(fun ev -> rowPointerDown(state, ev)),
-      OnClick = Callback(fun () -> rowClick(state, id)),
+      OnPointerDown = (fun ev -> rowPointerDown(state, ev)),
+      OnClick = (fun () -> rowClick(state, id)),
       Accessibility =
         Accessibility(
           Role = AccessibilityRole.ListItem,
@@ -859,7 +859,7 @@ module MetroListView =
       Focusable = true,
       FocusTarget = activeHandle,
       OnKeyDown = (fun ev -> rootKeyDown(state, ev)),
-      OnBlur = Callback<FocusEvent>(fun (_: FocusEvent) -> resetTypeAhead state),
+      OnBlur = (fun (_: FocusEvent) -> resetTypeAhead state),
       Accessibility =
         Accessibility(
           Role = AccessibilityRole.List,
@@ -895,25 +895,14 @@ module MetroListView =
 
     let callback = onEvent
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<MetroListEvent> voption = ValueNone
-
     let cell = {
       new MetroListViewCell() with
         override this.View = buildView(state, this.Props)
 
-        override _.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback<MetroListEvent>(callback))
-
         override this.Build() : Blob = buildView(state, this.Props)
     }
 
-    state.Raise <-
-      (fun event ->
-        match hostCallback with
-        | ValueSome host -> host.Invoke(event)
-        | ValueNone -> cell.Raise(callback, event))
+    state.Raise <- (fun event -> cell.Raise(callback, event))
 
     cell
 

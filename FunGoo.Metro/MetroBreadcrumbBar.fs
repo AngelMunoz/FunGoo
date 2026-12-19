@@ -26,7 +26,8 @@ type MetroBreadcrumbCell() =
 
   abstract View: Blob
 
-  member this.Raise(callback: string -> unit, value: string) = callback value
+  member this.Raise(callback: string -> unit, value: string) =
+    this.Dispatch(callback, value)
 
   member this.RebuildCell() = this.Rebuild()
 
@@ -80,17 +81,11 @@ module MetroBreadcrumbBar =
 
     let onSelectAction = onSelect
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<string> voption = ValueNone
-
     let rebuildCell() : unit =
       self |> ValueOption.iter(fun cell -> cell.RebuildCell())
 
     let raiseSelect(id: string) : unit =
-      match hostCallback with
-      | ValueSome callback -> callback.Invoke(id)
-      | ValueNone ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onSelectAction, id))
+      self |> ValueOption.iter(fun cell -> cell.Raise(onSelectAction, id))
 
     let clampInt(value: int, low: int, high: int) : int =
       max low (min high value)
@@ -359,11 +354,12 @@ module MetroBreadcrumbBar =
           HoverStyle = Style(BackgroundColor = p.Hover),
           ActiveStyle = Style(BackgroundColor = p.Active),
           FocusStyle = focusStyle,
-          TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+          TransitionDuration =
+            MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
           TransitionEasing = Easing.EaseOut,
-          OnClick = Callback(fun () -> raiseSelect id),
+          OnClick = (fun () -> raiseSelect id),
           OnFocus =
-            Callback<FocusEvent>(fun (_: FocusEvent) ->
+            (fun (_: FocusEvent) ->
               if active <> ValueSome id then
                 active <- ValueSome id
                 rebuildCell()),
@@ -410,14 +406,15 @@ module MetroBreadcrumbBar =
           HoverStyle = Style(BackgroundColor = p.Hover),
           ActiveStyle = Style(BackgroundColor = p.Active),
           FocusStyle = focusStyle,
-          TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+          TransitionDuration =
+            MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
           TransitionEasing = Easing.EaseOut,
           OnClick =
-            Callback(fun () ->
+            (fun () ->
               menuOpen <- true
               rebuildCell()),
           OnFocus =
-            Callback<FocusEvent>(fun (_: FocusEvent) ->
+            (fun (_: FocusEvent) ->
               if active <> ValueSome overflowId then
                 active <- ValueSome overflowId
                 rebuildCell()),
@@ -538,11 +535,12 @@ module MetroBreadcrumbBar =
               HoverStyle = Style(BackgroundColor = p.Hover),
               ActiveStyle = Style(BackgroundColor = p.Active),
               FocusStyle = focusStyle,
-              TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+              TransitionDuration =
+                MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
               TransitionEasing = Easing.EaseOut,
-              OnClick = Callback(fun () -> pickMenu id),
+              OnClick = (fun () -> pickMenu id),
               OnKeyDown =
-                (fun keyEvent ->
+                (fun (keyEvent: KeyEvent) ->
                   if keyEvent.Key = Key.Escape then
                     menuOpen <- false
                     rebuildCell()
@@ -601,7 +599,7 @@ module MetroBreadcrumbBar =
             ZIndex = 20,
             FocusScope = FocusScopeOptions(Modal = false, RestoreFocus = true),
             OnDismiss =
-              Callback<PopupDismissReason>(fun _ ->
+              (fun _ ->
                 menuOpen <- false
                 rebuildCell())
           )
@@ -622,10 +620,6 @@ module MetroBreadcrumbBar =
       new MetroBreadcrumbCell() with
         override _.View = lastView
 
-        override _.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback<string>(onSelectAction))
-
         override this.Build() : Blob =
           self <- ValueSome this
 
@@ -639,8 +633,6 @@ module MetroBreadcrumbBar =
           lastView <- built
           built
     }
-
-
 
 [<Sealed; AbstractClass>]
 type MetroBreadcrumbBar =

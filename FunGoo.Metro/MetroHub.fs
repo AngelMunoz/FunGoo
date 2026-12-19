@@ -268,7 +268,6 @@ module MetroHub =
       fun (metrics: ElementMetrics) ->
         updateParallax(state, metrics.ScrollOffset.X)
 
-
     let context: HubContext = {
       State = state
       RenderSection = renderSection
@@ -294,8 +293,6 @@ module MetroHub =
     // The cell exists now: Goo ties the animation to it.
     state.HeaderTranslate <- cell.AnimatePoint(HubInternals.zeroPoint)
     cell
-
-
 
 [<Sealed; AbstractClass>]
 type MetroHub =

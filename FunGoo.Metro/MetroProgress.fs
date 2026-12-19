@@ -175,22 +175,22 @@ module ProgressInternals =
     new Simulation() with
       override _.IsInfinite = true
 
-      override _.Position(elapsed: float) : float =
+      override _.Position(elapsed: TimeSpan) : float =
         let struct (trackWidth, dotSize) = getGeometry()
         let u = wrapPhase(periodic.Position elapsed, offset)
         barDotX(u, trackWidth, dotSize)
 
-      override _.Velocity(_elapsed: float) : float = 0.0
+      override _.Velocity(_elapsed: TimeSpan) : float = 0.0
 
-      override _.Done(_elapsed: float) : bool = false
+      override _.Done(_elapsed: TimeSpan) : bool = false
   }
 
   let constantInfinite(value: float) : Simulation = {
     new Simulation() with
       override _.IsInfinite = true
-      override _.Position(_elapsed: float) : float = value
-      override _.Velocity(_elapsed: float) : float = 0.0
-      override _.Done(_elapsed: float) : bool = false
+      override _.Position(_elapsed: TimeSpan) : float = value
+      override _.Velocity(_elapsed: TimeSpan) : float = 0.0
+      override _.Done(_elapsed: TimeSpan) : bool = false
   }
 
   let barDotOpacitySimulation
@@ -199,13 +199,13 @@ module ProgressInternals =
     new Simulation() with
       override _.IsInfinite = true
 
-      override _.Position(elapsed: float) : float =
+      override _.Position(elapsed: TimeSpan) : float =
         let u = wrapPhase(periodic.Position elapsed, offset)
         barDotOpacity u
 
-      override _.Velocity(_elapsed: float) : float = 0.0
+      override _.Velocity(_elapsed: TimeSpan) : float = 0.0
 
-      override _.Done(_elapsed: float) : bool = false
+      override _.Done(_elapsed: TimeSpan) : bool = false
   }
 
   // The arguments of the simulation of one axis of a ring dot.
@@ -220,7 +220,7 @@ module ProgressInternals =
     new Simulation() with
       override _.IsInfinite = true
 
-      override _.Position(elapsed: float) : float =
+      override _.Position(elapsed: TimeSpan) : float =
         let struct (boxSize, radius, dotSize) = args.Geometry()
         let center = (boxSize - dotSize) * 0.5
         let u = wrapPhase(args.Periodic.Position elapsed, args.Offset)
@@ -235,9 +235,9 @@ module ProgressInternals =
           else
             center + radius * Math.Sin(angle)
 
-      override _.Velocity(_elapsed: float) : float = 0.0
+      override _.Velocity(_elapsed: TimeSpan) : float = 0.0
 
-      override _.Done(_elapsed: float) : bool = false
+      override _.Done(_elapsed: TimeSpan) : bool = false
   }
 
   let ringDotOpacitySimulation
@@ -246,13 +246,13 @@ module ProgressInternals =
     new Simulation() with
       override _.IsInfinite = true
 
-      override _.Position(elapsed: float) : float =
+      override _.Position(elapsed: TimeSpan) : float =
         let u = wrapPhase(periodic.Position elapsed, offset)
         ringDotOpacity u
 
-      override _.Velocity(_elapsed: float) : float = 0.0
+      override _.Velocity(_elapsed: TimeSpan) : float = 0.0
 
-      override _.Done(_elapsed: float) : bool = false
+      override _.Done(_elapsed: TimeSpan) : bool = false
   }
 
   let zeroYFactory = fun _ _ _ -> constantInfinite 0.0
@@ -563,7 +563,8 @@ module MetroProgressBar =
           BackgroundColor = theme.Accent.Base,
           BorderRadius = ProgressInternals.zeroRadius,
           BoxShadows = ProgressInternals.emptyShadows,
-          TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+          TransitionDuration =
+            MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
           TransitionEasing = Easing.EaseOut
         )
 

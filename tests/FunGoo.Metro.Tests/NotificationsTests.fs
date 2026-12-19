@@ -412,7 +412,7 @@ let ``light dismiss and closable work on their own``() =
       let hasEscape = not(isNull panel.OnKeyDown)
 
       Assert.Equal(dismiss, hasEscape)
-      Assert.Equal(dismiss, not portal.OnDismiss.IsEmpty)
+      Assert.Equal(dismiss, not(isNull portal.OnDismiss))
 
       Assert.Equal(
         close,

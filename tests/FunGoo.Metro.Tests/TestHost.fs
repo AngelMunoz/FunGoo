@@ -27,4 +27,4 @@ let createHost(width: int, height: int) : HeadlessWindowHost =
 
 let pumpFrames(host: EmbeddedWindowHost, count: int) : unit =
   for _ = 1 to count do
-    host.RenderFrame(0.016)
+    host.RenderFrame(TimeSpan.FromSeconds 0.016)

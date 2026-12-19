@@ -61,14 +61,14 @@ let ``Tilt and dialog transition simulations run for their full Metro durations`
     (spec: Func<float, float, float, Simulation>, expectedMs: float)
     =
     let sim = spec.Invoke(0.0, 1.0, 0.0)
-    let halfSec = (expectedMs * 0.5) / 1000.0
-    let fullSec = expectedMs / 1000.0
-    Assert.False(sim.Done(0.0))
-    Assert.False(sim.Done(halfSec))
-    let mid = sim.Position(halfSec)
+    let half = TimeSpan.FromMilliseconds(expectedMs * 0.5)
+    let full = TimeSpan.FromMilliseconds expectedMs
+    Assert.False(sim.Done TimeSpan.Zero)
+    Assert.False(sim.Done half)
+    let mid = sim.Position half
     Assert.True(mid > 0.0 && mid < 1.0, $"Expected mid in (0, 1), got {mid}.")
-    Assert.True(sim.Done(fullSec))
-    Assert.Equal(1.0, sim.Position(fullSec), 6)
+    Assert.True(sim.Done full)
+    Assert.Equal(1.0, sim.Position full, 6)
 
   assertDuration(MetroTilt.pressSpec, 100.0)
   assertDuration(MetroTilt.releaseSpec, 167.0)
@@ -260,7 +260,9 @@ let ``MetroSettingsFlyoutCell shows and hides and delivers dismiss to host``() =
   Assert.False(flyout.IsVisible)
 
 [<Fact>]
-let ``MetroContentDialogCell opens in 2D mode and delivers actions to host``() =
+let ``MetroContentDialogCell opens with the embedded perspective shader and delivers actions to host``
+  ()
+  =
   use host = createHost(900, 600)
   let mutable isOpen = false
   let mutable hostBuilds = 0
@@ -299,16 +301,16 @@ let ``MetroContentDialogCell opens in 2D mode and delivers actions to host``() =
   window.Attach(host) |> ignore
   pumpFrames(host, 2)
 
-  Assert.Equal(MetroTiltMode.Fallback2D, dialog.Mode)
+  Assert.Equal(MetroTiltMode.Perspective3D, dialog.Mode)
   Assert.False(dialog.IsVisible)
 
-  // Open the dialog: the 2D mode attaches no shader.
+  // Open the dialog: the embedded shader attaches while the swivel runs.
   isOpen <- true
   root.RebuildCell()
   pumpFrames(host, 2)
 
   Assert.True(dialog.IsVisible)
-  Assert.False(dialog.IsShaderAttached)
+  Assert.True(dialog.IsShaderAttached)
 
   // Activating the primary action rebuilds the host without Rebuild() in
   // the handler.
@@ -416,8 +418,8 @@ let ``MetroTilt keeps the child click per tile and removes handlers for a disabl
   Assert.Equal(2, tapCount)
 
   // Wrapping a disabled MetroButton removes the pointer handlers.
-  Assert.True(disabledWrap.OnPointerDown.IsEmpty)
-  Assert.True(disabledWrap.OnPointerUp.IsEmpty)
+  Assert.Null(disabledWrap.OnPointerDown)
+  Assert.Null(disabledWrap.OnPointerUp)
 
 [<Fact>]
 let ``ReducedMotion tooltip still waits for DelayMs before showing``() =
@@ -473,7 +475,7 @@ let ``ReducedMotion tooltip still waits for DelayMs before showing``() =
   Assert.True(tip.IsVisible)
 
 [<Fact>]
-let ``MetroContentDialog 2D reopen mid-close stays visible``() =
+let ``MetroContentDialog reopen mid-close stays visible``() =
   use host = createHost(900, 600)
   let mutable isOpen = false
 
@@ -503,17 +505,22 @@ let ``MetroContentDialog 2D reopen mid-close stays visible``() =
   isOpen <- true
   root.RebuildCell()
   pumpFrames(host, 25)
+
+  // The headless host has no presentation target, so its animation clock does not advance.
+  // The embedded 3D shader therefore remains attached in this harness.
   Assert.True(dlg.IsVisible)
-  Assert.Equal(MetroTiltMode.Fallback2D, dlg.Mode)
-  Assert.False(dlg.IsShaderAttached)
+  Assert.Equal(MetroTiltMode.Perspective3D, dlg.Mode)
+  Assert.True(dlg.IsShaderAttached)
 
   // Start closing, then reopen mid-close while the dialog is still visible.
   isOpen <- false
   root.RebuildCell()
   pumpFrames(host, 10)
   Assert.True(dlg.IsVisible)
+  Assert.True(dlg.IsShaderAttached)
 
   isOpen <- true
   root.RebuildCell()
   pumpFrames(host, 1)
   Assert.True(dlg.IsVisible)
+  Assert.True(dlg.IsShaderAttached)

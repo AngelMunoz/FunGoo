@@ -189,7 +189,11 @@ let ``MetroButton variants share semantics and fire clicks and key bindings``
   // Each variant is a button with the Metro motion duration.
   for btn in [| stdBtn; accBtn; linkBtn; subBtn; disBtn; pressedBtn |] do
     Assert.Equal(AccessibilityRole.Button, btn.Accessibility.Role)
-    Assert.Equal(Nullable MetroTiming.fastMs, btn.TransitionMs)
+
+    Assert.Equal(
+      Nullable(TimeSpan.FromMilliseconds MetroTiming.fastMs),
+      btn.TransitionDuration
+    )
 
   // OnClick and keyboard bindings fire when enabled.
   Assert.NotNull(stdBtn.OnClick)
@@ -203,7 +207,7 @@ let ``MetroButton variants share semantics and fire clicks and key bindings``
   // Disabled blocks clicks and focus and sets AccessibilityName.
   Assert.True(disBtn.Disabled)
   Assert.False(disBtn.Focusable)
-  Assert.True(disBtn.OnClick.IsEmpty)
+  Assert.Null(disBtn.OnClick)
   Assert.Null(disBtn.OnKeyDown)
   Assert.Equal("Disabled action", disBtn.Accessibility.Name)
   Assert.Equal(AccessibilityChecked.True, disBtn.Accessibility.Checked)
@@ -228,8 +232,8 @@ let ``MetroButton variants share semantics and fire clicks and key bindings``
 
   let hcStd = childAt(hcRoot, 0) :?> Button
   let hcAcc = childAt(hcRoot, 1) :?> Button
-  Assert.Equal(Nullable 0.0, hcStd.TransitionMs)
-  Assert.Equal(Nullable 0.0, hcAcc.TransitionMs)
+  Assert.Equal(Nullable TimeSpan.Zero, hcStd.TransitionDuration)
+  Assert.Equal(Nullable TimeSpan.Zero, hcAcc.TransitionDuration)
 
 [<Fact>]
 let ``Metro inputs expose semantics and raise callbacks``() =

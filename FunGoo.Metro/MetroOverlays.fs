@@ -57,7 +57,7 @@ type MetroSettingsFlyoutCell() =
 
   // Gives a dismiss request of the host to the host cell. The owner rule
   // then rebuilds the host cell.
-  member this.Raise(callback: unit -> unit) = callback()
+  member this.Raise(callback: unit -> unit) = this.Dispatch(callback)
 
   member this.AnimateFloat(initial: float) : Anim<float> =
     this.Animate(initial, (ignore), OverlayConverters.floatConverter)
@@ -113,7 +113,7 @@ type MetroContentDialogCell() =
       callback: MetroContentDialogAction -> unit,
       action: MetroContentDialogAction
     ) =
-    callback(action)
+    this.Dispatch(callback, action)
 
   member this.AnimateFloat(initial: float) : Anim<float> =
     this.Animate(initial, (ignore), OverlayConverters.floatConverter)
@@ -195,12 +195,13 @@ module OverlayInternals =
         HoverStyle = Style(BackgroundColor = MetroTheme.accentTextHover theme),
         ActiveStyle = Style(BackgroundColor = a.Dark),
         FocusStyle = focusOutline a.OnAccent,
-        TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+        TransitionDuration =
+          MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
         TransitionEasing = Easing.EaseOut,
         Cursor = Cursor.Pointer,
         Focusable = true,
         TabStop = true,
-        OnClick = Callback(dismissAction),
+        OnClick = (dismissAction),
         Accessibility =
           Accessibility(Role = AccessibilityRole.Button, Name = "Back")
       )
@@ -366,7 +367,9 @@ module MetroAppBar =
     let focusStyle = OverlayInternals.focusOutline p.Foreground
     let hoverStyle = Style(BackgroundColor = p.Hover)
     let activeStyle = Style(BackgroundColor = p.Active)
-    let transitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs)
+
+    let transitionDuration =
+      MetroTheme.effectiveDuration(theme, MetroTiming.fastMs)
 
     let topBorderWidth =
       if theme.HighContrast then
@@ -445,7 +448,7 @@ module MetroAppBar =
           ActiveStyle = activeStyle,
           DisabledStyle = disabledStyle,
           FocusStyle = focusStyle,
-          TransitionMs = transitionMs,
+          TransitionDuration = transitionDuration,
           TransitionEasing = Easing.EaseOut,
           Cursor = (if cmd.Disabled then Cursor.Default else Cursor.Pointer),
           Focusable = not cmd.Disabled,
@@ -458,7 +461,7 @@ module MetroAppBar =
 
       if not cmd.Disabled then
         let action = fun () -> onCommand cmdId
-        cmdBtn.OnClick <- Callback(action)
+        cmdBtn.OnClick <- (action)
         cmdBtn.OnKeyDown <- OverlayInternals.keyActivateHandler action
 
       primaryStrip.Add(cmdBtn)
@@ -496,12 +499,12 @@ module MetroAppBar =
           HoverStyle = hoverStyle,
           ActiveStyle = activeStyle,
           FocusStyle = focusStyle,
-          TransitionMs = transitionMs,
+          TransitionDuration = transitionDuration,
           TransitionEasing = Easing.EaseOut,
           Cursor = Cursor.Pointer,
           Focusable = true,
           TabStop = true,
-          OnClick = Callback(toggleAction),
+          OnClick = (toggleAction),
           Accessibility =
             Accessibility(
               Role = AccessibilityRole.Button,
@@ -582,7 +585,7 @@ module MetroAppBar =
             ActiveStyle = activeStyle,
             DisabledStyle = disabledStyle,
             FocusStyle = focusStyle,
-            TransitionMs = transitionMs,
+            TransitionDuration = transitionDuration,
             TransitionEasing = Easing.EaseOut,
             Cursor = (if cmd.Disabled then Cursor.Default else Cursor.Pointer),
             Focusable = not cmd.Disabled,
@@ -605,7 +608,7 @@ module MetroAppBar =
 
         if not cmd.Disabled then
           let action = fun () -> onCommand cmdId
-          secBtn.OnClick <- Callback(action)
+          secBtn.OnClick <- (action)
           secBtn.OnKeyDown <- OverlayInternals.keyActivateHandler action
 
         secondaryList.Add(secBtn)
@@ -671,7 +674,7 @@ module MetroSettingsFlyout =
           FocusScope = FocusScopeOptions(Modal = true, RestoreFocus = true),
           Scrim = Nullable scrim,
           ZIndex = 50,
-          OnDismiss = Callback<PopupDismissReason>((fun _ -> onDismiss())),
+          OnDismiss = ((fun _ -> onDismiss())),
           Width = Length.Percent 100.0,
           Height = Length.Percent 100.0,
           FlexDirection = FlexDirection.Row,
@@ -697,8 +700,8 @@ module MetroSettingsFlyout =
   type FlyoutContext = {
     State: FlyoutState
     Dismiss: unit -> unit
-    DismissPortal: Callback<PopupDismissReason>
-    DismissPointer: Callback<PointerEvent>
+    DismissPortal: PopupDismissReason -> unit
+    DismissPointer: PointerEvent -> unit
     RenderContent: unit -> Blob
   }
 
@@ -862,22 +865,15 @@ module MetroSettingsFlyout =
     let mutable self: MetroSettingsFlyoutCell voption = ValueNone
     let onDismissAction = onDismiss
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback voption = ValueNone
-
     let requestDismiss() =
       if not state.Closing then
-        match hostCallback with
-        | ValueSome callback -> callback.Invoke()
-        | ValueNone ->
-          self |> ValueOption.iter(fun cell -> cell.Raise(onDismissAction))
+        self |> ValueOption.iter(fun cell -> cell.Raise(onDismissAction))
 
     let dismiss = requestDismiss
 
-    let dismissPortal =
-      Callback<PopupDismissReason>((fun _ -> requestDismiss()))
+    let dismissPortal = ((fun _ -> requestDismiss()))
 
-    let dismissPointer = Callback<PointerEvent>((fun _ -> requestDismiss()))
+    let dismissPointer = ((fun _ -> requestDismiss()))
 
     let ctx: FlyoutContext = {
       State = state
@@ -891,13 +887,9 @@ module MetroSettingsFlyout =
       new MetroSettingsFlyoutCell() with
         override _.IsVisible = state.Visible
 
-
         override _.View = view(ctx, Metro.read())
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback(onDismissAction))
-
           let input = this.Props
 
           inputChanged(state, input, OverlayInternals.reducedMotionOf this.Host)
@@ -1032,14 +1024,13 @@ module MetroContentDialog =
         )
 
       if props.Dismissible then
-        portal.OnDismiss <-
-          Callback<PopupDismissReason>((fun _ -> handlers.OnDismiss()))
+        portal.OnDismiss <- ((fun _ -> handlers.OnDismiss()))
 
       portal.Add(band)
       portal
 
   type DialogState = {
-    Effect: ShaderEffect voption
+    Effect: Shader voption
     mutable Input: MetroContentDialogProps
     mutable Theme: MetroTheme
     mutable LastOpen: bool voption
@@ -1060,12 +1051,12 @@ module MetroContentDialog =
     State: DialogState
     OnPrimary: unit -> unit
     OnSecondary: unit -> unit
-    DismissPortal: Callback<PopupDismissReason>
-    DismissPointer: Callback<PointerEvent>
+    DismissPortal: PopupDismissReason -> unit
+    DismissPointer: PointerEvent -> unit
     RenderContent: unit -> Blob
   }
 
-  let initialState(effect: ShaderEffect voption) : DialogState = {
+  let initialState(effect: Shader voption) : DialogState = {
     Effect = effect
     Input = defaults("", false)
     Theme = Unchecked.defaultof<MetroTheme>
@@ -1255,7 +1246,7 @@ module MetroContentDialog =
         )
 
       if state.ShaderAttached then
-        state.Effect |> ValueOption.iter(fun eff -> band.ShaderEffect <- eff)
+        state.Effect |> ValueOption.iter(fun eff -> band.Shader <- eff)
 
       let portal =
         Portal(
@@ -1297,7 +1288,7 @@ module MetroContentDialog =
 
   let createCellWithEffect
     (
-      effect: ShaderEffect voption,
+      effect: Shader voption,
       onAction: MetroContentDialogAction -> unit,
       renderContent: unit -> Blob
     ) : MetroContentDialogCell =
@@ -1305,37 +1296,23 @@ module MetroContentDialog =
     let mutable self: MetroContentDialogCell voption = ValueNone
     let onActionDelegate = onAction
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<MetroContentDialogAction> voption =
-      ValueNone
-
     let raiseAction(action: MetroContentDialogAction) =
       if not state.Closing then
-        match hostCallback with
-        | ValueSome callback -> callback.Invoke(action)
-        | ValueNone ->
-          self
-          |> ValueOption.iter(fun cell -> cell.Raise(onActionDelegate, action))
+        self
+        |> ValueOption.iter(fun cell -> cell.Raise(onActionDelegate, action))
 
     let ctx: DialogContext = {
       State = state
       OnPrimary = fun () -> raiseAction MetroContentDialogAction.Primary
       OnSecondary = fun () -> raiseAction MetroContentDialogAction.Secondary
-      DismissPortal =
-        Callback<PopupDismissReason>(
-          (fun _ -> raiseAction MetroContentDialogAction.Dismiss)
-        )
-      DismissPointer =
-        Callback<PointerEvent>(
-          (fun _ -> raiseAction MetroContentDialogAction.Dismiss)
-        )
+      DismissPortal = ((fun _ -> raiseAction MetroContentDialogAction.Dismiss))
+      DismissPointer = ((fun _ -> raiseAction MetroContentDialogAction.Dismiss))
       RenderContent = renderContent
     }
 
     let cell = {
       new MetroContentDialogCell() with
         override _.IsVisible = state.Visible
-
 
         override _.Mode =
           if state.Effect.IsSome then
@@ -1348,10 +1325,6 @@ module MetroContentDialog =
         override _.Handle(action) = raiseAction action
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <-
-              ValueSome(Callback<MetroContentDialogAction>(onActionDelegate))
-
           let input = this.Props
 
           inputChanged(state, input, OverlayInternals.reducedMotionOf this.Host)

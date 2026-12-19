@@ -24,7 +24,7 @@ type MvuCell<'init, 'model, 'msg>
       (fun dispatch msg -> post(fun () -> dispatch msg) |> ignore)
       initArg
 
-  // Rebuild is protected in Goo 0.33.0 and the setState lambda escapes
+  // Rebuild is protected in Goo 0.34.0 and the setState lambda escapes
   // into the Elmish loop, so the call goes through this private member.
   member private _.RebuildCell() = this.Rebuild()
 
@@ -37,8 +37,8 @@ type MvuCell<'init, 'model, 'msg>
   override _.Build() : Blob =
     let model, dispatch = session |> ValueOption.get
 
-    // A view dispatch runs inside the Callback scope, and Goo rebuilds the
-    // owning cell when that scope ends. Dispatch only posts, so update has
+    // A view dispatch runs inside Goo's owned callback scope, and Goo rebuilds
+    // the owning cell when that scope ends. Dispatch only posts, so update has
     // not run yet and that automatic rebuild would render the stale model,
     // then setState rebuilds again with the fresh one. Skipping here keeps
     // the setState rebuild as the single trigger for every message source

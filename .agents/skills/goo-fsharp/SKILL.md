@@ -1,45 +1,49 @@
 ---
 name: goo-fsharp
-description: Author F# applications on the Goo retained GUI framework through the FunGoo bindings. Covers the Cell/Build/Blob model, the shape of a view file with plain functions and a create function that returns an object expression, abstract cell types for public behavior, who rebuilds after a callback, the self slot and Animate for an object expression, data-only props records with callbacks as parameters, closure state, stores for shared state, env capabilities with a PostUI marshaller, the composition-root skeleton, mount identity and keys, and the F#/Goo interop friction families. Use whenever you write, review, or debug F# code that opens Goo or FunGoo, makes a Cell, overrides Build, mounts a child Cell, chooses between an object expression and a class, or constructs a Window — also when the user says Goo, FunGoo, Cell, Blob, mount, rebuild, Callback, or Goo window.
-compatibility: Requires the .NET 10 SDK and a project referencing Goo. Goo is written in G# and compiled to ordinary .NET IL; F# consumes it directly. FunGoo supplies thin generated bindings.
+description: Author F# applications on the Goo 0.34.0 retained GUI framework through the FunGoo bindings. Covers the Cell/Build/Blob model, the shape of a view file with plain functions and a create function that returns an object expression, abstract cell types for public behavior, who rebuilds after an owned delegate, the self slot and Animate for an object expression, data-only props records with callbacks as parameters, closure state, State<T>/Cell.Observe for shared state, env capabilities with an Application.Post marshaller, the composition-root skeleton, mount identity and keys, and the F#/Goo interop friction families. Use whenever you write, review, or debug F# code that opens Goo or FunGoo, makes a Cell or View, overrides Build, mounts a child Cell, chooses between an object expression and a class, or constructs a Window — also when the user says Goo, FunGoo, Cell, View, Blob, mount, rebuild, State<T>, Dispatch, or Goo window.
+compatibility: Requires the .NET 10 SDK and a project referencing Goo 0.34.0. Goo is written in G# and compiled to ordinary .NET IL; F# consumes it directly. FunGoo supplies thin generated bindings.
 ---
 
 # Goo from F#
 
 Goo is a retained GUI tree with a React-style reconciler, rendered on Vulkan, laid out with
 flexbox. F# code declares trees; Goo diffs, lays out, and renders them. This skill holds the
-programming model and the application architecture. For the control library, read
-`goo-widgets-fsharp` after this one. A complete worked application lives in
-`samples/RaznorGoo` in this repository.
+programming model and the application architecture for Goo 0.34.0. `FunGoo.Widgets` and
+`samples/RaznorGoo` remain outside the solution until Goo.Widgets supports Goo 0.34.0.
+Worked applications live in `samples/MetroGallery` and `samples/MvuSpike`.
 
 ## Mental model
 
-- A component is a `Cell`. Its `Build()` returns a `Blob` tree (`Container`, `Text`, `Button`,
-  `Shape`). `Build` runs only when the Cell is dirty — not every frame.
+- A stateful component is a `Cell`; a stateless one is a `View`. `Build()` returns a `Blob`
+  tree (`Container`, `Text`, `Button`, `Shape`). `Build` runs only when the Cell is dirty —
+  not every frame.
 - Blobs are declarations. Goo diffs them against retained nodes, then discards them. A fresh
   tree per `Build` is the design, so declaring the tree allocates by design. Extra passes,
   closure churn, and per-row formatting are not part of that budget.
 - The reconciler reuses a retained node when the kind and the key match. Unkeyed children
   match by sibling index. Never mix keyed and unkeyed siblings under one parent.
-- The owner rule: after a callback runs, Goo rebuilds the cell that owns the callback. That
-  is your cell for a callback on a Blob of your `Build`, and for a callback of a
-  Goo.Widgets value widget that your `Build` builds. It is the other cell for a callback on
-  a Blob that the other cell created. See "Who rebuilds after a callback".
+- The owner rule: after an owned UI delegate runs, Goo rebuilds the cell that owns it. The
+  owner is the cell whose `Build` created the Blob that carries the delegate. `Cell.Dispatch`
+  and `DispatchAsync` give an upward callback to the mounting owner. See "Who rebuilds after
+  an owned delegate".
 - `Rebuild()` marks one cell dirty. It throws when called during `Build`. A second call does
   nothing while the cell is dirty.
-- One process-wide UI thread, no synchronization context. Background code returns through
-  `Window.Post`, or through `Cell.Post` inside a cell.
+- One process-wide UI thread. Tracked async delegates resume on the window's
+  `SynchronizationContext`. Background code returns through `Application.Post`, or through
+  `Cell.Post` inside a cell.
 - Layout is CSS flexbox as style properties: `FlexDirection`, `Gap`, `FlexGrow`, `Padding`,
   `Overflow`. There are no constraint objects. `Style` is a declaration sink whose mutable
-  properties freeze after `Build`. `BasedOn` copies another style's entries; assign it
-  before overrides.
+  properties freeze after `Build`. Set a base style with `Element.Style`; `Style.BasedOn` and
+  `Theme.BasedOn` derive styles and are order-independent. Transition durations use
+  `TimeSpan`: `TransitionDuration` and `TransitionDelay`.
 
 ## The shape of a view file
 
-A cell is not a class. It is a module of plain functions and one `create` function that
-returns an object expression. The parameters of `create` are the inputs of the cell, and its
-closure holds the state, mutable included. A test calls each plain function with no cell and
-no window.
+A stateful cell is not a class. It is a module of plain functions and one `create` function
+that returns an object expression. The parameters of `create` are the inputs of the cell,
+and its closure holds the state, mutable included. A test calls each plain function with no
+cell and no window. A stateless component subclasses Goo's `View` and overrides `Build()`; it
+has no retained fields. This section describes a stateful `Cell`.
 
 A file has four parts, in this order:
 
@@ -94,7 +98,7 @@ let page (state: SearchState, onEvent: SearchEvent -> unit) : Blob =
                 Text(Content = state.Query) :> Blob
 
                 // A Blob of this cell. The owner rule rebuilds the cell after the click.
-                Button(OnClick = Callback(fun () -> onEvent Cleared))
+                Button(OnClick = (fun () -> onEvent Cleared))
                     .Children(Text(Content = "Clear")) :> Blob
 
                 yield! rows
@@ -162,53 +166,50 @@ Rules:
   `Rebuild()` or `Animate(...)`. An object expression cannot declare a member of its own
   (FS0767), thus those forwarding members need the named type.
 
-## Who rebuilds after a callback
+## Who rebuilds after an owned delegate
 
-The owner rule rebuilds one cell after a callback: the cell that owns the callback when it
-runs. Goo records the owner when a cell creates the Blob that holds the callback, not when
-the callback is written. A Goo.Widgets value widget follows the first row below: you build
-it inside your `Build`, so its `Callback` properties belong to your cell.
+Goo rebuilds one cell after an owned UI delegate runs: the cell that owns the delegate.
+Goo records ownership when a cell builds the Blob that carries the delegate, not when the
+function is written. A plain F# function is the delegate. Owned UI delegates include
+`OnClick`, `OnClickAsync`, `OnChange`, `OnSubmit`, `OnPointer*`, `OnWheel`, `OnFocus`,
+`OnKeyDown`/`OnKeyUp`, gestures, and `DropTarget`; `Cell.After`, `Cell.Every`, and
+`Cell.Post` also rebuild the cell. A `View` has no instance state to mutate.
 
-| The callback is ... | Goo rebuilds | Your cell calls `Rebuild()` |
+| The delegate is ... | Goo rebuilds | Your cell calls `Rebuild()` |
 | --- | --- | --- |
 | on a Blob that your `Build` creates (`Button`, `Container`) | your cell | no |
-| on a Goo.Widgets value widget that your `Build` builds (`OnChange`, `OnSelect`, `OnClick` as `Callback` properties) | your cell | no |
-| on a Blob that a different cell creates: a render function that you pass to a library cell and that the cell calls inside its `Build`; a Blob of a typed cell of yours | that cell | yes |
-| a timer of your cell (`Cell.After`, `Cell.Every`) | your cell | no |
-| absent: the composition root or a service handler wrote state | no cell | yes, for each cell that reads the changed state |
+| on a Blob that a different cell creates: a render function that you pass to a library cell and that the cell calls inside its `Build`; a Blob of a typed cell of yours | that cell | yes, unless it invokes your callback through `Dispatch` |
+| a timer of your cell (`Cell.After`, `Cell.Every`) or `Cell.Post` | your cell | no |
+| an upward `Props` callback invoked by a `Cell<'TProps>` child through `this.Dispatch` or `this.DispatchAsync` | the mounting owner, usually the parent | no |
+| absent: the composition root or a service handler wrote state | no cell | yes, unless `State<'T>` or an observed model rebuilds the readers |
 
 A state change with no rebuild is a stale screen. When the row is not clear, call `Rebuild()`
 on your cell: the call does nothing when the owner rule already marked the cell dirty. The
-third row causes most defects, because the callback is written in the host and owned by the
-other cell. Two rules remove the cause.
+second row causes most defects, because the delegate is written in the host and owned by
+the cell that builds the Blob. Two rules remove the cause.
 
-A typed cell of yours that receives a host handler wraps it once in a host-owned
-`Callback` at its first `PropsChanged`, and invokes that callback when the event
-fires. Then the host needs no `Rebuild()`, because a `Callback` rebuilds the cell
-that owned the context when it was constructed. During `PropsChanged`, Goo sets
-`ContextEnvironment.CallbackCell` to the host cell; wrapping in `create` records a
-`null` owner, and wrapping in the child's `Build()` captures the child cell instead
-of the host. Because `Callback<'T>.Invoke` is public, the cell needs no abstract type
-or forwarding member to invoke it:
+A typed cell of yours that receives a host handler invokes it through `this.Dispatch` for
+`Action` and `Action<'T>` callbacks, or `this.DispatchAsync` for `Func<Task>` and
+`Func<'T, Task>` callbacks. `Dispatch` runs the callback under the mounting owner's callback
+scope, so plain host fields auto-rebuild and async faults reach the host's `OnError`. It is
+`protected`: a cell that accepts a host function exposes a member that calls it, as Metro
+control cells do:
 
 ```fsharp
-let create (onSelect: string -> unit) : Cell<PivotInput> =
-    let onSelectAction = Action<string>(onSelect)
-    let mutable hostCallback = Callback<string>.Empty
+type PivotCell() =
+    inherit Cell<PivotInput>()
 
-    { new Cell<PivotInput>() with
-        override _.PropsChanged(_previous: PivotInput) =
-          if hostCallback.IsEmpty then
-            hostCallback <- Callback<string>(onSelectAction)
-
-        override this.Build() : Blob =
-          let props = this.Props
-          tabButton(props, fun () -> hostCallback.Invoke(props.Id)) }
+    // `callback` is an F# function; Dispatch accepts Action/Action<'T>.
+    member this.Raise(callback: string -> unit, value: string) =
+        this.Dispatch(callback, value)
 ```
 
-A callback that you write in a render function keeps the other cell as owner for the life of
-that cell. When it changes the state of your cell, rebuild your cell through the self slot
-(next section).
+`Dispatch` also accepts a `Props` callback field in the typed-props pattern:
+`this.Dispatch(this.Props.OnSelect, value)`. A direct call to the host function skips the
+mounting owner's rebuild scope. By default, a
+delegate that you write in a render function is owned by the cell that builds its Blob for
+the life of that cell. When it changes the state of your cell, rebuild your cell through the
+self slot (next section) or give the owning cell a `Dispatch` member.
 
 ## The cell inside its own callbacks
 
@@ -216,7 +217,7 @@ that cell. When it changes the state of your cell, rebuild your cell through the
 outside `Build`; each has a form that keeps the object expression.
 
 **A plain function needs the cell.** Give the function the cell as a parameter. Because
-`Cell.Rebuild()` is `protected` in Goo 0.33, the abstract cell type exposes a forwarding
+`Cell.Rebuild()` is `protected` in Goo 0.34, the abstract cell type exposes a forwarding
 member (`member this.RebuildCell() = this.Rebuild()`). The function stays plain, and the
 object expression stays non-recursive:
 
@@ -296,7 +297,7 @@ own, as in `FunGoo.Metro/MetroOverlays.fs`.
 
 ## Data in records, behavior in parameters
 
-The central rule. Props, input, and store records carry data only — never functions.
+The central rule. Props, input, and shared-state records carry data only — never functions.
 A function field poisons record equality: two closures are never equal, so a typed-input
 Cell with a callback field rebuilds on every parent build.
 
@@ -305,7 +306,6 @@ Cell with a callback field rebuilds on every parent build.
 | Inline build helper | `let inline clickable (id, child, [<InlineIfLambda>] onClick)`      | Erases into the caller. No closure, no delegate.                             |
 | View function       | `let commitCard (p: CardProps, onEvent: CardEvent -> unit) : Blob`  | Tupled, two parameters. The callback value comes from the closure of `create`. |
 | `create` parameter  | `let create (onEvent: CardEvent -> unit) : Cell = ...`              | One value for the life of the cell: stable delegate identity for free.       |
-| Widget struct       | `Slider(Value = v, OnCommit = Callback<float>(onSeek))`             | A 0.24.0 widget value. Keep the handler outside `Build` (see `goo-widgets-fsharp`). |
 
 Events travel as one DU over one callback. One channel beats a delegate zoo: extensible,
 no arity churn, pattern-matched handlers.
@@ -321,7 +321,7 @@ type CardProps = { Commit: Commit; ViewerId: string; Busy: bool }
   partially applies the function (`lines |> List.map (pad 5)`). Three parameters or fewer,
   `env` counted. Past three, move all data parameters into one record that carries the name
   of the operation (`ship` takes `ShipArgs`); `env` stays outside the record, first.
-- Callbacks are F# functions and parameters, not record fields and not `Action` wrappers.
+- Callbacks are F# functions and parameters, not record fields and not explicit delegate wrappers.
   An `inline` helper takes each callback as one `[<InlineIfLambda>]` parameter, so the
   compiler splices the body of the caller into it.
 - Do not fix a data-only record by adding a callback field, even when a style guide defaults
@@ -331,37 +331,50 @@ type CardProps = { Commit: Commit; ViewerId: string; Busy: bool }
 
 ## State ladder
 
-| Tier | State kind                        | Lives in                                  | Refresh                                |
-| ---- | --------------------------------- | ----------------------------------------- | -------------------------------------- |
-| 1    | Ephemeral UI (open, hover, draft) | `let mutable` in the closure of `create`  | Owner rule. Write nothing.             |
-| 2    | Page state, one owner             | A state record in the closure of `create` | Owner rule.                            |
-| 3    | Shared domain state               | Store at the composition root             | Write the slice, rebuild reader cells. |
-| 4    | Configuration                     | Validated settings capability in `env`    | Read-only.                             |
+| Tier | State kind                        | Lives in                                        | Refresh                                   |
+| ---- | --------------------------------- | ----------------------------------------------- | ----------------------------------------- |
+| 1    | Ephemeral UI (open, hover, draft) | `let mutable` in the closure of `create`        | Owner rule. Write nothing.                |
+| 2    | Page state, one owner             | A state record in the closure of `create`       | Owner rule.                               |
+| 3    | Shared domain state               | `State<'T>` or an observed model at the root    | Reads subscribe; writes rebuild readers.  |
+| 4    | Configuration                     | Validated settings capability in `env`          | Read-only.                                |
 
 - Local mutable state is fine: a cell holds state by design, and an object expression holds
   it in the closure. State never lives in the Blob tree, which is discarded after each diff.
-- A handler may write any store slice. It must rebuild every _other_ cell that reads the
-  changed slice. The owner rule covers its own cell when the callback belongs to it (see
-  "Who rebuilds after a callback").
+- Use `State<'T>`, `Cell.Observe`, or `Cell.ObserveCollection` for state shared across cells.
+  A read during `Build` subscribes that `Cell`, `View`, or `Cell.Scope`; a change rebuilds
+  only the readers. `State<'T>.Post` and observed model notifications marshal to the UI
+  thread. Writes to state during `Build` throw.
+- A plain store record has no subscription. The writer must rebuild every _other_ cell that
+  reads the changed slice. The owner rule covers the handler's own cell (see "Who rebuilds
+  after an owned delegate").
 - Cross-cell refresh flows through callback parameters injected at the composition root:
   `let bottomBar = BottomBar.create (env, player, fun () -> playlist.RebuildCell())`.
-  `Rebuild()` is protected in Goo 0.33, so outside code calls a forwarding member of the
-  abstract cell type, as `PlaylistCell.RebuildCell` in `samples/RaznorGoo` does. Cells
-  never hold sibling references. Rebuild the smallest subtree: one mounted Cell per refresh
-  region.
+  `Rebuild()` is protected in Goo 0.34, so outside code calls a forwarding member of the
+  abstract cell type. Cells never hold sibling references. Rebuild the smallest subtree:
+  one mounted Cell per refresh region.
 
-## Stores
+## Shared state
 
-One immutable value per concern, in one mutable field per concern. Data only:
-`type Store = { mutable Playlist: Playlist; mutable Session: Session }`, with
-`type Playlist = { Songs: Song array; Selected: SongId voption }`.
+Use `State<'T>` for a standalone reactive value:
 
-- Write by replacing, never by mutating inside the value:
-  `store.Playlist <- { store.Playlist with Songs = loaded }`. The store knows no Cell, no
-  Window, and no rebuild. Cells read it inside `Build`.
+```fsharp
+let playlist = State<Playlist>({ Songs = [||]; Selected = ValueNone })
+// In Build: let current = playlist.Value    (subscribes this cell)
+// In a handler: playlist.Value <- { playlist.Value with Songs = loaded }
+```
+
+- `State<'T>` has `Value`, `Set`, `Update`, `Notify`, and `Post`. Write on the UI thread;
+  call `Post(fun () -> ...)` from a background thread.
+- Bind an existing model with `Cell.Observe(vm)` (`INotifyPropertyChanged`) and an existing
+  collection with `Cell.ObserveCollection(items)` (`INotifyCollectionChanged`). Read them in
+  `Build`.
+- A plain store record still works: one immutable value per concern, in one mutable field
+  per concern, data only. Write by replacing, never by mutating inside the value. It has no
+  subscription, so the writer rebuilds each reader cell.
 - All background wiring lives in the composition root subscription block, in one order:
-  marshal, write, rebuild: `env.PostUI.Post(fun () -> store.Playlist <- { store.Playlist
-  with Songs = songs }; mediaList.RebuildCell())`.
+  marshal, write, rebuild. With `State<'T>`, the write rebuilds the readers:
+  `env.PostUI.Post(fun () -> playlist.Value <- ...)`. With a plain store, add the target
+  `RebuildCell()` after the write.
 
 ## Services: env capabilities plus PostUI
 
@@ -394,31 +407,26 @@ type IAppEnv =
 ```
 
 One Goo addition. The Window is not a service; the marshaller is. It is an interface and a
-`create` function, like each other service. The composition root attaches the window after
-the window exists, thus the marshaller has one member more than the capability:
+`create` function, like each other service. Goo 0.34 removed the public `Window.Current`:
+read `Host` on a `Cell`, or pass the `Window` explicitly. `Application.Post` queues on the UI
+thread and needs no window slot:
 
 ```fsharp
 type IUiMarshaller =
     inherit IPostUI
-    abstract Attach: w: Window -> unit
 
 module UiMarshaller =
     let create () : IUiMarshaller =
-        let mutable window: Window voption = ValueNone
-
         let post(action: unit -> unit) =
-            window
-            |> ValueOption.iter(fun window ->
-                window.Post(fun () -> action()) |> ignore)
+            Application.Post(fun () -> action()) |> ignore
 
         { new IUiMarshaller with
-            member _.Attach(w: Window) = window <- ValueSome w
             member _.Post(action: unit -> unit) = post action }
 ```
 
-- Every service event and every background task returns through `env.PostUI.Post`. The
-  mutable window slot is the app's single seam, and it lives inside the marshaller and
-  nowhere else. No capability exposes a `Window`, a `Cell`, or a `Blob`.
+- Every service event and every background task returns through `env.PostUI.Post`.
+  `Application.Post` is the app's single UI-thread seam. No capability exposes a `Window`, a
+  `Cell`, or a `Blob`.
 - A factory returns one interface. A tuple of `worker * looseFunction` leaks half the
   service's surface out of its contract: fold the function in as a member.
 - A service that raises events on foreign threads takes the marshaller at creation and
@@ -432,15 +440,16 @@ Every app reads the same, in this order:
 1. `Application.Configure(name, version, identifier)`.
 2. Build the services and the marshaller (`UiMarshaller.create ()`).
 3. Parse settings; stop the app on error. Build `env` (capabilities, including `IPostUI`).
-4. Build the stores.
-5. Create the cells: `create (env, store, callbacks)` — `env` first.
+4. Build the shared state.
+5. Create the cells: `create (env, state, callbacks)` — `env` first.
 6. Build the root view Cell; mount children with stable keys.
-7. Create `Window(Title = ..., Root = root)`; `marshaller.Attach(window)`.
-8. Subscribe to service events: handler → `PostUI.Post` → store write → target `RebuildCell()`.
+7. Create `Window(Title = ..., Root = root)`.
+8. Subscribe to service events: handler → `PostUI.Post` → shared-state write. A `State<'T>`
+   write rebuilds its readers; a plain store write needs the target `RebuildCell()`.
 9. `Application.Run(window)`.
 
-Step 7 resolves the one circularity: `Root` is init-only, so the window is built last and
-attached to the marshaller the cells already hold.
+The window is built last because `Root` is init-only. `Application.Post` needs no window
+slot.
 
 ## Mounting and keys
 
@@ -457,15 +466,19 @@ attached to the marshaller the cells already hold.
 
 F# friction families and their FunGoo answers:
 
-| Friction                                                             | Rule                                                                                                                                                                                 |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Child collections                                                    | Use the `.Children(...)` ParamArray extension (`FunGoo.Children`); it assigns a fresh `Children` array. Never hand-convert an F# list to `IList<Blob>`.                                         |
-| Callbacks and factories                                              | Write the F# function. F# converts a function value to `Action` or `Func` where a delegate is expected, also at a parameter of an F# function. A typed wrapper is necessary in four cases: a lambda passed to an F# function whose parameter has a delegate type, a lambda with a parameter that has no type, a conditional with `null`, and a lambda in a record field of a delegate type. Event properties take a `Callback`: wrap the function once, `Callback(fun () -> ...)`. |
-| `op_Implicit` (int → `Length`, `Length` → `Edges`, string → `Color`) | F# applies no implicit conversions in every position. Use named factories `Length.Px`, `Length.Percent`, `Color.Rgb`, and `Color.Hex`. |
-| Nullable value fields and arguments                                  | Pass by name: `Padding = Nullable 20.`. In fluent form, the generated `FunGoo.Setters` members take struct-optional parameters: call with a value to set the property, or with no argument to clear it.                                                             |
-| `Try*` with `out`                                                    | Returns a tuple: `match handle.TryGetTextPositionAt(p, space) with true, pos -> ...`. FunGoo.Interop wraps these as `voption`.                                                       |
-| Window events                                                        | Explicit accessors: `window.add_FocusChanged handler`, `window.remove_FocusChanged handler`.                                                                                         |
-| Mutable class setters                                                | Fluent `FunGoo.Setters` extensions.                                                                                                                                                  |
+| Friction | Rule |
+| --- | --- |
+| Child collections | Use the `.Children(...)` ParamArray extension (`FunGoo.Children`); it assigns a fresh `Children` array. Never hand-convert an F# list to `IList<Blob>`. |
+| Callbacks and factories | Write the F# function. F# converts it to `Action`, `Action<'T>`, `Func<Task>`, or `Func<'T, bool>` at the typed Goo parameter. Use `Action(...)` or `Func<...>(...)` only when inference cannot convert: an untyped lambda parameter, a conditional with `null`, or a delegate in a record field. Event properties take the function directly. |
+| `op_Implicit` (int → `Length`, `Length` → `Edges`, string → `Color`) | F# applies no implicit conversions in every position. Use named factories `Length.Px`, `Length.Percent`, `Color.Rgb`, and `Color.Hex`; Goo 0.34 adds `Edges(12.0, 16.0)` and other double pixel constructors. |
+| Nullable value fields and arguments | Pass by name: `Padding = Nullable 20.`. In fluent form, the generated `FunGoo.Setters` members take struct-optional parameters: call with a value to set the property, or with no argument to clear it. |
+| `TryParse` helpers | Use the F# tuple form: `let ok, value = Color.TryParse(text)` (also `Length.TryParse` and `VectorPath.TryParse`). `FunGoo.Interop.tryParseColor`, `tryParseColorSpan`, `tryParseLength`, `tryParseLengthSpan`, `tryParseVectorPath`, `tryParseVectorPathSpan`, and `tryParseVectorPathWithSize` return `'T voption`. `Interop.tryParse` is the Color string alias. |
+| Durations and transitions | Use `TimeSpan`: `Cell.After`, `Cell.Every`, `Style.TransitionDuration`, `Style.TransitionDelay`, `Anim<'T>.Seek`, `Motion.Tween`, `Motion.Delay`, `Window.After`, `Window.Every`. `TransitionMs` and `TransitionDelayMs` are gone. |
+| Reusable styles | Set `Element.Style` to a `Style` value. Derive with `Style(BasedOn = baseStyle)` or `Theme.BasedOn`; `Style.BasedOn` is order-independent. Goo also exposes control-specific style properties on the owning elements. |
+| Shaders | Use `Shader` and `ShaderData`; `Element.Shader` and `Style.Shader` take a `Shader`. Goo embeds project `.slang` files. |
+| Virtual lists | Use `FunGoo.VirtualList.list` (fixed extent) or `listVariable` (variable extent); `listWithAxis` and `listVariableWithAxis` set another axis. Each accepts F# functions and returns a `Blob`. |
+| Window events | Explicit accessors: `window.add_FocusChanged handler`, `window.remove_FocusChanged handler`. |
+| Mutable class setters | Fluent `FunGoo.Setters` extensions. |
 
 Pass-through, no wrapper needed: constructors with named properties, CLR enums, `Color`
 factories, `Cell`, `Application.Run`. In the FunGoo repo, extend the generator `codegen/Generate.fsx`,
@@ -485,7 +498,7 @@ never the generated files.
 - `Build()` runs without a window for plain Blobs, so views test headless. A downcast
   (`:?>`) to read children of a returned Blob belongs in tests only, and a failed check
   fails with a message, not with a printed flag. To exercise mounted cell lifecycle,
-  virtual scrolling, or widget callbacks headless, mount the cell in an
+  virtual scrolling, or owned delegates headless, mount the cell in an
   `EmbeddedWindowHost`.
 - A check reads the state of a cell through the members of its abstract cell type, or
   through a state record that the check holds. Do not read the retained tree through
@@ -500,15 +513,16 @@ List each of these in the diff:
   forwarding member. A record and an interface are correct forms.
 - A callback that changes the state of a cell and does not rebuild it: a callback of a
   render function that you pass to a library cell, or a delegate on a Blob of a typed cell
-  of yours.
-- A typed cell that calls a callback of its host without the host-owned `Callback` wrap.
-- A `Rebuild()` in a handler of a widget callback. The owner rule already does it.
-- A function field in a props, input, or store record.
+  of yours, that does not go through `Dispatch` or the self slot.
+- A typed cell that invokes a host callback without `Dispatch` or `DispatchAsync`.
+- A `Rebuild()` in an owned UI delegate or after a `State<'T>` write. The owner rule or
+  the subscription already rebuilds.
+- A function field in a data-only props, input, or shared-state record.
 - A curried function with no partial-application call site, or an `Action` or `Func`
   wrapper that the compiler does not require.
-- A handler created inside `Build` for a widget struct, when it can sit in the closure of `create`.
+- A handler created inside `Build` when it can sit in the closure of `create`.
 - I/O inside `Build`, or a tree read, write, or `Rebuild()` on a background thread without
-  `Post`.
+  `Application.Post`, `Cell.Post`, or `State<'T>.Post`.
 - Keyed and unkeyed children mixed under one parent, or an F# list hand-converted for
   `Children`.
 - A formatting pipeline per row in a builder.

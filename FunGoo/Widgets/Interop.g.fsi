@@ -6,54 +6,24 @@ module Interop =
   open System
   open System.Runtime.CompilerServices
 
-  [<Extension; Sealed>]
-  type InteropExtensions =
-    [<Extension>]
-    static member inline TryCopyTextRangeRects:
-      this: Goo.ElementHandle *
-      textRange: Goo.TextRange *
-      destination: Span<Goo.ElementRect> *
-      [<Struct>] ?space: Goo.TextCoordinateSpace ->
-        int voption
-
-    [<Extension>]
-    static member inline TryGetTextCaretRect:
-      this: Goo.ElementHandle *
-      position: Goo.TextPosition *
-      [<Struct>] ?space: Goo.TextCoordinateSpace ->
-        Goo.ElementRect voption
-
-    [<Extension>]
-    static member inline TryGetTextPositionAt:
-      this: Goo.ElementHandle *
-      point: Goo.Point *
-      [<Struct>] ?space: Goo.TextCoordinateSpace ->
-        Goo.TextPosition voption
-
-    [<Extension>]
-    static member inline TryGetColor:
-      this: Goo.Theme * key: string -> Goo.Color voption
-
-    [<Extension>]
-    static member inline TryGetMetric:
-      this: Goo.Theme * key: string -> float voption
-
   val inline tryParse: value: string -> Goo.Color voption
+  val inline tryParseColor: value: string -> Goo.Color voption
 
-  val inline tryDecode:
-    encoded: ReadOnlyMemory<System.Byte> ->
-    options: Goo.ImageDecodeOptions ->
-    cancellationToken: System.Threading.CancellationToken ->
-      Goo.ImageSource voption
+  val inline tryParseColorSpan:
+    value: ReadOnlySpan<System.Char> -> Goo.Color voption
 
-  val inline tryCreate:
-    values: System.Collections.Generic.IReadOnlyList<string> ->
-      Goo.NativeFileDrag voption
+  val inline tryParseLength: value: string -> Goo.Length voption
 
-  val inline callbackFromAction: value: System.Action -> Goo.Callback
+  val inline tryParseLengthSpan:
+    value: ReadOnlySpan<System.Char> -> Goo.Length voption
 
-  val inline callbackFromFunc:
-    value: Func<System.Threading.Tasks.Task> -> Goo.Callback
+  val inline tryParseVectorPath: data: string -> Goo.VectorPath voption
+
+  val inline tryParseVectorPathSpan:
+    data: ReadOnlySpan<System.Char> -> Goo.VectorPath voption
+
+  val inline tryParseVectorPathWithSize:
+    data: string -> width: float -> height: float -> Goo.VectorPath voption
 
   val inline colorFromColor: value: System.Drawing.Color -> Goo.Color
   val inline edgesFromFloat: value: float -> Goo.Edges

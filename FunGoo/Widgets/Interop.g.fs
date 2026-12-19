@@ -8,92 +8,6 @@ module Interop =
   open System
   open System.Runtime.CompilerServices
 
-  [<Extension; Sealed>]
-  type InteropExtensions =
-    [<Extension>]
-    static member inline TryCopyTextRangeRects
-      (
-        this: Goo.ElementHandle,
-        textRange: Goo.TextRange,
-        destination: Span<Goo.ElementRect>,
-        [<Struct>] ?space: Goo.TextCoordinateSpace
-      ) : int voption =
-      let mutable outValue = Unchecked.defaultof<int>
-
-      if
-        this.TryCopyTextRangeRects(
-          textRange,
-          destination,
-          &outValue,
-          ValueOption.defaultValue Goo.TextCoordinateSpace.Window space
-        )
-      then
-        ValueSome outValue
-      else
-        ValueNone
-
-    [<Extension>]
-    static member inline TryGetTextCaretRect
-      (
-        this: Goo.ElementHandle,
-        position: Goo.TextPosition,
-        [<Struct>] ?space: Goo.TextCoordinateSpace
-      ) : Goo.ElementRect voption =
-      let mutable outValue = Unchecked.defaultof<Goo.ElementRect>
-
-      if
-        this.TryGetTextCaretRect(
-          position,
-          &outValue,
-          ValueOption.defaultValue Goo.TextCoordinateSpace.Window space
-        )
-      then
-        ValueSome outValue
-      else
-        ValueNone
-
-    [<Extension>]
-    static member inline TryGetTextPositionAt
-      (
-        this: Goo.ElementHandle,
-        point: Goo.Point,
-        [<Struct>] ?space: Goo.TextCoordinateSpace
-      ) : Goo.TextPosition voption =
-      let mutable outValue = Unchecked.defaultof<Goo.TextPosition>
-
-      if
-        this.TryGetTextPositionAt(
-          point,
-          &outValue,
-          ValueOption.defaultValue Goo.TextCoordinateSpace.Window space
-        )
-      then
-        ValueSome outValue
-      else
-        ValueNone
-
-    [<Extension>]
-    static member inline TryGetColor
-      (this: Goo.Theme, key: string)
-      : Goo.Color voption =
-      let mutable outValue = Unchecked.defaultof<Goo.Color>
-
-      if this.TryGetColor(key, &outValue) then
-        ValueSome outValue
-      else
-        ValueNone
-
-    [<Extension>]
-    static member inline TryGetMetric
-      (this: Goo.Theme, key: string)
-      : float voption =
-      let mutable outValue = Unchecked.defaultof<float>
-
-      if this.TryGetMetric(key, &outValue) then
-        ValueSome outValue
-      else
-        ValueNone
-
   let inline tryParse(value: string) : Goo.Color voption =
     let mutable outValue = Unchecked.defaultof<Goo.Color>
 
@@ -102,37 +16,71 @@ module Interop =
     else
       ValueNone
 
-  let inline tryDecode
-    (encoded: ReadOnlyMemory<System.Byte>)
-    (options: Goo.ImageDecodeOptions)
-    (cancellationToken: System.Threading.CancellationToken)
-    : Goo.ImageSource voption =
-    let mutable outValue = Unchecked.defaultof<Goo.ImageSource>
+  let inline tryParseColor(value: string) : Goo.Color voption =
+    let mutable outValue = Unchecked.defaultof<Goo.Color>
 
-    if
-      Goo.ImageSource.TryDecode(encoded, &outValue, options, cancellationToken) =
-        Goo.ImageDecodeStatus.Success
-    then
+    if Goo.Color.TryParse(value, &outValue) then
       ValueSome outValue
     else
       ValueNone
 
-  let inline tryCreate
-    (values: System.Collections.Generic.IReadOnlyList<string>)
-    : Goo.NativeFileDrag voption =
-    let mutable outValue = Unchecked.defaultof<Goo.NativeFileDrag>
+  let inline tryParseColorSpan
+    (value: ReadOnlySpan<System.Char>)
+    : Goo.Color voption =
+    let mutable outValue = Unchecked.defaultof<Goo.Color>
 
-    if Goo.NativeFileDrag.TryCreate(values, &outValue) then
+    if Goo.Color.TryParse(value, &outValue) then
       ValueSome outValue
     else
       ValueNone
 
-  let inline callbackFromAction(value: System.Action) : Goo.Callback = value
+  let inline tryParseLength(value: string) : Goo.Length voption =
+    let mutable outValue = Unchecked.defaultof<Goo.Length>
 
-  let inline callbackFromFunc
-    (value: Func<System.Threading.Tasks.Task>)
-    : Goo.Callback =
-    value
+    if Goo.Length.TryParse(value, &outValue) then
+      ValueSome outValue
+    else
+      ValueNone
+
+  let inline tryParseLengthSpan
+    (value: ReadOnlySpan<System.Char>)
+    : Goo.Length voption =
+    let mutable outValue = Unchecked.defaultof<Goo.Length>
+
+    if Goo.Length.TryParse(value, &outValue) then
+      ValueSome outValue
+    else
+      ValueNone
+
+  let inline tryParseVectorPath(data: string) : Goo.VectorPath voption =
+    let mutable outValue = Unchecked.defaultof<Goo.VectorPath>
+
+    if Goo.VectorPath.TryParse(data, &outValue) then
+      ValueSome outValue
+    else
+      ValueNone
+
+  let inline tryParseVectorPathSpan
+    (data: ReadOnlySpan<System.Char>)
+    : Goo.VectorPath voption =
+    let mutable outValue = Unchecked.defaultof<Goo.VectorPath>
+
+    if Goo.VectorPath.TryParse(data, &outValue) then
+      ValueSome outValue
+    else
+      ValueNone
+
+  let inline tryParseVectorPathWithSize
+    (data: string)
+    (width: float)
+    (height: float)
+    : Goo.VectorPath voption =
+    let mutable outValue = Unchecked.defaultof<Goo.VectorPath>
+
+    if Goo.VectorPath.TryParse(data, width, height, &outValue) then
+      ValueSome outValue
+    else
+      ValueNone
 
   let inline colorFromColor(value: System.Drawing.Color) : Goo.Color = value
   let inline edgesFromFloat(value: float) : Goo.Edges = value

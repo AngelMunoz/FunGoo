@@ -37,7 +37,7 @@ type MetroTabViewCell() =
   member this.Raise
     (callback: MetroTabViewEvent -> unit, value: MetroTabViewEvent)
     =
-    callback(value)
+    this.Dispatch(callback, value)
 
   member this.RebuildCell() = this.Rebuild()
 
@@ -88,17 +88,11 @@ module MetroTabView =
 
     let onEventAction = onEvent
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<MetroTabViewEvent> voption = ValueNone
-
     let rebuildCell() : unit =
       self |> ValueOption.iter(fun cell -> cell.RebuildCell())
 
     let raiseEvent(value: MetroTabViewEvent) : unit =
-      match hostCallback with
-      | ValueSome callback -> callback.Invoke(value)
-      | ValueNone ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, value))
+      self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, value))
 
     let handleFor(id: string) : ElementHandle =
       match handles.TryGetValue id with
@@ -323,16 +317,17 @@ module MetroTabView =
                else
                  Style(BackgroundColor = p.Active)),
             FocusStyle = focusStyle,
-            TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+            TransitionDuration =
+              MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
             TransitionEasing = Easing.EaseOut,
-            OnClick = Callback(fun () -> select id),
+            OnClick = (fun () -> select id),
             OnFocus =
-              Callback<FocusEvent>(fun (_: FocusEvent) ->
+              (fun (_: FocusEvent) ->
                 focusedId <- ValueSome id
                 hasFocus <- true
                 rebuildCell()),
             OnBlur =
-              Callback<FocusEvent>(fun (_: FocusEvent) ->
+              (fun (_: FocusEvent) ->
                 hasFocus <- false
                 rebuildCell()),
             OnKeyDown =
@@ -378,10 +373,10 @@ module MetroTabView =
               HoverStyle = Style(BackgroundColor = p.Hover),
               ActiveStyle = Style(BackgroundColor = p.Active),
               FocusStyle = focusStyle,
-              TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+              TransitionDuration =
+                MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
               TransitionEasing = Easing.EaseOut,
-              OnClick =
-                Callback(fun () -> raiseEvent(MetroTabViewEvent.Closed id)),
+              OnClick = (fun () -> raiseEvent(MetroTabViewEvent.Closed id)),
               Accessibility =
                 Accessibility(
                   Role = AccessibilityRole.Button,
@@ -478,12 +473,12 @@ module MetroTabView =
               AlignItems = AlignItems.Center,
               JustifyContent = JustifyContent.Center,
               FocusStyle = focusStyle,
-              TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+              TransitionDuration =
+                MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
               TransitionEasing = Easing.EaseOut,
               HoverStyle = Style(BackgroundColor = p.Hover),
               ActiveStyle = Style(BackgroundColor = p.Active),
-              OnClick =
-                Callback(fun () -> raiseEvent MetroTabViewEvent.AddRequested),
+              OnClick = (fun () -> raiseEvent MetroTabViewEvent.AddRequested),
               Accessibility =
                 Accessibility(Role = AccessibilityRole.Button, Name = "Add tab")
             )
@@ -554,19 +549,12 @@ module MetroTabView =
       new MetroTabViewCell() with
         override _.View = lastView
 
-        override _.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <-
-              ValueSome(Callback<MetroTabViewEvent>(onEventAction))
-
         override this.Build() : Blob =
           self <- ValueSome this
           let built = view(TabViewInternals.rootKey, this.Props)
           lastView <- built
           built
     }
-
-
 
 [<Sealed; AbstractClass>]
 type MetroTabView =

@@ -51,7 +51,7 @@ type MetroCalendarCell() =
   member this.Raise
     (callback: MetroCalendarEvent -> unit, value: MetroCalendarEvent)
     =
-    callback(value)
+    this.Dispatch(callback, value)
 
   member this.RebuildCell() = this.Rebuild()
 
@@ -109,7 +109,7 @@ type MetroCalendarDatePickerCell() =
       callback: MetroCalendarDatePickerEvent -> unit,
       value: MetroCalendarDatePickerEvent
     ) =
-    callback(value)
+    this.Dispatch(callback, value)
 
   member this.RebuildCell() = this.Rebuild()
 
@@ -269,17 +269,11 @@ module MetroCalendar =
 
     let onEventAction = onEvent
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<MetroCalendarEvent> voption = ValueNone
-
     let rebuildCell() : unit =
       self |> ValueOption.iter(fun cell -> cell.RebuildCell())
 
     let raiseEvent(value: MetroCalendarEvent) : unit =
-      match hostCallback with
-      | ValueSome callback -> callback.Invoke(value)
-      | ValueNone ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, value))
+      self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, value))
 
     let tryPendingFocus() : unit =
       match pending with
@@ -516,10 +510,11 @@ module MetroCalendar =
           HoverStyle = Style(BackgroundColor = p.Hover),
           ActiveStyle = Style(BackgroundColor = p.Active),
           FocusStyle = focusStyle,
-          TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+          TransitionDuration =
+            MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
           TransitionEasing = Easing.EaseOut,
-          OnClick = Callback(fun () -> moveMonth delta),
-          OnFocus = Callback<FocusEvent>(fun ev -> ev.StopPropagation()),
+          OnClick = (fun () -> moveMonth delta),
+          OnFocus = (fun (ev: FocusEvent) -> ev.StopPropagation()),
           Accessibility =
             Accessibility(Role = AccessibilityRole.Button, Name = label)
         )
@@ -725,11 +720,12 @@ module MetroCalendar =
           ActiveStyle =
             Style(BackgroundColor = (if isSelected then a.Dark else p.Active)),
           FocusStyle = focusStyle,
-          TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+          TransitionDuration =
+            MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
           TransitionEasing = Easing.EaseOut,
-          OnClick = Callback(fun () -> select date),
+          OnClick = (fun () -> select date),
           OnFocus =
-            Callback<FocusEvent>(fun ev ->
+            (fun (ev: FocusEvent) ->
               ev.StopPropagation()
 
               if active <> ValueSome date then
@@ -737,11 +733,11 @@ module MetroCalendar =
                 focusedDay <- ValueSome date
                 rebuildCell()),
           OnBlur =
-            Callback<FocusEvent>(fun _ ->
+            (fun _ ->
               if focusedDay = ValueSome date then
                 focusedDay <- ValueNone),
           OnKeyDown =
-            (fun ev ->
+            (fun (ev: KeyEvent) ->
               if
                 ev.Key = Key.Escape
                 || ev.Key = Key.PageUp
@@ -832,10 +828,10 @@ module MetroCalendar =
           ),
         Color = p.Foreground,
         OnFocus =
-          Callback<FocusEvent>(fun ev ->
+          (fun (ev: FocusEvent) ->
             ev.StopPropagation()
             active |> ValueOption.iter focusDate),
-        OnKeyDown = (fun ev -> rootKeyDown ev),
+        OnKeyDown = (fun (ev: KeyEvent) -> rootKeyDown ev),
         Accessibility =
           Accessibility(Role = AccessibilityRole.Group, Name = accName)
       )
@@ -844,11 +840,6 @@ module MetroCalendar =
     {
       new MetroCalendarCell() with
         override _.View = lastView
-
-        override _.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <-
-              ValueSome(Callback<MetroCalendarEvent>(onEventAction))
 
         override this.Build() : Blob =
           self <- ValueSome this
@@ -957,18 +948,11 @@ module MetroCalendarDatePicker =
 
     let onEventAction = onEvent
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<MetroCalendarDatePickerEvent> voption =
-      ValueNone
-
     let rebuildCell() : unit =
       self |> ValueOption.iter(fun cell -> cell.RebuildCell())
 
     let raiseEvent(value: MetroCalendarDatePickerEvent) : unit =
-      match hostCallback with
-      | ValueSome callback -> callback.Invoke(value)
-      | ValueNone ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, value))
+      self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, value))
 
     fieldHandle.add_MetricsChanged(fun metrics ->
       if metrics.IsMounted && fieldWidth <> metrics.BorderBox.Width then
@@ -1152,7 +1136,7 @@ module MetroCalendarDatePicker =
           Color = p.Foreground,
           FontFamily = theme.FontFamily,
           FontSize = Length.Px scaledFont,
-          SelectionColor = a.Base.WithAlpha(0.35),
+          SelectionColor = a.Base.WithOpacity(0.35),
           PlaceholderColor = p.ForegroundSecondary,
           Cursor = Cursor.Text,
           Value = draft,
@@ -1160,15 +1144,16 @@ module MetroCalendarDatePicker =
           Disabled = props.Disabled,
           ReadOnly = props.ReadOnly,
           Focusable = not props.Disabled,
-          OnChange = Callback<string>(edited),
-          OnSubmit = Callback<string>(fun _ -> submit()),
+          OnChange = (edited),
+          OnSubmit = (fun _ -> submit()),
           OnFocus =
-            Callback<FocusEvent>(fun _ ->
+            (fun _ ->
               focused <- true
               rebuildCell()),
-          OnBlur = Callback<FocusEvent>(fun _ -> blur()),
-          OnKeyDown = (fun ev -> inputKey ev),
-          TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+          OnBlur = (fun _ -> blur()),
+          OnKeyDown = (fun (ev: KeyEvent) -> inputKey ev),
+          TransitionDuration =
+            MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
           TransitionEasing = Easing.EaseOut,
           FocusStyle = Style(OutlineWidth = Length.Px 0.0),
           Accessibility =
@@ -1217,9 +1202,10 @@ module MetroCalendarDatePicker =
           HoverStyle = Style(BackgroundColor = p.Hover),
           ActiveStyle = Style(BackgroundColor = p.Active),
           FocusStyle = focusStyle,
-          TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+          TransitionDuration =
+            MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
           TransitionEasing = Easing.EaseOut,
-          OnClick = Callback(fun () -> setOpen(not isOpen)),
+          OnClick = (fun () -> setOpen(not isOpen)),
           Accessibility =
             Accessibility(
               Role = AccessibilityRole.Button,
@@ -1314,7 +1300,7 @@ module MetroCalendarDatePicker =
             ZIndex = 20,
             FocusScope = FocusScopeOptions(Modal = true, RestoreFocus = true),
             OnDismiss =
-              Callback<PopupDismissReason>(fun reason ->
+              (fun reason ->
                 if reason = PopupDismissReason.Escape then
                   escape()
                 else
@@ -1360,11 +1346,6 @@ module MetroCalendarDatePicker =
     {
       new MetroCalendarDatePickerCell() with
         override _.View = lastView
-
-        override _.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <-
-              ValueSome(Callback<MetroCalendarDatePickerEvent>(onEventAction))
 
         override this.Build() : Blob =
           self <- ValueSome this

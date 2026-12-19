@@ -57,7 +57,8 @@ type MetroLoopingSelectorCell() =
 
   // Gives one selection to the host cell, so the owner rule rebuilds the
   // host cell.
-  member this.Raise(callback: string -> unit, value: string) = callback value
+  member this.Raise(callback: string -> unit, value: string) =
+    this.Dispatch(callback, value)
 
   member this.AnimatePoint(initial: Point) : Anim<Point> =
     this.Animate(initial, (ignore), LoopConverters.pointConverter)
@@ -206,7 +207,8 @@ module LoopingInternals =
           FocusStyle = focusStyle,
           DisabledStyle =
             Style(Opacity = (if theme.HighContrast then 1.0 else 0.4)),
-          TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+          TransitionDuration =
+            MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
           TransitionEasing = Easing.EaseOut,
           Cursor =
             (if disabled || isCenter then
@@ -229,7 +231,7 @@ module LoopingInternals =
 
       if not disabled && not isCenter then
         let targetId = item.Id
-        slot.OnClick <- Callback(fun () -> onSelect targetId)
+        slot.OnClick <- (fun () -> onSelect targetId)
 
       slot.Add(
         Text(
@@ -314,10 +316,10 @@ module MetroLoopingSelector =
   type RollerDelegates = {
     NavKeys: KeyEvent -> bool
     Wheel: WheelEvent -> unit
-    PointerDown: Callback<PointerEvent>
+    PointerDown: PointerEvent -> unit
     PointerMove: PointerEvent -> unit
-    PointerUp: Callback<PointerEvent>
-    PointerCancel: Callback<PointerEvent>
+    PointerUp: PointerEvent -> unit
+    PointerCancel: PointerEvent -> unit
   }
 
   type RollerContext = {
@@ -445,13 +447,13 @@ module MetroLoopingSelector =
           | _ -> false
       Wheel = (fun e -> onWheel(state, select, e))
 
-      PointerDown = Callback<PointerEvent>((fun e -> pointerDown(state, e)))
+      PointerDown = ((fun e -> pointerDown(state, e)))
 
       PointerMove = (fun e -> pointerMove(state, select, e))
 
-      PointerUp = Callback<PointerEvent>((fun e -> pointerEnd(state, e)))
+      PointerUp = ((fun e -> pointerEnd(state, e)))
 
-      PointerCancel = Callback<PointerEvent>((fun e -> pointerEnd(state, e)))
+      PointerCancel = ((fun e -> pointerEnd(state, e)))
     }
 
   let buildViewWith
@@ -656,15 +658,9 @@ module MetroLoopingSelector =
     let mutable self: MetroLoopingSelectorCell voption = ValueNone
     let onSelectAction = onSelect
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<string> voption = ValueNone
-
     let select =
       (fun id ->
-        match hostCallback with
-        | ValueSome callback -> callback.Invoke(id)
-        | ValueNone ->
-          self |> ValueOption.iter(fun cell -> cell.Raise(onSelectAction, id)))
+        self |> ValueOption.iter(fun cell -> cell.Raise(onSelectAction, id)))
 
     let context: RollerContext = {
       State = state
@@ -696,9 +692,6 @@ module MetroLoopingSelector =
         override _.Step(delta) = stepBy(state, select, delta)
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback<string>(onSelectAction))
-
           let input = this.Props
           inputChanged(context, input, reducedMotionOf this.Host)
 

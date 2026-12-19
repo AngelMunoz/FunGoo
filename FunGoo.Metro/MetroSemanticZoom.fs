@@ -43,7 +43,7 @@ type MetroSemanticZoomCell() =
   member this.Raise
     (callback: MetroSemanticZoomEvent -> unit, value: MetroSemanticZoomEvent)
     =
-    callback(value)
+    this.Dispatch(callback, value)
 
   member this.AnimateFloat(initial: float) : Anim<float> =
     this.Animate(initial, (ignore), ZoomConverters.floatConverter)
@@ -76,7 +76,9 @@ module ZoomInternals =
     let theme = Metro.read()
     let p = theme.Palette
     let zoomedOut = input.IsZoomedOut
-    let transitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs)
+
+    let transitionDuration =
+      MetroTheme.effectiveDuration(theme, MetroTiming.fastMs)
 
     let view =
       Container(
@@ -149,21 +151,19 @@ module ZoomInternals =
           HoverStyle = Style(BackgroundColor = p.Hover),
           ActiveStyle = Style(BackgroundColor = theme.Accent.Base),
           FocusStyle = focusStyle,
-          TransitionMs = transitionMs,
+          TransitionDuration = transitionDuration,
           TransitionEasing = Easing.EaseOut,
           Cursor = Cursor.Pointer,
           Focusable = true,
           TabStop = true,
           OnClick =
-            Callback(
-              (fun () ->
-                onEvent(
-                  if zoomedOut then
-                    MetroSemanticZoomEvent.ZoomIn
-                  else
-                    MetroSemanticZoomEvent.ZoomOut
-                ))
-            ),
+            ((fun () ->
+              onEvent(
+                if zoomedOut then
+                  MetroSemanticZoomEvent.ZoomIn
+                else
+                  MetroSemanticZoomEvent.ZoomOut
+              ))),
           Accessibility =
             Accessibility(Role = AccessibilityRole.Button, Name = label)
         )
@@ -326,19 +326,11 @@ module MetroSemanticZoom =
     let mutable self: MetroSemanticZoomCell voption = ValueNone
     let onEventAction = onEvent
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<MetroSemanticZoomEvent> voption =
-      ValueNone
-
     // One delegate for the life of the cell. It gives each zoom request to
     // the host cell, so the owner rule rebuilds the host.
     let raise =
       (fun event ->
-        match hostCallback with
-        | ValueSome callback -> callback.Invoke(event)
-        | ValueNone ->
-          self
-          |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, event)))
+        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, event)))
 
     let context: ZoomContext = {
       State = state
@@ -355,10 +347,6 @@ module MetroSemanticZoom =
         override this.Handle(event) = handle(context, event)
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <-
-              ValueSome(Callback<MetroSemanticZoomEvent>(onEventAction))
-
           let input = this.Props
           inputChanged(context, input, reducedMotionOf this.Host)
 

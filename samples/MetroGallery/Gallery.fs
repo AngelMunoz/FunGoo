@@ -435,7 +435,7 @@ let settingsContent(model: GalleryModel, dispatch: GalleryMsg -> unit) : Blob =
         Cursor = Cursor.Pointer,
         Focusable = true,
         TabStop = true,
-        OnClick = Callback(fun () -> dispatch(AccentChanged kind)),
+        OnClick = (fun () -> dispatch(AccentChanged kind)),
         Accessibility =
           Accessibility(
             Role = AccessibilityRole.Button,
@@ -547,7 +547,7 @@ let page
     )
 
   Container(
-    BasedOn = Metro.canvasStyle theme,
+    Style = Metro.canvasStyle theme,
     FlexDirection = FlexDirection.Column,
     Width = Length.Percent 100.0,
     Height = Length.Percent 100.0,
@@ -603,12 +603,9 @@ let create
 
   let dispatchMsg(msg: GalleryMsg) : unit = dispatchSlot msg
 
-  // Posts one action to the host window. The section cells share it: each
-  // section `MvuCell` posts its messages through the same window.
-  let post(action: unit -> unit) : bool =
-    getWindow()
-    |> ValueOption.map(fun window -> window.Post(fun () -> action()))
-    |> ValueOption.defaultValue false
+  // Posts one action to the UI thread. The section cells share it: each
+  // section `MvuCell` posts its messages through the application dispatcher.
+  let post(action: unit -> unit) : bool = Application.Post(fun () -> action())
 
   // The environment, filled below. The callbacks made before it read it
   // through this slot.

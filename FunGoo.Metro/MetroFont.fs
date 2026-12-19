@@ -70,7 +70,7 @@ module MetroFont =
                   ReadOnlySpan<byte>(bytes),
                   weight,
                   false,
-                  0u,
+                  0,
                   Array.empty<FontVariation>
                 )
 

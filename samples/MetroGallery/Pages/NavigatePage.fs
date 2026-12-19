@@ -677,7 +677,7 @@ let primitivesCol(state: NavigateState) : Blob =
           accentOverride = Color.Rgb(0, 163, 0)
         ),
         MetroImage.build(
-          (Assets.sampleBitmap :> ImageSourceProvider),
+          Assets.sampleBitmap,
           width = Length.Px 64.0,
           height = Length.Px 64.0,
           bordered = true,

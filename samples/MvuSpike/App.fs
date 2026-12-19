@@ -5,18 +5,12 @@ open Goo
 open FunGoo.Children
 open FunGoo.Mvu
 
-// Composition root, in order: window slot, cells, composition, window.
-// The window attaches last because Root is init-only, and the cells post
-// through the slot until the window exists.
+// Composition root, in order: cells, composition, window.
+// Application.Post queues actions on the UI thread and needs no window slot.
 let run() =
   Application.Configure("MvuSpike", "0.1.0", "io.github.fungoo.mvuspike")
 
-  let mutable target: Window voption = ValueNone
-
-  let post action =
-    target
-    |> ValueOption.map(fun window -> window.Post(fun () -> action()))
-    |> ValueOption.defaultValue false
+  let post(action: unit -> unit) = Application.Post(fun () -> action())
 
   let counter =
     new MvuCell<int, Counter.Model, Counter.Msg>(
@@ -54,5 +48,4 @@ let run() =
   let window =
     Window(Title = "MvuSpike", Size = LayoutSize(640, 480), Root = root)
 
-  target <- ValueSome window
   Application.Run window

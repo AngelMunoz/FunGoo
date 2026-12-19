@@ -93,15 +93,10 @@ type MetroTreeViewCell() =
 
   abstract View: Blob
 
-  member val HostCallback: Callback<MetroTreeViewEvent> voption =
-    ValueNone with get, set
-
   member this.Raise
     (callback: MetroTreeViewEvent -> unit, value: MetroTreeViewEvent)
     =
-    match this.HostCallback with
-    | ValueSome hostCallback -> hostCallback.Invoke(value)
-    | ValueNone -> callback(value)
+    this.Dispatch(callback, value)
 
   member this.AnimateFloat(initial: float) : Anim<float> =
     this.Animate(initial, (ignore), TreeConverters.floatConverter)
@@ -796,7 +791,7 @@ module MetroTreeView =
     let background =
       if not selected then Color.Transparent
       elif theme.HighContrast then p.Highlight
-      else accent.WithAlpha(0.3)
+      else accent.WithOpacity(0.3)
 
     let hoverBackground = if selected then background else p.Hover
     let pressedBackground = if selected then background else p.Active
@@ -833,7 +828,7 @@ module MetroTreeView =
           Focusable = false,
           TabStop = false,
           Disabled = disabled,
-          OnClick = Callback(fun () -> expand(state, id, not entry.Expanded)),
+          OnClick = (fun () -> expand(state, id, not entry.Expanded)),
           Accessibility = Accessibility(Hidden = true)
         )
           .Children([| glyphIcon |])
@@ -927,13 +922,13 @@ module MetroTreeView =
       Focusable = false,
       TabStop = false,
       Disabled = disabled,
-      TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+      TransitionDuration =
+        MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
       TransitionEasing = Easing.EaseOut,
       Animated =
         AnimatedStyle(Translate = entryTranslate, Opacity = entryOpacity),
-      OnPointerDown =
-        Callback<PointerEvent>(fun ev -> rowPointerDown(state, ev)),
-      OnClick = Callback(fun () -> rowClick(state, id)),
+      OnPointerDown = (fun ev -> rowPointerDown(state, ev)),
+      OnClick = (fun () -> rowClick(state, id)),
       Accessibility =
         Accessibility(
           Role = AccessibilityRole.TreeItem,
@@ -1179,15 +1174,14 @@ module MetroTreeView =
         AnimatedStyle(Translate = state.Translate, Opacity = state.Opacity),
       Focusable = not input.Disabled,
       FocusTarget = activeHandle,
-      OnPointerDown =
-        Callback<PointerEvent>(fun _ -> state.PointerFocus <- true),
+      OnPointerDown = (fun _ -> state.PointerFocus <- true),
       OnKeyDown = (fun ev -> rootKeyDown(state, ev)),
       OnFocus =
-        Callback<FocusEvent>(fun _ ->
+        (fun _ ->
           if not state.PointerFocus then
             revealActive(state)),
       OnBlur =
-        Callback<FocusEvent>(fun _ ->
+        (fun _ ->
           resetTypeAhead state
           state.PointerFocus <- false),
       Accessibility =
@@ -1255,12 +1249,6 @@ module MetroTreeView =
 
         override this.View =
           buildView(state, this.Props, reducedMotionOf this.Host)
-
-        // Wrapped into a host-owned Callback on the first props change.
-        override this.PropsChanged(_previous) =
-          if this.HostCallback.IsNone then
-            this.HostCallback <-
-              ValueSome(Callback<MetroTreeViewEvent>(callback))
 
         override this.Build() : Blob =
           buildView(state, this.Props, reducedMotionOf this.Host)

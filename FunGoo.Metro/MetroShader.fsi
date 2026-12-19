@@ -30,9 +30,9 @@ type MetroPerspectiveParams = {
 [<RequireQualifiedAccess>]
 module MetroPerspective =
 
-  /// Embedded manifest resource name for the compiled Metro perspective effect
-  /// (<c>"FunGoo.Metro.Shaders.metro_perspective.goo-effect"</c>).
-  val resourceName: string
+  /// Project-relative Slang shader name that Goo embeds as a compiled resource
+  /// (<c>"Shaders/metro_perspective.slang"</c>).
+  val shaderName: string
 
   /// Neutral identity perspective parameters (zero rotation, full opacity).
   val identity: MetroPerspectiveParams
@@ -64,23 +64,18 @@ module MetroPerspective =
   val toParameterVectors:
     p: MetroPerspectiveParams -> struct (Vector4 * Vector4)
 
-  /// Attempts to load the compiled Metro perspective shader program from the
-  /// embedded resources of <paramref name="assembly"/> without throwing when
-  /// the resource is absent.
-  val tryLoadProgramFromAssembly:
-    assembly: Assembly -> ShaderEffectProgram voption
+  /// Creates a <see cref="Shader"/> from the compiled Metro perspective shader
+  /// embedded in <paramref name="assembly"/>. Returns <c>ValueNone</c> when the
+  /// resource is absent.
+  val tryCreateFromAssembly: assembly: Assembly -> Shader voption
 
-  /// Attempts to load a compiled Metro perspective shader program from
-  /// <paramref name="path"/>, returning <c>ValueNone</c> when missing.
-  val tryLoadProgramFromFile: path: string -> ShaderEffectProgram voption
+  /// Creates a <see cref="Shader"/> from the compiled shader file at
+  /// <paramref name="path"/>. Returns <c>ValueNone</c> when the file is missing.
+  val tryCreateFromFile: path: string -> Shader voption
 
-  /// Creates a <see cref="ShaderEffect"/> instance when
-  /// <paramref name="program"/> is <c>ValueSome</c>.
-  val tryCreate: program: ShaderEffectProgram voption -> ShaderEffect voption
-
-  /// Creates a <see cref="ShaderEffect"/> from the assembly-embedded Metro
-  /// perspective program when available, or returns <c>ValueNone</c>.
-  val tryCreateDefault: unit -> ShaderEffect voption
+  /// Creates a <see cref="Shader"/> from the assembly-embedded Metro
+  /// perspective shader when available, or returns <c>ValueNone</c>.
+  val tryCreateDefault: unit -> Shader voption
 
   /// <c>true</c> when the compiled Metro perspective shader is embedded in
   /// <c>FunGoo.Metro</c>; otherwise <c>false</c>.
@@ -88,4 +83,4 @@ module MetroPerspective =
 
   /// Writes parameter slots 0 and 1 of <paramref name="effect"/> from
   /// <paramref name="p"/>.
-  val applyParams: effect: ShaderEffect * p: MetroPerspectiveParams -> unit
+  val applyParams: effect: Shader * p: MetroPerspectiveParams -> unit

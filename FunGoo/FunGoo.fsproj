@@ -21,12 +21,14 @@
     <Compile Include="Widgets/Setters.g.fs" />
     <Compile Include="Widgets/Interop.g.fsi" />
     <Compile Include="Widgets/Interop.g.fs" />
+    <Compile Include="VirtualList.fsi" />
+    <Compile Include="VirtualList.fs" />
     <Compile Include="Style.fsi" />
     <Compile Include="Style.fs" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Goo" Version="0.33.1" />
+    <PackageReference Include="Goo" Version="0.34.0" />
     <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 

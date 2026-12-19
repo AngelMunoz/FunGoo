@@ -404,12 +404,12 @@ let zoomTileButton(label: TileLabel, onClick: unit -> unit) : Blob =
         OutlineColor = p.Foreground,
         OutlineOffset = Length.Px 2.0
       ),
-    TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+    TransitionDuration = MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
     TransitionEasing = Easing.EaseOut,
     Cursor = Cursor.Pointer,
     Focusable = true,
     TabStop = true,
-    OnClick = Callback(onClick),
+    OnClick = onClick,
     Accessibility =
       Accessibility(Role = AccessibilityRole.Button, Name = label.Label)
   )

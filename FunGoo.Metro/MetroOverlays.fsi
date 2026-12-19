@@ -222,7 +222,7 @@ type MetroContentDialogCell =
   /// <see cref="MetroTiltMode.Fallback2D"/>).
   abstract Mode: MetroTiltMode
 
-  /// <c>true</c> while a 3D <see cref="ShaderEffect"/> is currently attached
+  /// <c>true</c> while a 3D <see cref="Shader"/> is currently attached
   /// to the dialog band.
   abstract IsShaderAttached: bool
 

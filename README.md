@@ -4,15 +4,15 @@
 
 # FunGoo
 
-F# helpers and bindings for [Goo](https://github.com/obselate/goo), a retained desktop UI framework rendered with Vulkan, and for [Goo.Widgets](https://github.com/obselate/goo-widgets), its composable widget library.
+F# helpers and bindings for [Goo](https://github.com/obselate/goo), a retained desktop UI framework rendered with Vulkan.
 
 Goo is authored in G#. FunGoo is a thin layer of ease-ups for consuming it from F#, without hiding the framework:
 
-- **Children helpers** — assign child blobs to `Container` and `Button` in one call, from a sequence or inline.
-- **Fluent setters** — chain configuration on the mutable Goo surface (`Window`, `TextEditorController`, `ShaderEffect`).
-- **Interop helpers** — `voption` wrappers for `Try*` out-parameter methods, and inline conversions for `Length` and `Color`.
-- **Virtual lists** — F# bindings for Goo's virtualized collections over an `IReadOnlyList`, a sequence, or a count and indexer.
-- **Widgets** — a separate `FunGoo.Widgets` package with the F# `Virtual` helper for Goo.Widgets collections. Widgets are plain structs: set their values through constructor assignment and their `Style` property.
+- **Children helpers** — assign child blobs to `Container`, `Button`, `Column`, `Row`, and `Portal` in one call, from a sequence or inline.
+- **Fluent setters** — chain configuration on the mutable Goo surface (`Window`, `TextEditorController`, `Shader`).
+- **Interop helpers** — `voption` wrappers for Goo `TryParse` methods, and inline conversions for `Length` and `Color`.
+- **Virtual lists** — `FunGoo.VirtualList` helpers for `Goo.Virtual.List`, with F# functions for the item extent and row builder.
+- **Widgets** — `FunGoo.Widgets` and the RaznorGoo sample stay outside the solution until Goo.Widgets supports Goo 0.34.0.
 
 ## Getting started
 
@@ -21,9 +21,6 @@ Install the packages:
 ```sh
 dotnet add package Goo
 dotnet add package FunGoo
-# optional: widget bindings
-dotnet add package Goo.Widgets
-dotnet add package FunGoo.Widgets
 ```
 
 Describe your UI with plain F# values:
@@ -43,32 +40,18 @@ let view =
     )
 ```
 
-Compose Goo.Widgets the same way. All widgets live in the one `Goo.Widgets` namespace as plain structs. Constructor assignment covers properties and callbacks, and style values go in the `Style` property; call `Build()` to get the `Blob`.
-
-```fsharp
-open Goo
-open Goo.Widgets
-
-let reset =
-  ActionButton(
-    Content = "Reset",
-    Style =
-      Style(Height = Length.Px 42.0, BackgroundColor = Color.Hex(0x22c55e)),
-    OnClick = Callback(fun () -> printfn "reset")
-  )
-    .Build()
-```
-
-See [samples/RaznorGoo](samples/RaznorGoo) for a complete media player: Goo widgets, adaptive state, LibVLCSharp audio, its own SVG icons, and a custom file picker.
+`FunGoo.Widgets` and [samples/RaznorGoo](samples/RaznorGoo) remain on Goo 0.33.1. They stay outside the solution until a Goo.Widgets release supports Goo 0.34.0.
 
 ## Building
 
 Requires the .NET 10 SDK.
+Building `FunGoo.Metro` also needs Slang 2026.16 or newer on `PATH` or in `SLANG_SDK`. Goo 0.34 auto-discovers and compiles the project `.slang` shader; a Vulkan SDK is not required.
 
 ```sh
 dotnet tool restore
 dotnet build
-dotnet run --project samples/RaznorGoo
+dotnet test tests/FunGoo.Metro.Tests/FunGoo.Metro.Tests.fsproj -c Release
+dotnet run --project samples/MetroGallery
 ```
 
 ## License

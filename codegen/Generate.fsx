@@ -13,13 +13,15 @@
 // Bump these two together with the PackageReference versions on each sync.
 // The Goo.Widgets version repeats at the packageDll call below: the #r only
 // restores the package, the call loads it for reflection.
-#r "nuget: Goo, 0.33.1"
+#r "nuget: Goo, 0.34.0"
 #r "nuget: Goo.Widgets, 0.24.0"
 
 // Widgets scan switch: empty = skip the Goo.Widgets scan. The #r line
 // above only restores the package into the cache; the assembly is loaded
-// below only when this value is set.
-let widgetsVersion = "0.24.0"
+// below only when this value is set. Goo.Widgets 0.24.0 cannot load
+// against Goo 0.34.0 (it references the removed Goo.Callback type), so the
+// scan stays off until a Goo 0.34.0-compatible widget package is available.
+let widgetsVersion = ""
 
 open System
 open System.IO
@@ -730,50 +732,8 @@ let seqElement(p: PropertyInfo) =
   elif isList then ValueSome(pt.GetGenericArguments()[0])
   else ValueNone
 
-// Callback lowering (D16): beside a Callback setter, emit unit->unit and
-// unit->Task function overloads; beside a Callback<'T> setter, emit
-// 'T->unit and 'T->Task overloads. Each body builds the Callback once.
-// The .fsi type text is parenthesized: in a named tuple type a bare arrow
-// would extend into the return type and mismatch the .fs member.
-let callbackSpecs(p: PropertyInfo) =
-  let pt = p.PropertyType
-  let taskType = "System.Threading.Tasks.Task"
-
-  if pt = typeof<Goo.Callback> then
-    let rhs = "Goo.Callback(fun () -> handler ())"
-
-    [
-      "handler", "unit -> unit", LongIdent("(unit -> unit)"), rhs, false
-      "handler",
-      $"unit -> {taskType}",
-      LongIdent($"(unit -> {taskType})"),
-      rhs,
-      false
-    ]
-  elif
-    pt.IsGenericType
-    && pt.GetGenericTypeDefinition() =
-      typeof<Goo.Callback<_>>.GetGenericTypeDefinition()
-  then
-    let elemText = fsType(pt.GetGenericArguments()[0])
-    let rhs = $"{fsType pt}(fun x -> handler x)"
-
-    [
-      "handler",
-      $"{elemText} -> unit",
-      LongIdent($"({elemText} -> unit)"),
-      rhs,
-      false
-      "handler",
-      $"{elemText} -> {taskType}",
-      LongIdent($"({elemText} -> {taskType})"),
-      rhs,
-      false
-    ]
-  else
-    []
-
-/// Primary setter plus DSL lowering overloads (D16 callback, D17 seq).
+/// Primary setter plus DSL lowering overloads (D17 seq). Goo 0.34 passes
+/// Action/Func delegates directly, so no callback lowering is needed.
 /// A Nullable<'T> property gets one struct-optional member instead of the
 /// primary (D15): call with a value to set, with no argument to clear.
 /// Each spec is (parameter name, parameter type text, .fsi type, assignment
@@ -809,7 +769,7 @@ let setterSpecs(p: PropertyInfo) =
     ])
     |> ValueOption.defaultValue []
 
-  primary @ callbackSpecs p @ seqSpecs
+  primary @ seqSpecs
 
 // Grouped DSL setters (D9, D18): Element only, beside the one-to-one
 // setters. Two struct-optional Length parameters; each side assigns
@@ -1044,26 +1004,67 @@ let implicitOperators =
   implicitOperatorPairs |> Array.distinctBy(fun pair -> implicitHelperName pair)
 
 // Try* methods split by binding: instance methods become extension members,
-// static methods become plain module functions (e.g. NativeFileDrag.TryCreate).
+// static methods become plain module functions.
 let instanceTryMethods =
   tryMethods |> Array.filter(fun (_, m, _) -> not m.IsStatic)
 
 // Static Try* wrappers are plain module functions: F# cannot overload them.
-// Goo 0.33 has several same-named statics (Color.TryParse x4, VectorPath.
-// TryParse x2 -> tryParse; ImageSource.TryDecode x2 -> tryDecode); keep the
-// first overload per function name in scan order.
-let staticTryMethods =
-  tryMethods
-  |> Array.filter(fun (_, m, _) -> m.IsStatic)
-  |> Array.distinctBy(fun (_, m, _) -> camelCase m.Name)
+// Goo 0.34 has three types with TryParse (Color, Length, VectorPath), each
+// with a string and a ReadOnlySpan<char> overload, plus a sized VectorPath
+// string overload. Name each helper by its target type and overload kind,
+// and keep `tryParse` as the Color string alias.
+let isCharSpan(t: Type) =
+  t.IsGenericType
+  && t.GetGenericTypeDefinition().FullName = "System.ReadOnlySpan`1"
+  && t.GetGenericArguments().Length = 1
+  && t.GetGenericArguments()[0] = typeof<char>
+
+let isSpanTryMethod(m: MethodInfo) =
+  let parameters = m.GetParameters()
+
+  parameters.Length > 1
+  && not parameters[0].IsOut
+  && isCharSpan parameters[0].ParameterType
+
+let isTextTryMethod(m: MethodInfo) =
+  let parameters = m.GetParameters()
+
+  parameters.Length > 1
+  && not parameters[0].IsOut
+  && (parameters[0].ParameterType = typeof<string> || isSpanTryMethod m)
+
+let staticTextTryMethods =
+  tryMethods |> Array.filter(fun (_, m, _) -> m.IsStatic && isTextTryMethod m)
+
+let staticTryHelperName (t: Type) (m: MethodInfo) =
+  let extraParameters =
+    m.GetParameters() |> Array.filter(fun p -> not p.IsOut) |> Array.skip 1
+
+  let spanSuffix = if isSpanTryMethod m then "Span" else ""
+  let sizeSuffix = if extraParameters.Length = 0 then "" else "WithSize"
+
+  $"{camelCase m.Name}{plainName t}{spanSuffix}{sizeSuffix}"
+
+let staticTryHelpers =
+  [|
+    for (t, m, out) in staticTextTryMethods do
+      let name = staticTryHelperName t m
+      yield (name, t, m, out)
+
+      if t = typeof<Goo.Color> && name = "tryParseColor" then
+        yield ("tryParse", t, m, out)
+  |]
+  |> Array.sortBy(fun (name, _, _, _) -> name)
 
 // Static Try* wrapper: plain module function, voption result.
-let staticTryFunction(t: Type, m: MethodInfo, out: ParameterInfo) =
+let staticTryFunction
+  (name: string, t: Type, m: MethodInfo, out: ParameterInfo)
+  =
   let normal = m.GetParameters() |> Array.filter(fun p -> not p.IsOut)
   let outType = fsType(out.ParameterType.GetElementType())
 
   Function(
-    camelCase m.Name,
+    name,
     [
       for p in normal do
         ParenPat(ParameterPat(p.Name, LongIdent(fsType p.ParameterType)))
@@ -1102,6 +1103,17 @@ let implicitHelper(fromType: Type, toType: Type) =
   |> _.toInlined()
 
 let renderInterop() =
+  let interopExtensionTypes =
+    if instanceTryMethods.Length = 0 then
+      []
+    else
+      [
+        extensionClass
+          "InteropExtensions"
+          instanceTryMethods
+          (fun (t, m, out) -> tryMember(t, m, out))
+      ]
+
   let code =
     Oak() {
       Namespace("FunGoo") {
@@ -1109,13 +1121,11 @@ let renderInterop() =
           Open("System")
           Open("System.Runtime.CompilerServices")
 
-          extensionClass
-            "InteropExtensions"
-            instanceTryMethods
-            (fun (t, m, out) -> tryMember(t, m, out))
+          for ext in interopExtensionTypes do
+            ext
 
-          for (t, m, out) in staticTryMethods do
-            staticTryFunction(t, m, out)
+          for (name, t, m, out) in staticTryHelpers do
+            staticTryFunction(name, t, m, out)
 
           for pair in implicitOperators do
             implicitHelper pair
@@ -1157,23 +1167,25 @@ let implicitHelperVal(fromType: Type, toType: Type) =
   )
 
 let interopFsiTypes() =
-  let tryExtension =
-    TypeDefn("InteropExtensions") {
-      for (t, m, out) in instanceTryMethods do
-        tryFsiSlot(t, m, out)
-    }
-    |> _.attributes([ Attribute("Extension"); Attribute("Sealed") ])
+  if instanceTryMethods.Length = 0 then
+    []
+  else
+    [
+      TypeDefn("InteropExtensions") {
+        for (t, m, out) in instanceTryMethods do
+          tryFsiSlot(t, m, out)
+      }
+      |> _.attributes([ Attribute("Extension"); Attribute("Sealed") ])
+    ]
 
-  tryExtension
-
-let staticTryVal(t: Type, m: MethodInfo, out: ParameterInfo) =
+let staticTryVal(name: string, t: Type, m: MethodInfo, out: ParameterInfo) =
   let normal = m.GetParameters() |> Array.filter(fun p -> not p.IsOut)
 
   let outType = fsiType(out.ParameterType.GetElementType())
 
   Val(
     [ "val"; "inline" ],
-    camelCase m.Name,
+    name,
     Funs(
       [
         for p in normal do
@@ -1298,9 +1310,10 @@ writeFile "Interop.g.fs" (renderInterop())
 renderFsiFile
   widgetsDir
   "Interop"
-  [ interopFsiTypes() ]
+  (interopFsiTypes())
   (Seq.append
-    (staticTryMethods |> Seq.map staticTryVal)
+    (staticTryHelpers
+     |> Seq.map(fun (name, t, m, out) -> staticTryVal(name, t, m, out)))
     (implicitOperators |> Seq.map implicitHelperVal))
 
 if String.IsNullOrEmpty widgetsVersion then

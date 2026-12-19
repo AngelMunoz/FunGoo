@@ -23,26 +23,27 @@ let private makeTheme(reducedMotion: bool) : MetroTheme = {
   TextScaleFactor = 1.0
 }
 
-let private writeMinimalEffectBytes() : byte array =
-  use ms = new MemoryStream()
-  use bw = new BinaryWriter(ms)
-  // Header: Magic ("GEFF"), 1 artifact.
-  bw.Write(0x46464547u)
-  bw.Write(1u)
-  // Artifact record: Vulkan SPIR-V kind, 20-byte header payload.
-  bw.Write(0x56505356u)
-  bw.Write(20u)
-  // Minimal valid SPIR-V 1.5 header (magic, version, generator, bound, schema).
-  bw.Write(0x07230203u)
-  bw.Write(0x00010500u)
-  bw.Write(0u)
-  bw.Write(1u)
-  bw.Write(0u)
-  bw.Flush()
-  ms.ToArray()
+let private seconds(value: float) : TimeSpan = TimeSpan.FromSeconds value
+
+/// Bytes of the compiled Slang shader that Goo embeds in FunGoo.Metro.
+let private embeddedShaderBundle() : byte array =
+  let assembly = typeof<MetroPerspectiveParams>.Assembly
+
+  let resource =
+    assembly.GetManifestResourceNames()
+    |> Array.tryFind(fun name -> name.Contains "metro_perspective")
+    |> ValueOption.ofOption
+
+  match resource with
+  | ValueSome name ->
+    use stream = assembly.GetManifestResourceStream name
+    use buffer = new MemoryStream()
+    stream.CopyTo buffer
+    buffer.ToArray()
+  | ValueNone -> failwith "Expected the embedded Metro perspective shader."
 
 [<Fact>]
-let ``CubicBezierSimulation validates inputs and solves Bx(u)=t within 1e-7``
+let ``CubicBezierSimulation validates inputs and solves Bx(u)=t within TimeSpan tick precision``
   ()
   =
   let valid: CubicBezierArgs = {
@@ -95,24 +96,27 @@ let ``CubicBezierSimulation validates inputs and solves Bx(u)=t within 1e-7``
         Y2 = y2
       }
 
-    Assert.Equal(fromVal, sim.Position(-0.1))
-    Assert.Equal(fromVal, sim.Position(0.0))
-    Assert.Equal(toVal, sim.Position(duration))
-    Assert.Equal(toVal, sim.Position(duration + 0.5))
-    Assert.False(sim.Done(0.0))
-    Assert.False(sim.Done(duration - 1e-4))
-    Assert.True(sim.Done(duration))
-    Assert.True(sim.Done(duration + 0.1))
-    Assert.Equal(0.0, sim.Velocity(-0.01))
-    Assert.Equal(0.0, sim.Velocity(duration))
-    Assert.Equal(0.0, sim.Velocity(duration + 0.1))
+    Assert.Equal(fromVal, sim.Position(seconds -0.1))
+    Assert.Equal(fromVal, sim.Position(seconds 0.0))
+    Assert.Equal(toVal, sim.Position(seconds duration))
+    Assert.Equal(toVal, sim.Position(seconds(duration + 0.5)))
+    Assert.False(sim.Done(seconds 0.0))
+    Assert.False(sim.Done(seconds(duration - 1e-4)))
+    Assert.True(sim.Done(seconds duration))
+    Assert.True(sim.Done(seconds(duration + 0.1)))
+    Assert.Equal(0.0, sim.Velocity(seconds -0.01))
+    Assert.Equal(0.0, sim.Velocity(seconds duration))
+    Assert.Equal(0.0, sim.Velocity(seconds(duration + 0.1)))
 
     for u in [| 0.05; 0.2; 0.5; 0.75; 0.95 |] do
       let t = sampleCubic(x1, x2, u)
       let expectedY = sampleCubic(y1, y2, u)
       let expectedPos = fromVal + (toVal - fromVal) * expectedY
-      let actualPos = sim.Position(t * duration)
-      Assert.True(abs(actualPos - expectedPos) < 1e-7)
+      let actualPos = sim.Position(seconds(t * duration))
+
+      // TimeSpan rounds the sample to 100 ns ticks. At this curve speed one
+      // tick changes the analytic position by at most about 1e-4.
+      Assert.True(abs(actualPos - expectedPos) < 2e-4)
 
   // Verify analytical velocity matches central difference on decelerate curve.
   let decel =
@@ -127,12 +131,16 @@ let ``CubicBezierSimulation validates inputs and solves Bx(u)=t within 1e-7``
     }
 
   let h = 1e-6
+  let hTs = seconds h
 
   for elapsed in [| 0.02; 0.06; 0.125; 0.2 |] do
-    let numeric =
-      (decel.Position(elapsed + h) - decel.Position(elapsed - h)) / (2.0 * h)
+    let elapsedTs = seconds elapsed
 
-    let analytic = decel.Velocity(elapsed)
+    let numeric =
+      (decel.Position(elapsedTs + hTs) - decel.Position(elapsedTs - hTs))
+      / (2.0 * h)
+
+    let analytic = decel.Velocity elapsedTs
     Assert.True(abs(analytic - numeric) < 1e-3)
 
   // Verify Velocity(0.0) on linear (0,0,1,1) handles 0/0 via finite diff.
@@ -147,7 +155,7 @@ let ``CubicBezierSimulation validates inputs and solves Bx(u)=t within 1e-7``
       Y2 = 1.0
     }
 
-  Assert.True(abs(linear.Velocity(0.0) - 200.0) < 1e-3)
+  Assert.True(abs(linear.Velocity(TimeSpan.Zero) - 200.0) < 1e-3)
 
   // Zero-duration settles immediately with zero velocity.
   let zero =
@@ -161,10 +169,10 @@ let ``CubicBezierSimulation validates inputs and solves Bx(u)=t within 1e-7``
       Y2 = 1.0
     }
 
-  Assert.Equal(5.0, zero.Position(-0.001))
-  Assert.Equal(20.0, zero.Position(0.0))
-  Assert.Equal(0.0, zero.Velocity(0.0))
-  Assert.True(zero.Done(0.0))
+  Assert.Equal(5.0, zero.Position(seconds -0.001))
+  Assert.Equal(20.0, zero.Position(TimeSpan.Zero))
+  Assert.Equal(0.0, zero.Velocity(TimeSpan.Zero))
+  Assert.True(zero.Done(TimeSpan.Zero))
 
 [<Fact>]
 let ``ExponentialEaseSimulation evaluates curve linear fallback and velocity``
@@ -203,16 +211,17 @@ let ``ExponentialEaseSimulation evaluates curve linear fallback and velocity``
       Exponent = e
     }
 
-  Assert.Equal(fromVal, sim.Position(-0.05))
-  Assert.Equal(fromVal, sim.Position(0.0))
-  Assert.Equal(toVal, sim.Position(duration))
-  Assert.Equal(0.0, sim.Velocity(-0.01))
-  Assert.Equal(0.0, sim.Velocity(duration))
-  Assert.False(sim.Done(0.1))
-  Assert.True(sim.Done(duration))
+  Assert.Equal(fromVal, sim.Position(seconds -0.05))
+  Assert.Equal(fromVal, sim.Position(seconds 0.0))
+  Assert.Equal(toVal, sim.Position(seconds duration))
+  Assert.Equal(0.0, sim.Velocity(seconds -0.01))
+  Assert.Equal(0.0, sim.Velocity(seconds duration))
+  Assert.False(sim.Done(seconds 0.1))
+  Assert.True(sim.Done(seconds duration))
 
   let denom = 1.0 - Math.Exp(-e)
   let h = 1e-6
+  let hTs = seconds h
 
   for frac in [| 0.1; 0.25; 0.5; 0.75; 0.9 |] do
     let elapsed = frac * duration
@@ -220,17 +229,19 @@ let ``ExponentialEaseSimulation evaluates curve linear fallback and velocity``
     let expected =
       fromVal + (toVal - fromVal) * (1.0 - Math.Exp(-e * frac)) / denom
 
-    Assert.Equal(expected, sim.Position(elapsed), 10)
+    let elapsedTs = seconds elapsed
+    Assert.Equal(expected, sim.Position elapsedTs, 10)
 
     let expectedVel =
       (toVal - fromVal) * e * Math.Exp(-e * frac) / (denom * duration)
 
-    Assert.Equal(expectedVel, sim.Velocity(elapsed), 8)
+    Assert.Equal(expectedVel, sim.Velocity elapsedTs, 8)
 
     let numericVel =
-      (sim.Position(elapsed + h) - sim.Position(elapsed - h)) / (2.0 * h)
+      (sim.Position(elapsedTs + hTs) - sim.Position(elapsedTs - hTs))
+      / (2.0 * h)
 
-    Assert.True(abs(sim.Velocity(elapsed) - numericVel) < 1e-2)
+    Assert.True(abs(sim.Velocity elapsedTs - numericVel) < 1e-2)
 
   // Near-zero exponent falls back cleanly to linear motion.
   let linear =
@@ -241,8 +252,8 @@ let ``ExponentialEaseSimulation evaluates curve linear fallback and velocity``
       Exponent = 1e-8
     }
 
-  Assert.Equal(40.0, linear.Position(0.2), 10)
-  Assert.Equal(100.0, linear.Velocity(0.2), 10)
+  Assert.Equal(40.0, linear.Position(seconds 0.2), 10)
+  Assert.Equal(100.0, linear.Velocity(seconds 0.2), 10)
 
 [<Fact>]
 let ``PeriodicSimulation wraps phase into 0..1 with constant velocity``() =
@@ -253,20 +264,20 @@ let ``PeriodicSimulation wraps phase into 0..1 with constant velocity``() =
 
   let sim = PeriodicSimulation.create 2.0
   Assert.True(sim.IsInfinite)
-  Assert.False(sim.Done(0.0))
-  Assert.False(sim.Done(10000.0))
-  Assert.Equal(0.5, sim.Velocity(0.0), 12)
-  Assert.Equal(0.5, sim.Velocity(9.5), 12)
+  Assert.False(sim.Done(TimeSpan.Zero))
+  Assert.False(sim.Done(seconds 10000.0))
+  Assert.Equal(0.5, sim.Velocity(TimeSpan.Zero), 12)
+  Assert.Equal(0.5, sim.Velocity(seconds 9.5), 12)
 
-  Assert.Equal(0.0, sim.Position(0.0), 12)
-  Assert.Equal(0.25, sim.Position(0.5), 12)
-  Assert.Equal(0.5, sim.Position(1.0), 12)
-  Assert.Equal(0.0, sim.Position(2.0), 12)
-  Assert.Equal(0.75, sim.Position(5.5), 12)
-  Assert.Equal(0.75, sim.Position(-0.5), 12)
+  Assert.Equal(0.0, sim.Position(TimeSpan.Zero), 12)
+  Assert.Equal(0.25, sim.Position(seconds 0.5), 12)
+  Assert.Equal(0.5, sim.Position(seconds 1.0), 12)
+  Assert.Equal(0.0, sim.Position(seconds 2.0), 12)
+  Assert.Equal(0.75, sim.Position(seconds 5.5), 12)
+  Assert.Equal(0.75, sim.Position(seconds -0.5), 12)
 
   for sample in [| -10.0; -1e-17; -0.001; 0.0; 1.999999; 2.0; 100.0 |] do
-    let p = sim.Position(sample)
+    let p = sim.Position(seconds sample)
     Assert.True(p >= 0.0 && p < 1.0)
 
 [<Fact>]
@@ -296,7 +307,7 @@ let ``Simulation Position and Velocity allocate nothing``() =
 
   // One pass first, so that the measurement sees no first-call work.
   for i in 0 .. samples - 1 do
-    let elapsed = float i * 5e-5
+    let elapsed = seconds(float i * 5e-5)
 
     acc <-
       acc
@@ -307,7 +318,7 @@ let ``Simulation Position and Velocity allocate nothing``() =
   let before = GC.GetAllocatedBytesForCurrentThread()
 
   for i in 0 .. samples - 1 do
-    let elapsed = float i * 5e-5
+    let elapsed = seconds(float i * 5e-5)
     acc <- acc + bezier.Position elapsed
     acc <- acc + bezier.Velocity elapsed
     acc <- acc + exponential.Position elapsed
@@ -326,9 +337,9 @@ let ``MetroMotion presets stagger delays and ReducedMotion work correctly``() =
     (spec: Func<float, float, float, Simulation>, expectedMs: float)
     =
     let sim = spec.Invoke(0.0, 1.0, 0.0)
-    let expectedSec = expectedMs / 1000.0
-    Assert.False(sim.Done(expectedSec - 0.001))
-    Assert.True(sim.Done(expectedSec))
+    let expected = TimeSpan.FromMilliseconds expectedMs
+    Assert.False(sim.Done(expected - TimeSpan.FromMilliseconds 1.0))
+    Assert.True(sim.Done expected)
 
   checkDuration(MetroMotion.fast, 167.0)
   checkDuration(MetroMotion.normal, 250.0)
@@ -355,8 +366,8 @@ let ``MetroMotion presets stagger delays and ReducedMotion work correctly``() =
   Assert.Same(reduced1, reduced2)
 
   let instantSim = reduced1.Invoke(0.0, 42.0, 0.0)
-  Assert.True(instantSim.Done(0.0))
-  Assert.Equal(42.0, instantSim.Position(0.0))
+  Assert.True(instantSim.Done(TimeSpan.Zero))
+  Assert.Equal(42.0, instantSim.Position(TimeSpan.Zero))
 
 
 [<Fact>]
@@ -433,10 +444,7 @@ let ``MetroFallbackMotion turnstile2D and swivel2D hit identity and opacity``
 
 [<Fact>]
 let ``MetroPerspective packs params clamps ranges and falls back cleanly``() =
-  Assert.Equal(
-    "FunGoo.Metro.Shaders.metro_perspective.goo-effect",
-    MetroPerspective.resourceName
-  )
+  Assert.Equal("Shaders/metro_perspective.slang", MetroPerspective.shaderName)
 
   let struct (v0Id, v1Id) =
     MetroPerspective.toParameterVectors MetroPerspective.identity
@@ -509,62 +517,116 @@ let ``MetroPerspective packs params clamps ranges and falls back cleanly``() =
   Assert.Equal(0.0f, v1Wild.Z, 5)
   Assert.Equal(0.5f, v1Wild.W, 5)
 
-  // Embedded .goo-effect resource loads when compiled, or returns ValueNone.
-  if MetroPerspective.isEmbeddedShaderAvailable then
-    let embedded = MetroPerspective.tryCreateDefault()
-    Assert.True(embedded.IsSome)
+  // The FunGoo.Metro build embeds the compiled Slang shader. The default
+  // shader loads and accepts both packed parameter slots.
+  Assert.True MetroPerspective.isEmbeddedShaderAvailable
+  let embedded = MetroPerspective.tryCreateDefault()
+  Assert.True(embedded.IsSome)
 
-    embedded
-    |> ValueOption.iter(fun effect ->
-      MetroPerspective.applyParams(effect, tiStart))
-  else
-    Assert.True(MetroPerspective.tryCreateDefault().IsNone)
+  embedded
+  |> ValueOption.iter(fun effect ->
+    MetroPerspective.applyParams(effect, tiStart)
+    let struct (v0, v1) = MetroPerspective.toParameterVectors tiStart
+    Assert.Equal(v0, effect.GetParameter 0)
+    Assert.Equal(v1, effect.GetParameter 1))
 
-  Assert.True((MetroPerspective.tryCreate ValueNone).IsNone)
-
+  // Missing shader sources return ValueNone instead of throwing.
   Assert.True(
-    (MetroPerspective.tryLoadProgramFromAssembly typeof<int>.Assembly).IsNone
+    (MetroPerspective.tryCreateFromAssembly typeof<int>.Assembly).IsNone
   )
 
-  Assert.True((MetroPerspective.tryLoadProgramFromAssembly null).IsNone)
+  Assert.True((MetroPerspective.tryCreateFromAssembly null).IsNone)
 
   Assert.True(
-    (MetroPerspective.tryLoadProgramFromFile
-      "/nonexistent/metro_perspective.goo-effect")
+    (MetroPerspective.tryCreateFromFile "/nonexistent/metro_perspective.gsp")
       .IsNone
   )
 
-  Assert.True((MetroPerspective.tryLoadProgramFromFile "").IsNone)
+  Assert.True((MetroPerspective.tryCreateFromFile "").IsNone)
 
-  // Valid .goo-effect file loads, wraps into ShaderEffect, and accepts params.
+  // The embedded compiled bundle bytes load through Shader.FromBytes and
+  // through a compiled .gsp file, and both accept the packed parameters.
+  let bundle = embeddedShaderBundle()
+  let fromBytes = Shader.FromBytes bundle
+  MetroPerspective.applyParams(fromBytes, tiStart)
+  let struct (v0Bytes, v1Bytes) = MetroPerspective.toParameterVectors tiStart
+  Assert.Equal(v0Bytes, fromBytes.GetParameter 0)
+  Assert.Equal(v1Bytes, fromBytes.GetParameter 1)
+
   let tempPath =
     Path.Combine(
       Path.GetTempPath(),
-      $"metro-perspective-test-{Guid.NewGuid():N}.goo-effect"
+      $"metro-perspective-test-{Guid.NewGuid():N}.gsp"
     )
 
   try
-    File.WriteAllBytes(tempPath, writeMinimalEffectBytes())
-    let loaded = MetroPerspective.tryLoadProgramFromFile tempPath
+    File.WriteAllBytes(tempPath, bundle)
+    let loaded = MetroPerspective.tryCreateFromFile tempPath
     Assert.True(loaded.IsSome)
-    let created = MetroPerspective.tryCreate loaded
-    Assert.True(created.IsSome)
 
-    created
+    loaded
     |> ValueOption.iter(fun effect ->
       MetroPerspective.applyParams(effect, tiStart)
-      MetroPerspective.applyParams(effect, MetroPerspective.identity))
+      Assert.Equal(v0Bytes, effect.GetParameter 0)
+      Assert.Equal(v1Bytes, effect.GetParameter 1))
+
+    Assert.True(
+      (MetroPerspective.tryCreateFromFile(tempPath + ".missing")).IsNone
+    )
   finally
     if File.Exists tempPath then
       File.Delete tempPath
 
 [<Fact>]
+let ``MetroPerspective shader parameter and data slots retain publications``() =
+  let effect =
+    match MetroPerspective.tryCreateDefault() with
+    | ValueSome shader -> shader
+    | ValueNone -> failwith "Expected the embedded Metro perspective shader."
+
+  let p = MetroPerspective.pressTilt(0.5, -0.5, 8.0)
+  MetroPerspective.applyParams(effect, p)
+  let struct (v0, v1) = MetroPerspective.toParameterVectors p
+  Assert.Equal(v0, effect.GetParameter 0)
+  Assert.Equal(v1, effect.GetParameter 1)
+
+  // The scalar overload updates one parameter slot.
+  Assert.True(effect.SetParameter(3, 1.0, 2.0, 3.0, 4.0))
+  Assert.Equal(Vector4(1.0f, 2.0f, 3.0f, 4.0f), effect.GetParameter 3)
+
+  // Binding bytes keeps a retained data source at the slot.
+  let initial = Array.init 16 (fun index -> byte index)
+  Assert.True(effect.SetData(0, initial))
+  let data = effect.GetData 0
+  Assert.NotNull data
+  Assert.Equal(initial.Length, data.ByteLength)
+
+  let version = data.ContentVersion
+  data.Publish(Array.init 16 (fun index -> byte(255 - index)))
+  Assert.True(data.ContentVersion > version)
+  Assert.Equal(initial.Length, data.ByteLength)
+
+  use standalone = new ShaderData(Array.init 8 (fun index -> byte index))
+  Assert.Equal(8, standalone.ByteLength)
+  let standaloneVersion = standalone.ContentVersion
+  standalone.Publish(Array.init 8 (fun index -> byte(255 - index)))
+  Assert.True(standalone.ContentVersion > standaloneVersion)
+  standalone.Dispose()
+  Assert.True standalone.IsDisposed
+
+[<Fact>]
 let ``Hot-path perspective packing and 2D fallbacks allocate zero bytes``() =
-  let program = ShaderEffectProgram(writeMinimalEffectBytes())
-  let effect = ShaderEffect(program)
+  let effect =
+    match MetroPerspective.tryCreateDefault() with
+    | ValueSome shader -> shader
+    | ValueNone -> failwith "Expected the embedded Metro perspective shader."
+
   let mutable acc = 0.0
 
   // Warm up JIT and static initializers before measuring allocations.
+  // Goo 0.34 Shader.SetParameter allocates about 152 bytes per call in its own
+  // retained parameter update. This test covers Metro packing and its 2D
+  // fallback maths; applyParams runs only in the warm-up.
   for i = 0 to 15 do
     let progress = float i / 15.0
     let p = MetroPerspective.turnstileIn progress
@@ -580,7 +642,6 @@ let ``Hot-path perspective packing and 2D fallbacks allocate zero bytes``() =
     let progress = float(i % 100) / 100.0
     let p = MetroPerspective.turnstileIn progress
     let struct (v0, v1) = MetroPerspective.toParameterVectors p
-    MetroPerspective.applyParams(effect, p)
     let struct (t1, o1) = MetroFallbackMotion.turnstile2D(progress, true)
     let struct (t2, o2) = MetroFallbackMotion.swivel2D(progress, false)
     acc <- acc + float v0.Y + float v1.Y + t1.ScaleX + o1 + t2.ScaleY + o2

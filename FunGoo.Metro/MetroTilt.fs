@@ -61,7 +61,7 @@ type MetroTiltCell() =
 
 type TiltEngine = {
   mutable Handle: ElementHandle
-  Effect: ShaderEffect voption
+  Effect: Shader voption
   mutable Config: MetroTiltConfig
   mutable IsPressed: bool
   mutable ShaderAttached: bool
@@ -105,11 +105,11 @@ module TiltInternals =
       builtInSpec: Func<float, float, float, Simulation>
     ) : Func<float, float, float, Simulation> =
     if reducedMotion then
-      Motion.Tween(0.0)
+      Motion.Tween(TimeSpan.Zero)
     else
       match animation with
       | MetroAnimation.Default -> builtInSpec
-      | MetroAnimation.Instant -> Motion.Tween(0.0)
+      | MetroAnimation.Instant -> Motion.Tween(TimeSpan.Zero)
       | MetroAnimation.Custom spec ->
         if isNull spec then
           raise(ArgumentNullException(nameof spec))
@@ -230,7 +230,7 @@ module TiltEngine =
           |> ValueOption.iter(fun eff ->
             MetroPerspective.applyParams(eff, MetroPerspective.identity))
 
-  let create(effect: ShaderEffect voption) : TiltEngine =
+  let create(effect: Shader voption) : TiltEngine =
     let mutable engineSlot: TiltEngine voption = ValueNone
 
     let onDown =
@@ -330,18 +330,16 @@ module TiltEngine =
       AnimatedStyle(Scale = engine.Scale, Translate = engine.Translate)
 
     if not engine.Config.Disabled then
-      blob.OnPointerDown <-
-        Callback<PointerEvent>((fun e -> engine.PointerDown(e)))
+      blob.OnPointerDown <- ((fun e -> engine.PointerDown(e)))
 
-      blob.OnPointerUp <- Callback<PointerEvent>((fun e -> engine.PointerUp(e)))
+      blob.OnPointerUp <- ((fun e -> engine.PointerUp(e)))
 
       blob.OnPointerLeave <- (fun e -> engine.PointerLeave(e))
 
-      blob.OnPointerCancel <-
-        Callback<PointerEvent>((fun e -> engine.PointerCancel(e)))
+      blob.OnPointerCancel <- ((fun e -> engine.PointerCancel(e)))
 
     if engine.ShaderAttached then
-      engine.Effect |> ValueOption.iter(fun eff -> blob.ShaderEffect <- eff)
+      engine.Effect |> ValueOption.iter(fun eff -> blob.Shader <- eff)
 
 [<RequireQualifiedAccess>]
 module MetroTilt =
@@ -387,7 +385,7 @@ module MetroTilt =
     TiltEngine.sync(engine, effectiveConfig input, theme.ReducedMotion)
     buildView(engine, input)
 
-  let createWithEffect(effect: ShaderEffect voption) : MetroTiltCell =
+  let createWithEffect(effect: Shader voption) : MetroTiltCell =
     let mutable lastInput: MetroTiltInput = defaults null
     let engine = TiltEngine.create effect
 
@@ -404,7 +402,6 @@ module MetroTilt =
           if cfg.Disabled then
             TiltEngine.snapToRest engine
 
-
         override tiltCell.Build() : Blob =
           let input = tiltCell.Props
           lastInput <- input
@@ -420,8 +417,6 @@ module MetroTilt =
     )
 
     cell
-
-
 
   let create() : MetroTiltCell =
     createWithEffect(MetroPerspective.tryCreateDefault())

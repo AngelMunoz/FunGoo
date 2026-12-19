@@ -59,7 +59,7 @@ type MetroTeachingTipCell() =
   member internal this.Raise
     (callback: MetroTeachingTipEvent -> unit, ev: MetroTeachingTipEvent)
     : unit =
-    callback(ev)
+    this.Dispatch(callback, ev)
 
   member this.AnimateFloat(initial: float) : Anim<float> =
     this.Animate(initial, (ignore), TipConverters.floatConverter)
@@ -227,7 +227,7 @@ module MetroTeachingTip =
           Cursor = Cursor.Pointer,
           Focusable = true,
           TabStop = true,
-          OnClick = Callback(closeAction),
+          OnClick = (closeAction),
           Accessibility =
             Accessibility(Role = AccessibilityRole.Button, Name = "Close")
         )
@@ -382,7 +382,7 @@ module MetroTeachingTip =
     dismissOpt
     |> ValueOption.iter(fun d ->
       if props.LightDismiss then
-        portal.OnDismiss <- Callback<PopupDismissReason>((fun _ -> d())))
+        portal.OnDismiss <- ((fun _ -> d())))
 
     portal.Add(panel)
     portal
@@ -449,15 +449,8 @@ module MetroTeachingTip =
     let mutable self: MetroTeachingTipCell voption = ValueNone
     let onEventAction = onEvent
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<MetroTeachingTipEvent> voption =
-      ValueNone
-
     let raiseEvent(ev: MetroTeachingTipEvent) : unit =
-      match hostCallback with
-      | ValueSome callback -> callback.Invoke(ev)
-      | ValueNone ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev))
+      self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, ev))
 
     let emit(ev: MetroTeachingTipEvent) =
       match ev with
@@ -553,10 +546,6 @@ module MetroTeachingTip =
           emit MetroTeachingTipEvent.ActionInvoked
 
         override this.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <-
-              ValueSome(Callback<MetroTeachingTipEvent>(onEventAction))
-
           let props = this.Props
           state.Props <- props
           applyTransition(props.Open, state.LastReducedMotion)

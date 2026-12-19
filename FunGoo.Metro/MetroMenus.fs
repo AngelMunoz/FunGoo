@@ -42,10 +42,9 @@ type MetroMenuFlyoutCell() =
   abstract View: Blob
 
   member this.Raise(callback: MetroMenuEvent -> unit, value: MetroMenuEvent) =
-    callback value
+    this.Dispatch(callback, value)
 
   member this.RebuildCell() = this.Rebuild()
-
 
 [<Struct; NoComparison>]
 type MetroContextMenuProps = {
@@ -63,10 +62,9 @@ type MetroContextMenuCell() =
   abstract View: Blob
 
   member this.Raise(callback: MetroMenuEvent -> unit, value: MetroMenuEvent) =
-    callback value
+    this.Dispatch(callback, value)
 
   member this.RebuildCell() = this.Rebuild()
-
 
 module MenuInternals =
 
@@ -577,11 +575,12 @@ module MenuInternals =
               HoverStyle = Style(BackgroundColor = p.Hover),
               ActiveStyle = Style(BackgroundColor = p.Active),
               FocusStyle = focusStyle,
-              TransitionMs = MetroTheme.effectiveMs(theme, MetroTiming.fastMs),
+              TransitionDuration =
+                MetroTheme.effectiveDuration(theme, MetroTiming.fastMs),
               TransitionEasing = Easing.EaseOut,
-              OnClick = Callback(fun () -> activate(levelEntries, depth, id)),
+              OnClick = (fun () -> activate(levelEntries, depth, id)),
               OnFocus =
-                Callback<FocusEvent>(fun (_: FocusEvent) ->
+                (fun (_: FocusEvent) ->
                   let current =
                     match state.Active.TryGetValue depth with
                     | true, stored -> stored
@@ -667,7 +666,7 @@ module MenuInternals =
 
           if depth = 0 then
             portal.OnDismiss <-
-              Callback<PopupDismissReason>(fun (_: PopupDismissReason) ->
+              (fun (_: PopupDismissReason) ->
                 raiseEvent(MetroMenuEvent.OpenChanged false))
 
           portal.Add(panel)
@@ -694,7 +693,7 @@ module MenuInternals =
                   InitialFocus = initialFocus
                 ),
               OnDismiss =
-                Callback<PopupDismissReason>(fun (_: PopupDismissReason) ->
+                (fun (_: PopupDismissReason) ->
                   raiseEvent(MetroMenuEvent.OpenChanged false))
             )
 
@@ -823,25 +822,15 @@ module MetroMenuFlyout =
     let mutable lastView: Blob = Unchecked.defaultof<Blob>
     let onEventAction = onEvent
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<MetroMenuEvent> voption = ValueNone
-
     let rebuild() : unit =
       self |> ValueOption.iter(fun cell -> cell.RebuildCell())
 
     let raiseEvent(value: MetroMenuEvent) : unit =
-      match hostCallback with
-      | ValueSome callback -> callback.Invoke(value)
-      | ValueNone ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, value))
+      self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, value))
 
     {
       new MetroMenuFlyoutCell() with
         override _.View = lastView
-
-        override _.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback<MetroMenuEvent>(onEventAction))
 
         override this.Build() : Blob =
           self <- ValueSome this
@@ -873,8 +862,6 @@ module MetroMenuFlyout =
           lastView <- view
           view
     }
-
-
 
 [<Sealed; AbstractClass>]
 type MetroMenuFlyout =
@@ -921,11 +908,9 @@ module MetroContextMenu =
       Container(
         FlexDirection = FlexDirection.Column,
         OnPointerDown =
-          Callback<PointerEvent>(
-            (fun e ->
-              if e.Button = PointerButton.Secondary then
-                onRequest e.WindowPosition)
-          )
+          ((fun (e: PointerEvent) ->
+            if e.Button = PointerButton.Secondary then
+              onRequest e.WindowPosition))
       )
 
     if not(isNull child) then
@@ -939,25 +924,15 @@ module MetroContextMenu =
     let mutable lastView: Blob = Unchecked.defaultof<Blob>
     let onEventAction = onEvent
 
-    // Wrapped into a host-owned Callback on the first props change.
-    let mutable hostCallback: Callback<MetroMenuEvent> voption = ValueNone
-
     let rebuild() : unit =
       self |> ValueOption.iter(fun cell -> cell.RebuildCell())
 
     let raiseEvent(value: MetroMenuEvent) : unit =
-      match hostCallback with
-      | ValueSome callback -> callback.Invoke(value)
-      | ValueNone ->
-        self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, value))
+      self |> ValueOption.iter(fun cell -> cell.Raise(onEventAction, value))
 
     {
       new MetroContextMenuCell() with
         override _.View = lastView
-
-        override _.PropsChanged(_previous) =
-          if hostCallback.IsNone then
-            hostCallback <- ValueSome(Callback<MetroMenuEvent>(onEventAction))
 
         override this.Build() : Blob =
           self <- ValueSome this
@@ -983,8 +958,6 @@ module MetroContextMenu =
           lastView <- view
           view
     }
-
-
 
 [<Sealed; AbstractClass>]
 type MetroContextMenu =

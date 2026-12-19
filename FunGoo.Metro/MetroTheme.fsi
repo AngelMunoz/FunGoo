@@ -98,6 +98,10 @@ module MetroTheme =
   /// otherwise returns <paramref name="durationMs"/> unchanged.
   val effectiveMs: theme: MetroTheme * durationMs: float -> float
 
+  /// Returns <see cref="TimeSpan.Zero"/> when <see cref="MetroTheme.ReducedMotion"/> is enabled;
+  /// otherwise returns <paramref name="durationMs"/> as a <c>TimeSpan</c>.
+  val effectiveDuration: theme: MetroTheme * durationMs: float -> TimeSpan
+
   /// Returns <paramref name="theme"/> with <paramref name="change"/> applied. A <c>ValueNone</c>
   /// field keeps the current value. A <c>ValueSome</c> mode selects the dark or the light
   /// palette. <c>MetroMode.System</c> and <c>MetroAccentKind.System</c> use the operating

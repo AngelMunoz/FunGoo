@@ -665,11 +665,9 @@ let ``a rich text block with the Badge role has the badge transform and a header
       TextTransform = badgeText.TextTransform
     )
 
-  Assert.Equal(
-    window.MeasureText("BADGE TEXT", badgeStyle),
-    window.MeasureText("badge text", badgeStyle),
-    3
-  )
+  let upperSize = Text.Measure("BADGE TEXT", badgeStyle, Nullable())
+  let lowerSize = Text.Measure("badge text", badgeStyle, Nullable())
+  Assert.Equal(upperSize.Width, lowerSize.Width, 3)
 
   // The Header role declares Heading accessibility with the concatenated
   // text of the runs as the name.
@@ -862,10 +860,7 @@ let ``a person picture with an image and a name builds no initials``() =
 
   let root =
     CaptureCell.create(fun () ->
-      MetroPersonPicture.build(
-        "Ada Lovelace",
-        source = (source :> ImageSourceProvider)
-      ))
+      MetroPersonPicture.build("Ada Lovelace", source = source))
 
   let window = Window(Root = root)
   Metro.attach(window, darkConfig)
@@ -1029,7 +1024,7 @@ let ``MetroImage renders Placeholder for no source and keeps present sources``
           ),
           MetroImage.build(fallback = Container(Key = "img-fb-only")),
           MetroImage.build(
-            source :> ImageSourceProvider,
+            source,
             placeholder = Container(Key = "img-src-ph"),
             fallback = Container(Key = "img-src-fb")
           ),

@@ -90,15 +90,14 @@ jobs:
 
       - name: Build
         if: steps.check_tag.outputs.exists == 'false'
-        run: dotnet build --configuration Release --no-restore -p:CompileMetroShaders=true
+        run: dotnet build --configuration Release --no-restore
 
       - name: Pack
         if: steps.check_tag.outputs.exists == 'false'
         run: |
           dotnet pack --configuration Release --no-build --output nupkgs FunGoo/FunGoo.fsproj
-          dotnet pack --configuration Release --no-build --output nupkgs FunGoo.Widgets/FunGoo.Widgets.fsproj
           dotnet pack --configuration Release --no-build --output nupkgs FunGoo.Mvu/FunGoo.Mvu.fsproj
-          dotnet pack --configuration Release --no-build --output nupkgs -p:CompileMetroShaders=true FunGoo.Metro/FunGoo.Metro.fsproj
+          dotnet pack --configuration Release --no-build --output nupkgs FunGoo.Metro/FunGoo.Metro.fsproj
 
       - name: Consumer probe (Metro embedded shader, no SDK)
         if: steps.check_tag.outputs.exists == 'false'
@@ -139,7 +138,7 @@ jobs:
               exit 1
           EOF
           dotnet build "$PROBE" -v:n 2>&1 | tee "$RUNNER_TEMP/metro-consumer-build.log"
-          if grep -iE 'ShaderEffectTool|GooShaderEffect' "$RUNNER_TEMP/metro-consumer-build.log"; then
+          if grep -iE 'slangc|GooCompileShaders|_BuildGooShaderTool|_PrepareGooShaders|Goo\.ShaderTool' "$RUNNER_TEMP/metro-consumer-build.log"; then
             echo "FAIL: consumer build invoked the shader toolchain."
             exit 1
           fi

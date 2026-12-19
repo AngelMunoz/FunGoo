@@ -51,12 +51,9 @@ let headlessHost() : EmbeddedWindowHost =
 
       override _.GetVulkanInstanceExtensions() = noSurface()
 
-      override _.CreateVulkanSurface
-        (_instance: nativeint, _surface: byref<uint64>)
-        =
-        noSurface()
+      override _.CreateVulkanSurface(_instance: nativeint) = noSurface()
 
-      override _.DestroyVulkanSurface(_instance: nativeint, _surface: uint64) =
+      override _.DestroyVulkanSurface(_instance: nativeint, _surface: int64) =
         noSurface()
   }
 
@@ -81,7 +78,7 @@ module CheckRoot =
     state.Pending <- ValueSome request.Action
     // The root cell of the check is the owner of this build.
     cell.RebuildCell()
-    request.Host.RenderFrame(0.016)
+    request.Host.RenderFrame(TimeSpan.FromSeconds 0.016)
 
   let create(gallery: Gallery.GalleryCell) : CheckRootCell =
     let state: RootState = {
@@ -159,7 +156,7 @@ let run(sceneTabs: string array, scenes: Gallery.ScenesFactory) : int =
 
   let pump(n: int) =
     for _ = 1 to n do
-      host.RenderFrame(0.016)
+      host.RenderFrame(TimeSpan.FromSeconds 0.016)
 
   pump 3
 

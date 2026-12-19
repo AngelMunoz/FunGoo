@@ -107,13 +107,6 @@
 
   <ItemGroup>
     <None Include="Shaders/metro_perspective.slang" />
-    <GooShaderEffect Include="Shaders/metro_perspective.slang"
-                     Embed="true"
-                     TargetPath="FunGoo.Metro.Shaders.metro_perspective.goo-effect"
-                     Condition="'$(CompileMetroShaders)' == 'true'" />
-    <EmbeddedResource Include="Shaders/metro_perspective.goo-effect"
-                      LogicalName="FunGoo.Metro.Shaders.metro_perspective.goo-effect"
-                      Condition="Exists('Shaders/metro_perspective.goo-effect') and '$(CompileMetroShaders)' != 'true'" />
   </ItemGroup>
 
   <ItemGroup>
@@ -128,7 +121,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Goo" Version="0.33.1" />
+    <PackageReference Include="Goo" Version="0.34.0" />
     <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
